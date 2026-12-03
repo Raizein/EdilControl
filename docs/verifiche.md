@@ -51,6 +51,27 @@ Altre verifiche nel browser:
 - Documento del seed da 18,4 MB oltre il limite di 10 MB del bucket: ridotto.
 - Numerazione richieste/ordini in SQL non allineata alle chiavi dell'app: corretta.
 
+## Migrazione 0004 (messa in sicurezza)
+
+`npm run db:verify` (privilegi predefiniti di Supabase simulati prima delle migrazioni):
+**90 controlli superati, 0 falliti**. Oltre ai controlli precedenti dimostra che:
+
+- `anon` non legge tabelle né esegue funzioni; `authenticated` non esegue funzioni interne,
+  non legge `document_counters`, non scrive l'audit; le RPC di revisione e consegna rifiutano
+  chi non è titolare;
+- l'operaio non modifica quantità approvate/consegnate né aggiunge righe; il capocantiere
+  non approva quantità, non registra consegne, non tocca richieste altrui o di cantieri non
+  assegnati, non cambia cantiere/richiedente/ordine collegato né approva da sé;
+- il capocantiere non risolve né sposta segnalazioni di altri cantieri; chi risolve è
+  registrato dal sistema;
+- l'autore non approva, non si assegna la revisione, non cambia numero; un rapportino
+  respinto si riapre solo dall'autore e il nuovo invio non duplica gli scarichi;
+- un'impresa non collega dipendenti, prodotti o notifiche di un'altra (anche senza RLS);
+- la cancellazione di un'organizzazione senza consenso è rifiutata; con consenso l'intera
+  impresa demo viene eliminata senza errori (verificato in una transazione annullata);
+- restano operativi: richieste e consegne, ricevimento merce, stato cantiere, avanzamento
+  attività dell'operaio, rapportini e consumi.
+
 ## Autenticazione (Supabase Auth)
 
 Build di produzione con `NEXT_PUBLIC_DEMO_MODE=false` contro un **finto** server Supabase

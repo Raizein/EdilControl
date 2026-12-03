@@ -43,3 +43,6 @@ next-env.d.ts
 
 # impostazioni locali di Claude Code
 .claude/settings.local.json
+
+# Supabase CLI (cache locale, link al progetto)
+supabase/.temp/

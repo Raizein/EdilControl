@@ -75,6 +75,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "activities_assignee_id_same_org";
+            columns: ["organization_id", "assignee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "activities_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -87,6 +94,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "activities_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -139,6 +153,13 @@ export type Database = {
             referencedRelation: "profiles";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "audit_logs_profile_id_same_org";
+            columns: ["organization_id", "profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
         ];
       };
       daily_report_incidents: {
@@ -174,6 +195,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "daily_reports";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "daily_report_incidents_report_id_same_org";
+            columns: ["organization_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -217,6 +245,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_report_materials_movement_id_same_org";
+            columns: ["organization_id", "movement_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_movements";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_report_materials_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -231,6 +266,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_report_materials_product_id_same_org";
+            columns: ["organization_id", "product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_report_materials_report_id_fkey";
             columns: ["report_id"];
             isOneToOne: false;
@@ -238,11 +280,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_report_materials_report_id_same_org";
+            columns: ["organization_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_report_materials_warehouse_id_fkey";
             columns: ["warehouse_id"];
             isOneToOne: false;
             referencedRelation: "warehouses";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "daily_report_materials_warehouse_id_same_org";
+            columns: ["organization_id", "warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -274,6 +330,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_report_workers_employee_id_same_org";
+            columns: ["organization_id", "employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_report_workers_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -286,6 +349,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "daily_reports";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "daily_report_workers_report_id_same_org";
+            columns: ["organization_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -329,6 +399,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_report_works_activity_id_same_org";
+            columns: ["organization_id", "activity_id"];
+            isOneToOne: false;
+            referencedRelation: "activities";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_report_works_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -341,6 +418,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "daily_reports";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "daily_report_works_report_id_same_org";
+            columns: ["organization_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -414,6 +498,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_reports_author_id_same_org";
+            columns: ["organization_id", "author_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_reports_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -428,11 +519,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "daily_reports_reviewed_by_same_org";
+            columns: ["organization_id", "reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "daily_reports_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "daily_reports_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -532,6 +637,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "documents_author_id_same_org";
+            columns: ["organization_id", "author_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "documents_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -544,6 +656,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -614,6 +733,13 @@ export type Database = {
             referencedRelation: "sites";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "employees_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
         ];
       };
       equipment: {
@@ -681,11 +807,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "equipment_responsible_id_same_org";
+            columns: ["organization_id", "responsible_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "equipment_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "equipment_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -732,11 +872,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "equipment_assignments_created_by_same_org";
+            columns: ["organization_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "equipment_assignments_equipment_id_fkey";
             columns: ["equipment_id"];
             isOneToOne: false;
             referencedRelation: "equipment";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "equipment_assignments_equipment_id_same_org";
+            columns: ["organization_id", "equipment_id"];
+            isOneToOne: false;
+            referencedRelation: "equipment";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "equipment_assignments_organization_id_fkey";
@@ -753,11 +907,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "equipment_assignments_responsible_id_same_org";
+            columns: ["organization_id", "responsible_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "equipment_assignments_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "equipment_assignments_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -813,6 +981,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "expenses_created_by_same_org";
+            columns: ["organization_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "expenses_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -827,11 +1002,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "expenses_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "expenses_supplier_id_fkey";
             columns: ["supplier_id"];
             isOneToOne: false;
             referencedRelation: "suppliers";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expenses_supplier_id_same_org";
+            columns: ["organization_id", "supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -879,6 +1068,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_request_deliveries_request_id_same_org";
+            columns: ["organization_id", "request_id"];
+            isOneToOne: false;
+            referencedRelation: "material_requests";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_request_deliveries_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
@@ -886,11 +1082,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_request_deliveries_user_id_same_org";
+            columns: ["organization_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_request_deliveries_warehouse_id_fkey";
             columns: ["warehouse_id"];
             isOneToOne: false;
             referencedRelation: "warehouses";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "material_request_deliveries_warehouse_id_same_org";
+            columns: ["organization_id", "warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -925,6 +1135,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_request_delivery_lines_delivery_id_same_org";
+            columns: ["organization_id", "delivery_id"];
+            isOneToOne: false;
+            referencedRelation: "material_request_deliveries";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_request_delivery_lines_item_id_fkey";
             columns: ["item_id"];
             isOneToOne: false;
@@ -932,11 +1149,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_request_delivery_lines_item_id_same_org";
+            columns: ["organization_id", "item_id"];
+            isOneToOne: false;
+            referencedRelation: "material_request_items";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_request_delivery_lines_movement_id_fkey";
             columns: ["movement_id"];
             isOneToOne: false;
             referencedRelation: "stock_movements";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "material_request_delivery_lines_movement_id_same_org";
+            columns: ["organization_id", "movement_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_movements";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "material_request_delivery_lines_organization_id_fkey";
@@ -994,11 +1225,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_request_items_product_id_same_org";
+            columns: ["organization_id", "product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_request_items_request_id_fkey";
             columns: ["request_id"];
             isOneToOne: false;
             referencedRelation: "material_requests";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "material_request_items_request_id_same_org";
+            columns: ["organization_id", "request_id"];
+            isOneToOne: false;
+            referencedRelation: "material_requests";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1067,6 +1312,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_requests_purchase_order_id_same_org";
+            columns: ["organization_id", "purchase_order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_requests_requester_id_fkey";
             columns: ["requester_id"];
             isOneToOne: false;
@@ -1074,11 +1326,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "material_requests_requester_id_same_org";
+            columns: ["organization_id", "requester_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "material_requests_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "material_requests_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1166,6 +1432,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "notifications_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1260,6 +1533,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "photos_issue_id_same_org";
+            columns: ["organization_id", "issue_id"];
+            isOneToOne: false;
+            referencedRelation: "site_issues";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "photos_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -1274,6 +1554,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "photos_report_id_same_org";
+            columns: ["organization_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "photos_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
@@ -1281,11 +1568,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "photos_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "photos_uploaded_by_fkey";
             columns: ["uploaded_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "photos_uploaded_by_same_org";
+            columns: ["organization_id", "uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1326,6 +1627,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "procurement_events_order_id_same_org";
+            columns: ["organization_id", "order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "procurement_events_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -1340,11 +1648,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "procurement_events_request_id_same_org";
+            columns: ["organization_id", "request_id"];
+            isOneToOne: false;
+            referencedRelation: "material_requests";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "procurement_events_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "procurement_events_user_id_same_org";
+            columns: ["organization_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1412,6 +1734,13 @@ export type Database = {
             referencedRelation: "suppliers";
             referencedColumns: ["id"];
           },
+          {
+            foreignKeyName: "products_supplier_id_same_org";
+            columns: ["organization_id", "supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["organization_id", "id"];
+          },
         ];
       };
       profiles: {
@@ -1458,6 +1787,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "employees";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "profiles_employee_id_same_org";
+            columns: ["organization_id", "employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "profiles_organization_id_fkey";
@@ -1508,6 +1844,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_order_deliveries_order_id_same_org";
+            columns: ["organization_id", "order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_order_deliveries_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -1522,11 +1865,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_order_deliveries_user_id_same_org";
+            columns: ["organization_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_order_deliveries_warehouse_id_fkey";
             columns: ["warehouse_id"];
             isOneToOne: false;
             referencedRelation: "warehouses";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_order_deliveries_warehouse_id_same_org";
+            columns: ["organization_id", "warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1561,6 +1918,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_order_delivery_lines_delivery_id_same_org";
+            columns: ["organization_id", "delivery_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_order_deliveries";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_order_delivery_lines_item_id_fkey";
             columns: ["item_id"];
             isOneToOne: false;
@@ -1568,11 +1932,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_order_delivery_lines_item_id_same_org";
+            columns: ["organization_id", "item_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_order_items";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_order_delivery_lines_movement_id_fkey";
             columns: ["movement_id"];
             isOneToOne: false;
             referencedRelation: "stock_movements";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_order_delivery_lines_movement_id_same_org";
+            columns: ["organization_id", "movement_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_movements";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "purchase_order_delivery_lines_organization_id_fkey";
@@ -1620,6 +1998,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_order_items_order_id_same_org";
+            columns: ["organization_id", "order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_order_items_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -1632,6 +2017,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "products";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_order_items_product_id_same_org";
+            columns: ["organization_id", "product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1690,6 +2082,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_orders_created_by_same_org";
+            columns: ["organization_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_orders_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -1704,6 +2103,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_orders_request_id_same_org";
+            columns: ["organization_id", "request_id"];
+            isOneToOne: false;
+            referencedRelation: "material_requests";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_orders_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
@@ -1711,11 +2117,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "purchase_orders_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "purchase_orders_supplier_id_fkey";
             columns: ["supplier_id"];
             isOneToOne: false;
             referencedRelation: "suppliers";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "purchase_orders_supplier_id_same_org";
+            columns: ["organization_id", "supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1759,11 +2179,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "site_assignments_created_by_same_org";
+            columns: ["organization_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "site_assignments_employee_id_fkey";
             columns: ["employee_id"];
             isOneToOne: false;
             referencedRelation: "employees";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "site_assignments_employee_id_same_org";
+            columns: ["organization_id", "employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "site_assignments_organization_id_fkey";
@@ -1778,6 +2212,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "site_assignments_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1843,11 +2284,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "site_issues_report_id_same_org";
+            columns: ["organization_id", "report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "site_issues_reported_by_fkey";
             columns: ["reported_by"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "site_issues_reported_by_same_org";
+            columns: ["organization_id", "reported_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "site_issues_resolved_by_fkey";
@@ -1857,11 +2312,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "site_issues_resolved_by_same_org";
+            columns: ["organization_id", "resolved_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "site_issues_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "site_issues_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -1936,6 +2405,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "employees";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "sites_foreman_id_same_org";
+            columns: ["organization_id", "foreman_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "sites_organization_id_fkey";
@@ -2016,6 +2492,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "stock_movements_from_warehouse_id_same_org";
+            columns: ["organization_id", "from_warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "stock_movements_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
@@ -2030,11 +2513,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "stock_movements_product_id_same_org";
+            columns: ["organization_id", "product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "stock_movements_site_id_fkey";
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_movements_site_id_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "stock_movements_supplier_id_fkey";
@@ -2044,6 +2541,13 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "stock_movements_supplier_id_same_org";
+            columns: ["organization_id", "supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "stock_movements_to_warehouse_id_fkey";
             columns: ["to_warehouse_id"];
             isOneToOne: false;
@@ -2051,11 +2555,25 @@ export type Database = {
             referencedColumns: ["id"];
           },
           {
+            foreignKeyName: "stock_movements_to_warehouse_id_same_org";
+            columns: ["organization_id", "to_warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
             foreignKeyName: "stock_movements_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_movements_user_id_same_org";
+            columns: ["organization_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
           },
         ];
       };
@@ -2167,6 +2685,10 @@ export type Database = {
       register_stock_movement: {
         Args: { p_movement: Json };
         Returns: string;
+      };
+      reopen_daily_report: {
+        Args: { p_report: string };
+        Returns: undefined;
       };
       review_daily_report: {
         Args: { p_report: string; p_decision: string; p_reason?: string };

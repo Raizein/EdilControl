@@ -61,6 +61,7 @@ Migrazioni in `supabase/migrations/`, da applicare in ordine:
 1. `…0001_schema.sql` — tabelle, chiavi esterne, vincoli `CHECK`, indici.
 2. `…0002_security.sql` — funzioni di supporto, RLS su ogni tabella, bucket e policy Storage.
 3. `…0003_functions.sql` — trigger (`updated_at`, audit, numerazione), funzioni RPC.
+4. `…0004_security_hardening.sql` — messa in sicurezza (vedi § 5, "Migrazione 0004").
 
 Tabelle principali (tutte con `organization_id`): `organizations`, `profiles`,
 `employees`, `sites`, `site_assignments`, `site_issues`, `activities`, `warehouses`,
@@ -125,9 +126,36 @@ Nella versione reale:
   mai il prefisso `NEXT_PUBLIC_` e non è usata dall'app.
 - Password gestite da Supabase Auth (mai salvate dall'app); nessun dato sensibile nei log.
 
+### Migrazione 0004 — messa in sicurezza
+
+- **Colonne di workflow protette da trigger** (`*_00_guard`): quantità consegnate e
+  ricevute, stati di consegna, revisione dei rapportini e numerazione si modificano solo
+  dentro le funzioni `SECURITY DEFINER` (`is_privileged_context()`), mai via API.
+- **Richieste materiali**: righe modificabili solo da titolare (richiesta in attesa o
+  approvata) o dal capocantiere richiedente (propria richiesta in attesa, cantiere
+  accessibile); l'operaio mai. `quantity_approved` solo dal titolare. Testata: cantiere,
+  richiedente e numero immutabili; il richiedente può solo modificare note/scadenza/priorità
+  o annullare; il titolare segue transizioni di stato esplicite.
+- **Segnalazioni**: scrittura solo sui cantieri accessibili; `resolved_by`/`resolved_at`
+  impostati dal sistema.
+- **Rapportini**: modificabili solo in bozza; stato, revisione e numero solo tramite RPC.
+  Un rapportino respinto torna bozza con `reopen_daily_report(id)` (solo l'autore).
+- **Integrità tra organizzazioni**: 74 FK composite `(organization_id, colonna)` →
+  `(organization_id, id)`; `notification_reads` verificata da trigger. Valgono anche per
+  service_role e SQL Editor.
+- **Cancellazione di un'organizzazione**: vietata salvo consenso esplicito
+  (`set_config('edilcontrol.allow_org_delete', 'on', true)` nella stessa transazione);
+  elimina tutti i dati. Le FK in RESTRICT sono diventate NO ACTION e l'audit non scrive
+  durante la cascata, così la cancellazione non fallisce a metà.
+- **Privilegi**: `anon` non ha alcun privilegio su tabelle e funzioni; `authenticated` ha
+  solo i comandi per cui esiste una policy (tabelle scritte solo da RPC: sola lettura;
+  `document_counters`: nessuno); `EXECUTE` solo su RPC e funzioni usate dalle policy.
+  I privilegi predefiniti per oggetti futuri sono revocati: **ogni nuova migrazione deve
+  concedere esplicitamente** i privilegi alle tabelle e funzioni che crea.
+
 ### Verifica senza progetto Supabase
 
-`npm run db:verify` esegue le migrazioni e il seed in **PGlite** (PostgreSQL in
+`npm run db:verify` applica i privilegi predefiniti di Supabase, poi le migrazioni e il seed in **PGlite** (PostgreSQL in
 WebAssembly) con schemi `auth`/`storage` simulati, poi impersona utenti diversi e
 controlla RLS e RPC. Esito: [verifiche.md](verifiche.md). **PGlite non è Supabase**:
 PostgREST, Auth e Storage reali non sono coinvolti, quindi un collaudo sul progetto
@@ -187,11 +215,13 @@ Repository privato. `.env.local` è ignorato; `.env.example` è versionato.
 1. Creare il progetto (regione UE, es. Francoforte) e annotare URL e chiave anon.
 2. Applicare le migrazioni:
    ```bash
+   npx supabase init        # crea supabase/config.toml (non tocca le migrazioni)
    npx supabase login
    npx supabase link --project-ref <ref>
+   npx supabase db push --dry-run
    npx supabase db push
    ```
-   In alternativa incollare i tre file di `supabase/migrations/` in ordine nel SQL Editor.
+   In alternativa incollare i quattro file di `supabase/migrations/` in ordine nel SQL Editor.
 3. Solo per un ambiente di prova: eseguire `supabase/seed.sql`. Poi creare gli utenti in
    Auth e collegarli: `update profiles set user_id = '<uuid auth>' where id = '<profilo>';`
 4. Authentication → disattivare le registrazioni libere; invitare gli utenti.

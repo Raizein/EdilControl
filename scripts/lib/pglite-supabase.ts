@@ -32,11 +32,17 @@ grant execute on function auth.uid() to anon, authenticated;
 grant select, insert, update, delete on storage.objects to authenticated;
 `;
 
-/** Privilegi che Supabase concede di default ai ruoli API sullo schema public. */
+/**
+ * Privilegi che Supabase concede di default ai ruoli API sullo schema public:
+ * come nel progetto reale sono privilegi PREDEFINITI (default privileges), quindi
+ * vanno applicati PRIMA delle migrazioni. Tutto ciò che le migrazioni creano nasce
+ * accessibile ad anon e authenticated, finché una migrazione non lo revoca.
+ */
 export const SUPABASE_DEFAULT_GRANTS = `
 grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on all tables in schema public to authenticated;
-grant usage on all sequences in schema public to authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant all on sequences to anon, authenticated;
+alter default privileges in schema public grant all on functions to anon, authenticated;
 `;
 
 export function migrationFiles(): string[] {
