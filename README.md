@@ -12,10 +12,10 @@ magazzino, richieste materiali, acquisti, personale, mezzi, documenti, costi e r
 ## Avvio rapido
 
 Requisiti: [Node.js](https://nodejs.org) 20.9 o successivo (include npm) e
-[Git](https://git-scm.com). Il repository è privato: serve l'invito come collaboratore.
+[Git](https://git-scm.com). Il repository è pubblico e accessibile su GitHub.
 
 ```bash
-git clone https://github.com/Raizein/EdilControl.git
+git clone https://github.com/t3rmik/EdilControl.git
 cd EdilControl
 npm install
 npm run dev
