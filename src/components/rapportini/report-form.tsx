@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Lock, Plus, Send, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import { Field, FormSection } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
 import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
 import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
-import { saveReportDraft, submitReport } from "@/features/reports/service";
+import { postedLines, saveReportDraft, submitReport, type PostedLine, submittedMessage } from "@/features/reports/service";
+import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
@@ -90,7 +91,16 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   const [defaults] = useState(() => initialValues(report, initialSite));
 
   const form = useForm<ReportInput>({ resolver: zodResolver(reportDraftSchema), defaultValues: defaults, mode: "onTouched" });
-  const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors } = form;
+  const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors, getFieldState } = form;
+  /**
+   * Errore di una riga (squadra, lavorazioni, materiali) da mostrare: solo dopo che l'utente
+   * ha toccato o modificato il campo, oppure ha provato a salvare/inviare. La validazione
+   * resta attiva comunque: qui si decide solo quando renderla visibile.
+   */
+  const rowError = (name: FieldPath<ReportInput>): string | undefined => {
+    const st = getFieldState(name, formState);
+    return formState.isSubmitted || st.isTouched ? st.error?.message : undefined;
+  };
   const errors = formState.errors;
   const workers = useFieldArray({ control, name: "workers" });
   const works = useFieldArray({ control, name: "works" });
@@ -108,6 +118,7 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   const products = db.products.filter((p) => p.active || watchedMaterials?.some((m) => m.productId === p.id));
   const productOptions = products.map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${UNIT[p.unit].label}`, keywords: [p.sku] }));
   const totalHours = (watchedWorkers ?? []).reduce((s, w) => s + (Number.isFinite(w.hours) ? w.hours : 0), 0);
+  const posted = useMemo(() => (reportId ? postedLines(db, reportId) : new Map<string, PostedLine>()), [db, reportId]);
   const postedIds = new Set((report?.materials ?? []).filter((m) => m.movementId).map((m) => m.id));
   const siteLocked = postedIds.size > 0;
 
@@ -158,10 +169,12 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
       return;
     }
     const res = run(submitReport, { id }, {
-      success: (v) => (v.movements ? `Rapportino inviato · ${v.movements === 1 ? "1 scarico di magazzino registrato" : `${v.movements} scarichi di magazzino registrati`}` : "Rapportino inviato al titolare"),
+      success: submittedMessage,
     });
     setBusy(false);
-    if (res.ok) router.push(`/rapportini/${id}`);
+    if (!res.ok) return; // invio non riuscito: il passo del percorso demo resta da completare
+    markDemoStep(DEMO_STEP_REPORT_SENT);
+    router.push(`/rapportini/${id}`);
   });
 
   const cancel = async () => {
@@ -236,8 +249,8 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                   control={control}
                   name={`workers.${i}.employeeId`}
                   render={({ field }) => (
-                    <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(errors.workers?.[i]?.employeeId)}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
+                    <Select value={field.value || undefined} onValueChange={field.onChange} onOpenChange={(o) => { if (!o) field.onBlur(); }}>
+                      <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(rowError(`workers.${i}.employeeId`))}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
                       <SelectContent>
                         {activeEmployees.map((e) => (
                           <SelectItem key={e.id} value={e.id} disabled={chosen.has(e.id)}>
@@ -248,11 +261,11 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                     </Select>
                   )}
                 />
-                {errors.workers?.[i]?.employeeId && <p className="mt-1 text-[0.7rem] text-danger">{errors.workers[i]?.employeeId?.message}</p>}
+                {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
                 </div>
                 <div>
-                  <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(errors.workers?.[i]?.hours)} />
-                  {errors.workers?.[i]?.hours && <p className="mt-1 text-[0.7rem] text-danger">{errors.workers[i]?.hours?.message}</p>}
+                  <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`workers.${i}.hours`))} />
+                  {rowError(`workers.${i}.hours`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`workers.${i}.hours`)}</p>}
                 </div>
                 <Button type="button" variant="ghost" size="icon" onClick={() => workers.remove(i)} aria-label="Rimuovi persona"><Trash2 className="text-muted-foreground" /></Button>
               </li>
@@ -272,10 +285,10 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
           {works.fields.map((f, i) => (
             <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
               <div className="flex items-start gap-2">
-                <Textarea rows={2} placeholder="Descrivi la lavorazione (es. posa blocchi forati piano primo, lato nord)" {...register(`works.${i}.description`)} aria-invalid={Boolean(errors.works?.[i]?.description)} aria-label="Descrizione lavorazione" />
+                <Textarea rows={2} placeholder="Descrivi la lavorazione (es. posa blocchi forati piano primo, lato nord)" {...register(`works.${i}.description`)} aria-invalid={Boolean(rowError(`works.${i}.description`))} aria-label="Descrizione lavorazione" />
                 <Button type="button" variant="ghost" size="icon" onClick={() => works.remove(i)} aria-label="Rimuovi lavorazione"><Trash2 className="text-muted-foreground" /></Button>
               </div>
-              {errors.works?.[i]?.description && <p className="text-xs text-danger">{errors.works[i]?.description?.message}</p>}
+              {rowError(`works.${i}.description`) && <p className="text-xs text-danger">{rowError(`works.${i}.description`)}</p>}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_7rem_6rem]">
                 <Controller
                   control={control}
@@ -312,14 +325,16 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
           {materials.fields.map((f, i) => {
             const line = watchedMaterials?.[i];
             const locked = postedIds.has(f.id) || postedIds.has(line?.id ?? "");
+            const already = posted.get(line?.id ?? "")?.net ?? 0;
             const product = db.products.find((p) => p.id === line?.productId);
             const available = line?.productId && line.warehouseId ? stockFromIndex(stock, line.productId, line.warehouseId) : null;
-            const over = !locked && line?.source === "magazzino" && available !== null && Number.isFinite(line.quantity) && line.quantity > available;
+            const delta = Number.isFinite(line?.quantity) ? (line?.quantity ?? 0) - already : 0;
+            const over = line?.source === "magazzino" && available !== null && delta > available;
             return (
               <li key={f.id} className={cn("grid grid-cols-1 gap-2 rounded-md border p-3", locked ? "bg-muted/40" : "bg-muted/20")}>
                 {locked && (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <Lock className="size-3.5" /> Già scaricato dal magazzino: per correggere registra un reso da cantiere.
+                    <Lock className="size-3.5" /> Già scaricati {product ? formatQty(already, product.unit) : already}: prodotto e magazzino sono bloccati. Se cambi la quantità, all&apos;invio la differenza sarà registrata come rettifica tracciabile.
                   </p>
                 )}
                 <div className="flex items-start gap-2">
@@ -328,21 +343,19 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                       control={control}
                       name={`materials.${i}.productId`}
                       render={({ field }) => (
-                        <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(errors.materials?.[i]?.productId)} />
+                        <Combobox value={field.value || null} onChange={field.onChange} onBlur={field.onBlur} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(rowError(`materials.${i}.productId`))} />
                       )}
                     />
                   </div>
-                  {!locked && (
-                    <Button type="button" variant="ghost" size="icon" onClick={() => materials.remove(i)} aria-label="Rimuovi materiale"><Trash2 className="text-muted-foreground" /></Button>
-                  )}
+                  <Button type="button" variant="ghost" size="icon" onClick={() => materials.remove(i)} aria-label={locked ? "Rimuovi materiale (verrà registrato il reso)" : "Rimuovi materiale"}><Trash2 className="text-muted-foreground" /></Button>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_1fr_1fr]">
                   <div>
                     <div className="relative">
-                      <Input type="number" inputMode="decimal" step="any" min={0} disabled={locked} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(errors.materials?.[i]?.quantity) || over} className="pr-12" />
+                      <Input type="number" inputMode="decimal" step="any" min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
-                    {errors.materials?.[i]?.quantity && <p className="mt-1 text-[0.7rem] text-danger">{errors.materials[i]?.quantity?.message}</p>}
+                    {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`materials.${i}.quantity`)}</p>}
                   </div>
                   <Controller
                     control={control}
@@ -385,9 +398,10 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                     <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">Nessun movimento di magazzino</p>
                   )}
                 </div>
-                {!locked && line?.source === "magazzino" && product && available !== null && (
+                {line?.source === "magazzino" && product && available !== null && (
                   <p className={cn("text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
                     Disponibile in magazzino: {formatQty(available, product.unit)}
+                    {locked && delta !== 0 ? ` — rettifica all'invio: ${delta > 0 ? "scarico aggiuntivo di" : "reso di"} ${formatQty(Math.abs(delta), product.unit)}` : ""}
                     {over ? " — quantità superiore alla giacenza: l'invio verrà bloccato." : ""}
                   </p>
                 )}
@@ -399,7 +413,7 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
           <Button
             type="button"
             variant="outline"
-            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: db.warehouses[0]?.id ?? null, movementId: null })}
+            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: db.warehouses[0]?.id ?? null, movementId: null }, { shouldFocus: false })}
           >
             <Plus /> Aggiungi materiale
           </Button>

@@ -27,6 +27,7 @@ export function Combobox({
   invalid,
   disabled,
   className,
+  onBlur,
 }: {
   value: string | null;
   onChange: (value: string) => void;
@@ -38,11 +39,19 @@ export function Combobox({
   invalid?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Chiamata alla chiusura dell'elenco: il campo risulta "toccato" (per la validazione). */
+  onBlur?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) onBlur?.();
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           id={id}
@@ -83,6 +92,7 @@ export function Combobox({
                   onSelect={() => {
                     onChange(o.value);
                     setOpen(false);
+                    onBlur?.();
                   }}
                 >
                   <Check className={cn("size-4", value === o.value ? "opacity-100" : "opacity-0")} />

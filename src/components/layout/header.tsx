@@ -99,7 +99,7 @@ function GlobalSearch() {
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Cerca">
         <Search />
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Ricerca globale" description="Cerca cantieri, prodotti, persone e documenti">
+      <CommandDialog open={open} onOpenChange={setOpen} filter={matchAllWords} title="Ricerca globale" description="Cerca cantieri, prodotti, persone e documenti">
         <CommandInput placeholder="Cerca cantieri, prodotti, persone, rapportini…" />
         <CommandList>
           <CommandEmpty>Nessun risultato.</CommandEmpty>
@@ -348,6 +348,17 @@ function RoleSwitcher() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+const normalize = (t: string) => t.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+
+/** Filtro della ricerca globale: ogni parola cercata deve comparire nel testo del risultato. */
+function matchAllWords(value: string, search: string, keywords?: string[]): number {
+  const words = normalize(search).split(/\s+/).filter(Boolean);
+  if (!words.length) return 1;
+  const text = normalize([value, ...(keywords ?? [])].join(" "));
+  if (!words.every((w) => text.includes(w))) return 0;
+  return text.startsWith(words[0]) || text.includes(` ${words[0]}`) ? 1 : 0.5;
 }
 
 export function Header() {

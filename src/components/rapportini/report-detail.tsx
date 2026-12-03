@@ -15,7 +15,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field } from "@/components/shared/form-field";
 import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { PhotoGallery } from "@/components/shared/photos";
-import { approveReport, canSeeIncident, deleteReportDraft, rejectReport, submitReport, takeReportInReview } from "@/features/reports/service";
+import { approveReport, canSeeIncident, deleteReportDraft, rejectReport, submitReport, takeReportInReview, submittedMessage } from "@/features/reports/service";
+import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { canAccessSite } from "@/lib/permissions";
@@ -77,8 +78,9 @@ export function ReportDetail({ id }: { id: string }) {
 
   const onSubmit = () => {
     const res = run(submitReport, { id: report.id }, {
-      success: (v) => (v.movements ? `Rapportino inviato · ${v.movements === 1 ? "1 scarico di magazzino registrato" : `${v.movements} scarichi di magazzino registrati`}` : "Rapportino inviato al titolare"),
+      success: submittedMessage,
     });
+    if (res.ok) markDemoStep(DEMO_STEP_REPORT_SENT);
     return res.ok;
   };
 

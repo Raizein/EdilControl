@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { Ban, ShoppingCart } from "lucide-react";
+import { Ban, Pencil, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
@@ -41,6 +41,7 @@ export function RequestDetail({ id }: { id: string }) {
   const canApprove = can("requests.approve") && request.status === "in_attesa";
   const canDeliver = can("requests.deliver") && ["approvata", "in_ordine", "parzialmente_consegnata"].includes(request.status);
   const canOrder = can("orders.manage") && !request.purchaseOrderId && ["approvata", "parzialmente_consegnata"].includes(request.status);
+  const canEdit = (user.role === "admin" || request.requesterId === user.id) && request.status === "in_attesa";
   const canCancel = (user.role === "admin" || request.requesterId === user.id) && request.deliveries.length === 0 && ["in_attesa", "approvata"].includes(request.status);
 
   return (
@@ -68,6 +69,11 @@ export function RequestDetail({ id }: { id: string }) {
                 destructive
                 onConfirm={() => run(cancelRequest, { id: request.id }, { success: "Richiesta annullata" }).ok}
               />
+            )}
+            {canEdit && (
+              <Button variant="outline" asChild>
+                <Link href={`/richieste/${request.id}/modifica`}><Pencil /> Modifica</Link>
+              </Button>
             )}
             {canApprove && <RejectRequestDialog request={request} />}
             {canApprove && <ApproveRequestDialog request={request} />}

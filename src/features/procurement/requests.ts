@@ -65,6 +65,39 @@ export const createRequest: Action<RequestInput, ID> = (db, input, ctx) =>
   });
 
 /**
+ * Modifica una richiesta ancora in attesa (richiedente o titolare). Il cantiere non cambia;
+ * le righe mantengono il proprio id quando il prodotto resta lo stesso. Nessun movimento.
+ */
+export const updateRequest: Action<{ id: ID; values: RequestInput }> = (db, { id, values }, ctx) =>
+  guard(() => {
+    const req = findOrThrow(db.materialRequests, id, "Richiesta");
+    if (ctx.user.role !== "admin" && req.requesterId !== ctx.user.id) throw new DomainError("Solo il richiedente o il titolare possono modificare la richiesta.");
+    if (req.status !== "in_attesa") throw new DomainError("Si possono modificare solo le richieste in attesa di approvazione.");
+    const v = parseInput(requestSchema, values);
+    if (v.siteId !== req.siteId) throw new DomainError("Il cantiere di una richiesta non può essere cambiato: annullala e creane una nuova.");
+    assertSiteAccess(db, ctx.user, v.siteId);
+    for (const it of v.items) findOrThrow(db.products, it.productId, "Prodotto");
+    const reused = new Set<ID>();
+    const items = v.items.map((it) => {
+      const prev = req.items.find((x) => x.productId === it.productId && !reused.has(x.id));
+      if (prev) reused.add(prev.id);
+      return { id: prev?.id ?? ctx.newId(), productId: it.productId, quantityRequested: roundQty(it.quantityRequested), quantityApproved: null, quantityDelivered: 0, note: it.note };
+    });
+    const updated: MaterialRequest = {
+      ...req,
+      neededBy: v.neededBy,
+      priority: v.priority,
+      notes: v.notes,
+      items,
+      updatedAt: iso(ctx.now),
+      history: [...req.history, event(ctx, "Richiesta modificata")],
+    };
+    let next = { ...db, materialRequests: replaceById(db.materialRequests, updated) };
+    next = addAudit(next, ctx, { action: "richiesta.modificata", entityType: "material_request", entityId: id, summary: `Modificata la richiesta ${req.number}` });
+    return ok(next, undefined);
+  });
+
+/**
  * Approva la richiesta, eventualmente con quantità ridotte.
  * NON genera alcun movimento di magazzino: lo scarico avviene solo alla consegna.
  */

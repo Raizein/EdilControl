@@ -25,7 +25,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { ProgressBar } from "@/components/shared/misc";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ColumnChart, RankedBars, SegmentedBreakdown } from "@/components/charts/chart-kit";
-import { useDb } from "@/store/hooks";
+import { useCurrentUser, useDb } from "@/store/hooks";
 import { companyKpis, isSiteLate, monthlyTrend, siteAlerts, siteCosts } from "@/lib/domain/metrics";
 import { buildStockIndex, consumptionValue, lowStockProducts, movementSign } from "@/lib/domain/inventory";
 import { MOVEMENT_TYPE, PRODUCT_CATEGORY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 
 export function AdminDashboard() {
   const db = useDb();
+  const user = useCurrentUser();
   const [period, setPeriod] = useState<PeriodKey>("30g");
   const now = useMemo(() => new Date(), []);
   const periodLabel = PERIODS.find((p) => p.key === period)?.label.toLowerCase() ?? "";
@@ -94,8 +95,13 @@ export function AdminDashboard() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        description={`Situazione di ${db.organization.name}: tutti i valori sono calcolati dai dati registrati.`}
+        title={`${now.getHours() < 13 ? "Buongiorno" : now.getHours() < 18 ? "Buon pomeriggio" : "Buonasera"}, ${user.fullName.split(" ")[0]}`}
+        description={
+          <>
+            <span className="capitalize">{new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}</span>
+            {` · situazione di ${db.organization.name}. Tutti i valori sono calcolati dai dati registrati.`}
+          </>
+        }
         actions={
           <>
             <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
@@ -244,15 +250,17 @@ export function AdminDashboard() {
               const p = db.products.find((x) => x.id === m.productId);
               const sign = movementSign(m);
               return (
-                <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                <li key={m.id}>
+                  <Link href={`/magazzino/${m.productId}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
                   <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{p?.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">{m.siteId ? siteName(m.siteId) : m.reason} · {formatRelative(m.occurredAt, now)}</span>
                   </span>
-                  <span className={cn("text-sm font-medium tabular", sign > 0 ? "text-success" : sign < 0 ? "text-foreground" : "text-muted-foreground")}>
+                  <span className={cn("shrink-0 whitespace-nowrap text-sm font-medium tabular", sign > 0 ? "text-success" : sign < 0 ? "text-foreground" : "text-muted-foreground")}>
                     {sign > 0 ? "+" : sign < 0 ? "−" : "↔"}{p ? formatQty(m.quantity, p.unit) : m.quantity}
                   </span>
+                  </Link>
                 </li>
               );
             })}

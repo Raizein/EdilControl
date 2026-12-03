@@ -13,9 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/components/shared/page-header";
 import { Field, FormSection } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
-import { AccessDenied } from "@/components/shared/misc";
+import { AccessDenied, NotFoundState } from "@/components/shared/misc";
 import { requestSchema, type RequestInput } from "@/lib/validation/schemas";
-import { createRequest } from "@/features/procurement/requests";
+import { createRequest, updateRequest } from "@/features/procurement/requests";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
 import { useActions, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { PRIORITY, UNIT } from "@/config/labels";
@@ -23,9 +23,13 @@ import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatQty } from "@/lib/utils/format";
 import type { Priority } from "@/types/domain";
 
-/** Nuova richiesta materiali (capocantiere / titolare). Non sposta materiale: lo farà la consegna. */
-export function NewRequestView() {
+/**
+ * Nuova richiesta materiali (capocantiere / titolare), oppure modifica di una richiesta
+ * ancora in attesa quando `requestId` è indicato. Non sposta materiale: lo farà la consegna.
+ */
+export function NewRequestView({ requestId }: { requestId?: string } = {}) {
   const db = useDb();
+  const editing = requestId ? db.materialRequests.find((r) => r.id === requestId) ?? null : null;
   const can = usePermission();
   const visible = useVisibleSiteIds();
   const router = useRouter();
@@ -35,7 +39,13 @@ export function NewRequestView() {
 
   const sites = db.sites.filter((s) => !s.deletedAt && ["pianificazione", "attivo", "in_ritardo", "sospeso"].includes(s.status) && (!visible || visible.has(s.id)));
   const requested = params.get("cantiere");
-  const [defaults] = useState<RequestInput>(() => ({
+  const [defaults] = useState<RequestInput>(() => editing ? {
+    siteId: editing.siteId,
+    neededBy: editing.neededBy,
+    priority: editing.priority,
+    items: editing.items.map((it) => ({ productId: it.productId, quantityRequested: it.quantityRequested, note: it.note })),
+    notes: editing.notes,
+  } : ({
     siteId: requested && sites.some((s) => s.id === requested) ? requested : sites[0]?.id ?? "",
     neededBy: toISODate(addDays(new Date(), 3)),
     priority: "media",
@@ -49,6 +59,8 @@ export function NewRequestView() {
   const items = useFieldArray({ control, name: "items" });
   const watched = useWatch({ control, name: "items" });
 
+  if (requestId && !editing) return <NotFoundState what="Richiesta" backHref="/richieste" backLabel="Torna alle richieste" />;
+  if (editing && editing.status !== "in_attesa") return <AccessDenied message="Si possono modificare solo le richieste in attesa di approvazione." />;
   if (!can("requests.create")) return <AccessDenied message="Le richieste materiali sono create da capocantiere e titolare." />;
 
   const productOptions = db.products
@@ -56,13 +68,22 @@ export function NewRequestView() {
     .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · in magazzino ${formatQty(stockFromIndex(index, p.id), p.unit)}`, keywords: [p.sku] }));
 
   const onSubmit = handleSubmit((values) => {
+    if (editing) {
+      const res = run(updateRequest, { id: editing.id, values }, { success: "Richiesta aggiornata" });
+      if (res.ok) router.push(`/richieste/${editing.id}`);
+      return;
+    }
     const res = run(createRequest, values, { success: "Richiesta inviata al titolare" });
     if (res.ok) router.push(`/richieste/${res.value}`);
   });
 
   return (
     <>
-      <PageHeader back={{ href: "/richieste", label: "Richieste materiali" }} title="Nuova richiesta materiali" description="Il titolare riceve una notifica. Il materiale viene scaricato solo alla consegna effettiva." />
+      <PageHeader
+        back={editing ? { href: `/richieste/${editing.id}`, label: `Richiesta ${editing.number}` } : { href: "/richieste", label: "Richieste materiali" }}
+        title={editing ? `Modifica richiesta ${editing.number}` : "Nuova richiesta materiali"}
+        description={editing ? "Modificabile finché è in attesa di approvazione. Il cantiere resta invariato." : "Il titolare riceve una notifica. Il materiale viene scaricato solo alla consegna effettiva."}
+      />
       <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
         <FormSection title="Dati della richiesta">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -71,7 +92,7 @@ export function NewRequestView() {
                 control={control}
                 name="siteId"
                 render={({ field }) => (
-                  <Select value={field.value || undefined} onValueChange={field.onChange}>
+                  <Select value={field.value || undefined} onValueChange={field.onChange} disabled={Boolean(editing)}>
                     <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                     <SelectContent>
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
@@ -151,7 +172,7 @@ export function NewRequestView() {
         <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
           <div className="flex gap-2 lg:justify-end">
             <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
-            <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> Invia richiesta</Button>
+            <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> {editing ? "Salva modifiche" : "Invia richiesta"}</Button>
           </div>
         </div>
       </form>

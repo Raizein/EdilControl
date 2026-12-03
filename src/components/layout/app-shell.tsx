@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Header } from "./header";
 import { SidebarNav } from "./sidebar-nav";
+import { DemoTour } from "./demo-tour";
 
 function DemoBanner() {
   const user = useCurrentUser();
@@ -32,9 +33,7 @@ function DemoBanner() {
       <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
       <span>Modalità demo — dati dimostrativi</span>
       <span className="hidden font-medium normal-case sm:inline">· Ruolo simulato: {ROLE_LABELS[user.role]}</span>
-      <Link href="/impostazioni#dati-demo" className="font-medium normal-case underline underline-offset-2 hover:text-navy-2">
-        Ripristina dati demo
-      </Link>
+      <DemoTour />
     </div>
   );
 }

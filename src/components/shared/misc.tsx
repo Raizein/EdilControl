@@ -55,7 +55,7 @@ export function AccessDenied({ message }: { message?: string }) {
 export function NotFoundState({ what, backHref, backLabel }: { what: string; backHref: string; backLabel: string }) {
   return (
     <div className="mx-auto mt-10 max-w-md rounded-lg border bg-card p-6 text-center">
-      <h1 className="text-base font-semibold text-navy">{what} non trovato</h1>
+      <h1 className="text-base font-semibold text-navy">{what} non {what.endsWith("a") ? "trovata" : "trovato"}</h1>
       <p className="mt-1 text-sm text-muted-foreground">Il record potrebbe essere stato eliminato o non essere accessibile con il ruolo attuale.</p>
       <Button asChild variant="outline" className="mt-4">
         <Link href={backHref}>{backLabel}</Link>

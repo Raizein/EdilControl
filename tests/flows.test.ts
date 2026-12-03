@@ -8,7 +8,7 @@ import { validateDatabaseIntegrity } from "@/lib/domain/integrity";
 import { createSite, updateSiteStatus } from "@/features/sites/service";
 import { saveReportDraft, submitReport, approveReport, rejectReport } from "@/features/reports/service";
 import { registerConsumption, registerManualMovement } from "@/features/inventory/service";
-import { approveRequest, createRequest, deliverRequest } from "@/features/procurement/requests";
+import { approveRequest, createRequest, deliverRequest, updateRequest } from "@/features/procurement/requests";
 import { receiveOrder, setOrderStatus } from "@/features/procurement/orders";
 import { LocalStorageRepository } from "@/repositories/local/local-storage-repository";
 import { buildSiteTimeline } from "@/features/sites/timeline";
@@ -173,6 +173,25 @@ describe("Flussi obbligatori (livello dominio)", () => {
     expect(h.run(deliverRequest, { ...delivery, operationKey: "dlv-2" }).ok).toBe(false);
   });
 
+  it("modifica di una richiesta in attesa: solo richiedente/titolare, cantiere fisso, nessun movimento", () => {
+    const base = { siteId: SITE.villa, neededBy: "2026-12-10", priority: "media" as const, items: [{ productId: cement, quantityRequested: 10, note: "" }], notes: "" };
+    const created = h.run(createRequest, base, USER.luca);
+    const id = created.ok ? created.value : "";
+    const itemId = h.db.materialRequests.find((r) => r.id === id)!.items[0].id;
+    const movements = h.db.movements.length;
+    const edited = h.run(updateRequest, { id, values: { ...base, priority: "urgente", items: [{ productId: cement, quantityRequested: 12, note: "" }, { productId: p(2), quantityRequested: 3, note: "" }] } }, USER.luca);
+    expect(edited.ok).toBe(true);
+    const req = h.db.materialRequests.find((r) => r.id === id)!;
+    expect(req.priority).toBe("urgente");
+    expect(req.items).toHaveLength(2);
+    expect(req.items[0]).toMatchObject({ id: itemId, quantityRequested: 12 });
+    expect(h.db.movements.length).toBe(movements);
+    expect(h.run(updateRequest, { id, values: { ...base, siteId: SITE.condominio } }, USER.luca).ok).toBe(false);
+    expect(h.run(updateRequest, { id, values: base }, USER.giuseppe).ok).toBe(false);
+    h.run(approveRequest, { id, quantities: {} });
+    expect(h.run(updateRequest, { id, values: base }, USER.luca).ok).toBe(false);
+  });
+
   it("consegne parziali di richieste e ordini", () => {
     const created = h.run(
       createRequest,
@@ -233,14 +252,48 @@ describe("Flussi obbligatori (livello dominio)", () => {
     h.run(submitReport, { id }, USER.luca);
     expect(getStock(h.db, cement, WH.central)).toBe(before - 5);
     h.run(rejectReport, { id, reason: "Correggere le ore" });
-    // modifica della riga già scaricata: bloccata
-    const tampered = h.run(saveReportDraft, { id, values: { ...values, materials: [{ ...values.materials[0], quantity: 1 }] }, photos: [] }, USER.luca);
+    // cambiare prodotto o magazzino di una riga già scaricata: bloccato
+    const posted = h.db.dailyReports.find((r) => r.id === id)!.materials[0];
+    const tampered = h.run(saveReportDraft, { id, values: { ...values, materials: [{ ...posted, productId: p(2) }] }, photos: [] }, USER.luca);
     expect(tampered.ok).toBe(false);
-    // reinvio: nessun nuovo movimento
-    const report = h.db.dailyReports.find((r) => r.id === id)!;
+    // reinvio senza modifiche: nessun nuovo movimento
+    const count = () => h.db.movements.filter((m) => m.sourceId === id).length;
+    let report = h.db.dailyReports.find((r) => r.id === id)!;
     h.run(saveReportDraft, { id, values: { ...values, materials: report.materials }, photos: [] }, USER.luca);
     h.run(submitReport, { id }, USER.luca);
     expect(getStock(h.db, cement, WH.central)).toBe(before - 5);
+    expect(count()).toBe(1);
+
+    // correzione 5 → 3: un solo reso di rettifica da 2, non un secondo scarico
+    h.run(rejectReport, { id, reason: "Quantità errata" });
+    report = h.db.dailyReports.find((r) => r.id === id)!;
+    expect(h.run(saveReportDraft, { id, values: { ...values, materials: [{ ...report.materials[0], quantity: 3 }] }, photos: [] }, USER.luca).ok).toBe(true);
+    expect(getStock(h.db, cement, WH.central)).toBe(before - 5); // la bozza non movimenta
+    expect(h.run(submitReport, { id }, USER.luca).ok).toBe(true);
+    expect(getStock(h.db, cement, WH.central)).toBe(before - 3);
+    const adj = h.db.movements.filter((m) => m.sourceId === id && m.operationKey.includes(":rettifica:"));
+    expect(adj).toHaveLength(1);
+    expect(adj[0]).toMatchObject({ type: "reso_cantiere", quantity: 2 });
+    expect(h.db.auditLogs.some((a) => a.action === "rapportino.rettifica_consumi" && a.entityId === id)).toBe(true);
+    // reinvio identico: idempotente
+    h.run(rejectReport, { id, reason: "Ricontrollo" });
+    report = h.db.dailyReports.find((r) => r.id === id)!;
+    h.run(saveReportDraft, { id, values: { ...values, materials: report.materials }, photos: [] }, USER.luca);
+    h.run(submitReport, { id }, USER.luca);
+    expect(getStock(h.db, cement, WH.central)).toBe(before - 3);
+    expect(count()).toBe(2);
+
+    // correzione 3 → 6 e poi rimozione della riga: rettifiche successive, saldo a zero
+    h.run(rejectReport, { id, reason: "Aggiungere materiale" });
+    report = h.db.dailyReports.find((r) => r.id === id)!;
+    h.run(saveReportDraft, { id, values: { ...values, materials: [{ ...report.materials[0], quantity: 6 }] }, photos: [] }, USER.luca);
+    h.run(submitReport, { id }, USER.luca);
+    expect(getStock(h.db, cement, WH.central)).toBe(before - 6);
+    h.run(rejectReport, { id, reason: "Materiale non usato" });
+    h.run(saveReportDraft, { id, values: { ...values, materials: [] }, photos: [] }, USER.luca);
+    h.run(submitReport, { id }, USER.luca);
+    expect(getStock(h.db, cement, WH.central)).toBe(before);
+    expect(count()).toBe(4);
     expect(validateDatabaseIntegrity(h.db)).toEqual([]);
   });
 

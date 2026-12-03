@@ -171,7 +171,7 @@ export function SupplierDetail({ id }: { id: string }) {
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
-                      <span className="text-sm font-medium tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>
+                      <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>
                     </div>
                     <p className="mt-1 truncate text-sm">{p?.name}</p>
                     <p className="text-xs text-muted-foreground">{formatDate(m.occurredAt)} · {userName(db, m.userId)}{m.documentRef ? ` · ${m.documentRef}` : ""}</p>

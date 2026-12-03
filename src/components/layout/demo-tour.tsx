@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Check, ChevronRight, Route, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { appStore } from "@/store/app-store";
+import { useDb } from "@/store/hooks";
+import { cn } from "@/lib/utils";
+
+const STORAGE_KEY = "edilcontrol:percorso-demo";
+const EVENT = "edilcontrol:percorso-demo";
+
+/** Passi visti, salvati in localStorage e letti come store esterno. */
+const seenStore = {
+  read(): string {
+    try {
+      return window.localStorage.getItem(STORAGE_KEY) ?? "[]";
+    } catch {
+      return "[]";
+    }
+  },
+  write(paths: string[]) {
+    try {
+      if (paths.length) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(paths));
+      else window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* archiviazione non disponibile: il percorso resta solo in memoria */
+    }
+    window.dispatchEvent(new Event(EVENT));
+  },
+  subscribe(cb: () => void) {
+    window.addEventListener(EVENT, cb);
+    window.addEventListener("storage", cb);
+    return () => {
+      window.removeEventListener(EVENT, cb);
+      window.removeEventListener("storage", cb);
+    };
+  },
+};
+
+/** Passo "rapportino": si completa solo quando un rapportino viene inviato con successo. */
+export const DEMO_STEP_REPORT_SENT = "rapportino-inviato";
+
+/** Segna come completato un passo del percorso demo (es. dopo un'operazione riuscita). */
+export function markDemoStep(key: string) {
+  const current = parseSeen(seenStore.read());
+  if (!current.includes(key)) seenStore.write([...current, key]);
+}
+
+function parseSeen(raw: string): string[] {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+interface Step {
+  /** Identificativo salvato tra i passi completati. */
+  key: string;
+  title: string;
+  text: string;
+  href: string;
+  /** Pagina del passo (senza query), usata per evidenziare il passo corrente. */
+  path: string;
+  /** Se vero il passo si completa visitando la pagina; altrimenti solo con `markDemoStep`. */
+  onVisit: boolean;
+}
+
+/**
+ * Percorso guidato della demo: elenca i passi da mostrare al cliente, ciascuno con un
+ * collegamento alla funzione reale. I passi visitati vengono spuntati in automatico
+ * (salvati in locale); i collegamenti puntano ai record correnti dei dati demo.
+ */
+export function DemoTour() {
+  const db = useDb();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const seenRaw = useSyncExternalStore(seenStore.subscribe, seenStore.read, () => "[]");
+  const seen = parseSeen(seenRaw);
+
+  const villa = db.sites.find((s) => s.code === "CNT-001" && !s.deletedAt) ?? db.sites.find((s) => !s.deletedAt);
+  const cement = db.products.find((p) => p.sku === "CEM-001");
+  const pending = db.materialRequests
+    .filter((r) => r.status === "in_attesa")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+
+  const steps: Step[] = [
+    { title: "Dashboard direzionale", text: "KPI calcolati dai dati, cantieri con criticità, materiali sotto scorta e attività recenti: ogni riquadro apre il dettaglio.", href: "/dashboard", path: "/dashboard", key: "/dashboard", onVisit: true },
+    { title: "Elenco cantieri", text: "Ricerca, filtri per stato e ordinamento. Da qui si crea un nuovo cantiere.", href: "/cantieri", path: "/cantieri", key: "/cantieri", onVisit: true },
+    ...(villa ? [{ title: villa.name, text: "Scheda cantiere: avanzamento, costi rispetto al budget, squadra, rapportini, materiali e cronologia.", href: `/cantieri/${villa.id}`, path: `/cantieri/${villa.id}`, key: `/cantieri/${villa.id}`, onVisit: true }] : []),
+    ...(villa ? [{ title: "Compila un rapportino", text: `Squadra, ore e lavorazioni. Nei materiali aggiungi 5 sacchi di ${cement?.name ?? "cemento"} “Dal magazzino” e premi Invia. Il passo si completa solo a invio riuscito.`, href: `/rapportini/nuovo?cantiere=${villa.id}`, path: "/rapportini/nuovo", key: DEMO_STEP_REPORT_SENT, onVisit: false }] : []),
+    ...(cement ? [{ title: "Verifica il magazzino", text: "La giacenza del cemento è calata esattamente di 5 e lo scarico compare tra i movimenti, collegato al rapportino.", href: `/magazzino/${cement.id}`, path: `/magazzino/${cement.id}`, key: `/magazzino/${cement.id}`, onVisit: true }] : []),
+    pending
+      ? { title: `Approva la richiesta ${pending.number}`, text: "L'approvazione non tocca la giacenza: il materiale si scarica solo con “Conferma consegna”, una sola volta.", href: `/richieste/${pending.id}`, path: `/richieste/${pending.id}`, key: `/richieste/${pending.id}`, onVisit: true }
+      : { title: "Richieste materiali", text: "Nessuna richiesta in attesa: crea una nuova richiesta, poi approvala e conferma la consegna.", href: "/richieste", path: "/richieste", key: "/richieste", onVisit: true },
+    { title: "Report", text: "Costi, consumi e ore per periodo e cantiere, con esportazione CSV.", href: "/report", path: "/report", key: "/report", onVisit: true },
+  ];
+
+  const visitKey = steps.find((st) => st.onVisit && st.path === pathname)?.key;
+  useEffect(() => {
+    if (visitKey) markDemoStep(visitKey);
+  }, [visitKey, seenRaw]);
+
+  const done = steps.filter((s) => seen.includes(s.key)).length;
+
+  const restart = () => seenStore.write([]);
+
+  const reset = async () => {
+    await appStore.resetDemo();
+    restart();
+    setOpen(false);
+    toast.success("Dati demo ripristinati: profilo attivo Titolare");
+    router.push("/dashboard");
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <button type="button" className="inline-flex items-center gap-1 font-medium normal-case underline underline-offset-2 hover:text-navy-2">
+          <Route className="size-3.5" aria-hidden /> Percorso demo
+          <span className="tabular-nums">({done}/{steps.length})</span>
+        </button>
+      </SheetTrigger>
+      <SheetContent side="right" className="w-full gap-0 sm:max-w-md">
+        <SheetHeader className="border-b">
+          <SheetTitle>Percorso demo</SheetTitle>
+          <SheetDescription>{steps.length} passi per mostrare il flusso completo, dal cantiere al magazzino. Ogni passo apre la funzione reale.</SheetDescription>
+        </SheetHeader>
+        <ol className="flex-1 overflow-y-auto p-2">
+          {steps.map((s, i) => {
+            const isDone = seen.includes(s.key);
+            const current = s.path === pathname;
+            return (
+              <li key={s.key}>
+                <Link
+                  href={s.href}
+                  onClick={() => setOpen(false)}
+                  className={cn("group flex gap-3 rounded-md p-3 hover:bg-muted", current && "bg-muted")}
+                  aria-current={current ? "step" : undefined}
+                >
+                  <span
+                    className={cn(
+                      "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
+                      isDone ? "border-success bg-success text-white" : "border-border text-muted-foreground",
+                    )}
+                    aria-label={isDone ? "Visto" : `Passo ${i + 1}`}
+                  >
+                    {isDone ? <Check className="size-3.5" /> : i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-navy">{s.title}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{s.text}</span>
+                  </span>
+                  <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-navy" aria-hidden />
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+        <SheetFooter className="border-t sm:flex-row">
+          <Button variant="outline" className="flex-1" onClick={restart} disabled={done === 0}>
+            Azzera percorso
+          </Button>
+          <ConfirmDialog
+            trigger={<Button variant="outline" className="flex-1"><RotateCcw /> Ripristina dati demo</Button>}
+            title="Ripristinare i dati demo?"
+            description="Tutte le modifiche fatte durante la demo (rapportini, movimenti, richieste, foto caricate) verranno eliminate e si tornerà ai dati iniziali."
+            confirmLabel="Ripristina"
+            destructive
+            onConfirm={reset}
+          />
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}

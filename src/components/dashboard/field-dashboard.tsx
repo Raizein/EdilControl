@@ -194,7 +194,7 @@ export function FieldDashboard() {
                     <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
                       <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
                       <span className="min-w-0 flex-1 truncate text-sm">{p?.name}</span>
-                      <span className="text-sm font-medium tabular">{p ? formatQty(m.quantity, p.unit) : ""}</span>
+                      <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular">{p ? formatQty(m.quantity, p.unit) : ""}</span>
                       <span className="hidden w-24 text-right text-xs text-muted-foreground sm:block">{formatRelative(m.occurredAt, now)}</span>
                     </li>
                   );

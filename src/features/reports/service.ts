@@ -15,7 +15,7 @@ import {
   replaceById,
   userName,
 } from "@/lib/domain/core";
-import { applyMovements } from "@/lib/domain/inventory";
+import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 
 /** Metadati di una foto allegata nel form (il file è già in IndexedDB). */
@@ -41,9 +41,47 @@ function ensureEditable(db: DemoDatabase, report: DailyReport, user: Parameters<
   assertSiteAccess(db, user, report.siteId);
 }
 
+/** Prefisso della chiave operazione dei movimenti di una riga materiali. */
+const lineKey = (reportId: ID, lineId: ID) => `report:${reportId}:line:${lineId}`;
+
+export interface PostedLine {
+  productId: ID;
+  warehouseId: ID;
+  /** Quantità netta scaricata finora (scarichi − resi di rettifica). */
+  net: number;
+  /** Numero di movimenti già registrati per la riga (primo scarico + rettifiche). */
+  count: number;
+}
+
 /**
- * Salva (crea o aggiorna) un rapportino in bozza. Le righe materiali già scaricate
- * dal magazzino in un invio precedente sono bloccate per evitare incoerenze.
+ * Quantità già movimentate per ogni riga materiali di un rapportino, ricavate dai
+ * movimenti di magazzino (unica fonte di verità): primo scarico più eventuali rettifiche.
+ */
+export function postedLines(db: DemoDatabase, reportId: ID): Map<ID, PostedLine> {
+  const out = new Map<ID, PostedLine>();
+  const prefix = `report:${reportId}:line:`;
+  for (const m of db.movements) {
+    if (!m.operationKey.startsWith(prefix)) continue;
+    const lineId = m.operationKey.slice(prefix.length).split(":")[0];
+    const sign = m.type === "reso_cantiere" ? -1 : 1;
+    const cur = out.get(lineId) ?? {
+      productId: m.productId,
+      warehouseId: (m.fromWarehouseId ?? m.toWarehouseId) as ID,
+      net: 0,
+      count: 0,
+    };
+    cur.net = Math.round((cur.net + sign * m.quantity) * 1000) / 1000;
+    cur.count += 1;
+    out.set(lineId, cur);
+  }
+  return out;
+}
+
+/**
+ * Salva (crea o aggiorna) un rapportino in bozza. Delle righe materiali già scaricate
+ * in un invio precedente restano bloccati prodotto, origine e magazzino; la quantità
+ * può cambiare (o la riga essere rimossa): la differenza verrà registrata all'invio
+ * come rettifica tracciabile, mai come secondo scarico.
  * Restituisce l'id del rapportino e gli id delle foto rimosse (da cancellare dallo storage).
  */
 export const saveReportDraft: Action<
@@ -67,11 +105,11 @@ export const saveReportDraft: Action<
       if (current.siteId !== v.siteId && current.materials.some((m) => m.movementId)) {
         throw new DomainError("Il cantiere non può essere cambiato: alcuni materiali sono già stati scaricati.");
       }
-      // Le righe già movimentate devono restare invariate
+      // Delle righe già movimentate si può cambiare solo la quantità (o rimuoverle)
       for (const posted of current.materials.filter((m) => m.movementId)) {
         const same = v.materials.find((m) => m.id === posted.id);
-        if (!same || same.productId !== posted.productId || same.quantity !== posted.quantity || same.source !== posted.source || same.warehouseId !== posted.warehouseId) {
-          throw new DomainError("Le righe materiali già scaricate dal magazzino non possono essere modificate o rimosse: registra un reso da cantiere.");
+        if (same && (same.productId !== posted.productId || same.source !== posted.source || same.warehouseId !== posted.warehouseId)) {
+          throw new DomainError("Di un materiale già scaricato si può modificare solo la quantità: prodotto e magazzino restano quelli dello scarico.");
         }
       }
       report = {
@@ -153,7 +191,16 @@ export const saveReportDraft: Action<
  *    (chiave di idempotenza per riga: un nuovo invio non riscarica);
  * 3) aggiorna lo stato e notifica il titolare.
  */
-export const submitReport: Action<{ id: ID }, { movements: number }> = (db, { id }, ctx) =>
+/** Messaggio di conferma dell'invio, con scarichi e rettifiche registrati. */
+export function submittedMessage(v: { movements: number; corrections: number }): string {
+  const parts = [
+    v.movements ? (v.movements === 1 ? "1 scarico di magazzino" : `${v.movements} scarichi di magazzino`) : "",
+    v.corrections ? (v.corrections === 1 ? "1 rettifica dei consumi" : `${v.corrections} rettifiche dei consumi`) : "",
+  ].filter(Boolean);
+  return parts.length ? `Rapportino inviato · ${parts.join(" e ")} registrat${v.movements + v.corrections === 1 ? (v.movements ? "o" : "a") : "i"}` : "Rapportino inviato al titolare";
+}
+
+export const submitReport: Action<{ id: ID }, { movements: number; corrections: number }> = (db, { id }, ctx) =>
   guard(() => {
     assertCan(ctx.user, "reports.create");
     const report = findOrThrow(db.dailyReports, id, "Rapportino");
@@ -161,32 +208,46 @@ export const submitReport: Action<{ id: ID }, { movements: number }> = (db, { id
     parseInput(reportSchema, report);
     const site = findOrThrow(db.sites, report.siteId, "Cantiere");
 
-    const pending = report.materials.filter((m) => m.source === "magazzino" && !m.movementId);
-    for (const m of pending) if (!m.warehouseId) throw new DomainError("Indica il magazzino di prelievo per ogni materiale.");
+    const stock = report.materials.filter((m) => m.source === "magazzino");
+    for (const m of stock) if (!m.warehouseId) throw new DomainError("Indica il magazzino di prelievo per ogni materiale.");
 
-    const res = applyMovements(
-      db,
-      pending.map((m) => ({
-        productId: m.productId,
-        quantity: m.quantity,
-        type: "scarico_cantiere" as const,
-        fromWarehouseId: m.warehouseId,
-        siteId: report.siteId,
-        reason: `Materiali da rapportino ${report.number}`,
-        documentRef: report.number,
-        sourceType: "rapportino" as const,
-        sourceId: report.id,
-        operationKey: `report:${report.id}:line:${m.id}`,
-      })),
-      ctx,
-    );
+    // Confronto con quanto già scaricato: si registra solo la differenza.
+    const posted = postedLines(db, report.id);
+    const drafts: MovementDraft[] = [];
+    const base = {
+      siteId: report.siteId,
+      documentRef: report.number,
+      sourceType: "rapportino" as const,
+      sourceId: report.id,
+    };
+    const wanted = new Map(stock.map((m) => [m.id, m]));
+    for (const lineId of new Set([...wanted.keys(), ...posted.keys()])) {
+      const line = wanted.get(lineId);
+      const prev = posted.get(lineId);
+      const delta = Math.round(((line?.quantity ?? 0) - (prev?.net ?? 0)) * 1000) / 1000;
+      if (delta === 0) continue;
+      if (!prev) {
+        drafts.push({ ...base, productId: line!.productId, quantity: delta, type: "scarico_cantiere", fromWarehouseId: line!.warehouseId, reason: `Materiali da rapportino ${report.number}`, operationKey: lineKey(report.id, lineId) });
+        continue;
+      }
+      const key = `${lineKey(report.id, lineId)}:rettifica:${prev.count}`;
+      drafts.push(
+        delta > 0
+          ? { ...base, productId: prev.productId, quantity: delta, type: "scarico_cantiere", fromWarehouseId: prev.warehouseId, reason: `Rettifica rapportino ${report.number}: +${delta}`, operationKey: key }
+          : { ...base, productId: prev.productId, quantity: -delta, type: "reso_cantiere", toWarehouseId: prev.warehouseId, reason: `Rettifica rapportino ${report.number}: reso di ${-delta}`, operationKey: key },
+      );
+    }
+
+    const res = applyMovements(db, drafts, ctx);
     if (!res.ok) return res;
     let next = res.db;
+    const corrections = res.value.created.filter((mv) => mv.operationKey.includes(":rettifica:")).length;
     const all = [...res.value.created, ...res.value.skipped];
     const updated: DailyReport = {
       ...report,
       materials: report.materials.map((m) => {
-        const mv = all.find((x) => x.operationKey === `report:${report.id}:line:${m.id}`);
+        if (m.movementId) return m;
+        const mv = all.find((x) => x.operationKey === lineKey(report.id, m.id));
         return mv ? { ...m, movementId: mv.id } : m;
       }),
       status: "inviato",
@@ -207,9 +268,17 @@ export const submitReport: Action<{ id: ID }, { movements: number }> = (db, { id
       action: "rapportino.inviato",
       entityType: "daily_report",
       entityId: report.id,
-      summary: `Inviato il rapportino ${report.number}${res.value.created.length ? ` (${res.value.created.length} scarichi di magazzino)` : ""}`,
+      summary: `Inviato il rapportino ${report.number}${res.value.created.length - corrections ? ` (scarichi di magazzino: ${res.value.created.length - corrections})` : ""}`,
     });
-    return ok(next, { movements: res.value.created.length });
+    if (corrections) {
+      next = addAudit(next, ctx, {
+        action: "rapportino.rettifica_consumi",
+        entityType: "daily_report",
+        entityId: report.id,
+        summary: `Rettifica dei consumi del rapportino ${report.number}: ${corrections} moviment${corrections === 1 ? "o" : "i"} di correzione`,
+      });
+    }
+    return ok(next, { movements: res.value.created.length - corrections, corrections });
   });
 
 export const takeReportInReview: Action<{ id: ID }> = (db, { id }, ctx) =>
