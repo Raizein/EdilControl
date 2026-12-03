@@ -11,15 +11,20 @@ magazzino, richieste materiali, acquisti, personale, mezzi, documenti, costi e r
 
 ## Avvio rapido
 
-Requisiti: Node.js 20.9 o successivo, npm.
+Requisiti: [Node.js](https://nodejs.org) 20.9 o successivo (include npm) e
+[Git](https://git-scm.com). Il repository è privato: serve l'invito come collaboratore.
 
 ```bash
+git clone https://github.com/Raizein/EdilControl.git
+cd EdilControl
 npm install
 npm run dev
 ```
 
 Aprire <http://localhost:3000>. Non serve alcuna configurazione: senza `.env.local`
-l'app parte in modalità demo.
+l'app parte in modalità demo. Il server si ferma con `Ctrl+C`.
+
+Per provare la versione ottimizzata di produzione: `npm run build` e poi `npm run start`.
 
 ## Comandi
 
