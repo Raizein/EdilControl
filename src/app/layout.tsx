@@ -18,6 +18,8 @@ export const viewport: Viewport = {
   themeColor: "#172638",
   width: "device-width",
   initialScale: 1,
+  // Contenuto a tutto schermo in modalità standalone (PWA/Capacitor): le safe area sono gestite in CSS.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

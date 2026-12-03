@@ -1,90 +1,166 @@
 import {
+  Archive,
   BarChart3,
-  Bell,
   Bot,
   Building2,
+  CalendarClock,
   ClipboardList,
-  FileText,
   HardHat,
+  Home,
   LayoutDashboard,
   ListChecks,
+  MoreHorizontal,
   Package,
   PackagePlus,
   Settings,
+  ShieldCheck,
   ShoppingCart,
+  TriangleAlert,
   Truck,
+  UserRound,
   Users,
   Wallet,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
+import type { AppRole } from "@/types/domain";
 import type { Permission } from "@/lib/permissions";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Permesso necessario per vedere la voce (assente = visibile a tutti). */
+  /** Permesso necessario per vedere la voce (assente = visibile a chi vede il gruppo). */
   permission?: Permission;
+  /** Ruoli che vedono la voce (assente = tutti i ruoli del gruppo). */
+  roles?: AppRole[];
+  /** Etichetta diversa per ruolo (es. "Il mio cantiere" per l'operaio). */
+  labelFor?: Partial<Record<AppRole, string>>;
+  /**
+   * Destinazione calcolata: "my-site" porta direttamente alla scheda del cantiere
+   * quando l'utente ne vede uno solo (operaio, capocantiere con un cantiere).
+   */
+  dynamic?: "my-site";
   /** Funzionalità pianificata, non ancora attiva. */
   planned?: boolean;
 }
 
 export interface NavGroup {
   label: string;
+  /** Ruoli che vedono il gruppo (assente = tutti). */
+  roles?: AppRole[];
+  labelFor?: Partial<Record<AppRole, string>>;
   items: NavItem[];
 }
 
+const STAFF: AppRole[] = ["admin", "capocantiere"];
+
+/**
+ * Menu laterale (desktop e drawer mobile).
+ * Titolare: cinque gruppi stabili. Capocantiere: stessi gruppi ridotti al proprio perimetro.
+ * Operaio: un solo gruppo con il proprio lavoro.
+ */
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Panoramica",
-    items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
-  },
-  {
-    label: "Operatività",
+    label: "Direzione",
+    roles: STAFF,
+    labelFor: { capocantiere: "Cantiere" },
     items: [
-      { href: "/cantieri", label: "Cantieri", icon: Building2 },
-      { href: "/rapportini", label: "Rapportini", icon: ClipboardList, permission: "reports.create" },
-      { href: "/attivita", label: "Attività", icon: ListChecks },
+      { href: "/dashboard", label: "Panoramica", icon: LayoutDashboard },
+      { href: "/cantieri", label: "Cantieri", icon: Building2, labelFor: { capocantiere: "I miei cantieri" } },
+      { href: "/report", label: "Report e statistiche", icon: BarChart3, permission: "analytics.view" },
+      { href: "/costi", label: "Costi e contabilità", icon: Wallet, permission: "costs.view" },
     ],
   },
   {
-    label: "Materiali",
+    label: "Operatività",
+    roles: STAFF,
     items: [
-      { href: "/magazzino", label: "Magazzino", icon: Package, permission: "inventory.view" },
+      { href: "/rapportini", label: "Rapportini", icon: ClipboardList, permission: "reports.create" },
+      { href: "/attivita", label: "Attività", icon: ListChecks },
       { href: "/richieste", label: "Richieste materiali", icon: PackagePlus, permission: "requests.view" },
-      { href: "/acquisti", label: "Acquisti e ordini", icon: ShoppingCart, permission: "orders.manage" },
-      { href: "/fornitori", label: "Fornitori", icon: Truck, permission: "suppliers.manage" },
+      { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
     ],
   },
   {
     label: "Risorse",
+    roles: STAFF,
     items: [
+      { href: "/magazzino", label: "Magazzino", icon: Package, permission: "inventory.view" },
+      { href: "/acquisti", label: "Acquisti e ordini", icon: ShoppingCart, permission: "orders.manage" },
       { href: "/personale", label: "Personale", icon: Users, permission: "employees.view" },
+      { href: "/fornitori", label: "Fornitori", icon: Truck, permission: "suppliers.manage" },
       { href: "/attrezzature", label: "Mezzi e attrezzature", icon: Wrench, permission: "equipment.view" },
-      { href: "/documenti", label: "Documenti", icon: FileText, permission: "documents.view" },
     ],
   },
   {
-    label: "Controllo",
+    label: "Documenti",
+    roles: STAFF,
     items: [
-      { href: "/costi", label: "Costi e contabilità", icon: Wallet, permission: "costs.view" },
-      { href: "/report", label: "Report e statistiche", icon: BarChart3, permission: "analytics.view" },
+      { href: "/documenti", label: "Archivio documentale", icon: Archive, permission: "documents.view" },
+      { href: "/scadenze", label: "Scadenze", icon: CalendarClock, permission: "documents.view" },
     ],
   },
   {
-    label: "Sistema",
+    label: "Azienda",
+    roles: ["admin"],
     items: [
-      { href: "/notifiche", label: "Notifiche", icon: Bell },
       { href: "/impostazioni", label: "Impostazioni", icon: Settings },
+      { href: "/impostazioni/utenti", label: "Gestione utenti", icon: ShieldCheck, permission: "settings.manage" },
       { href: "/assistente", label: "Assistente aziendale", icon: Bot, permission: "dashboard.company", planned: true },
+    ],
+  },
+  {
+    label: "Il mio lavoro",
+    roles: ["operaio"],
+    items: [
+      { href: "/dashboard", label: "Home", icon: Home },
+      { href: "/cantieri", label: "Il mio cantiere", icon: HardHat, dynamic: "my-site" },
+      { href: "/attivita", label: "Le mie attività", icon: ListChecks },
+      { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
+    ],
+  },
+  {
+    label: "Account",
+    roles: ["capocantiere", "operaio"],
+    items: [
+      { href: "/profilo", label: "Profilo", icon: UserRound },
+      { href: "/impostazioni", label: "Impostazioni", icon: Settings, roles: ["capocantiere"] },
     ],
   },
 ];
 
+/** Voce della barra di navigazione mobile: un link oppure "Altro" (apre il menu completo). */
+export type MobileNavItem = (NavItem & { kind?: "link" }) | { kind: "menu"; label: string; icon: LucideIcon };
+
+/** Bottom navigation per ruolo: massimo cinque voci, sempre con etichetta. */
+export const MOBILE_NAV: Record<AppRole, MobileNavItem[]> = {
+  admin: [
+    { href: "/dashboard", label: "Home", icon: Home },
+    { href: "/cantieri", label: "Cantieri", icon: Building2 },
+    { href: "/richieste", label: "Richieste", icon: PackagePlus, permission: "requests.view" },
+    { href: "/magazzino", label: "Magazzino", icon: Package, permission: "inventory.view" },
+    { kind: "menu", label: "Altro", icon: MoreHorizontal },
+  ],
+  capocantiere: [
+    { href: "/dashboard", label: "Home", icon: Home },
+    { href: "/cantieri", label: "Cantiere", icon: HardHat, dynamic: "my-site" },
+    { href: "/rapportini", label: "Rapportini", icon: ClipboardList, permission: "reports.create" },
+    { href: "/richieste", label: "Richieste", icon: PackagePlus, permission: "requests.view" },
+    { kind: "menu", label: "Altro", icon: MoreHorizontal },
+  ],
+  operaio: [
+    { href: "/dashboard", label: "Home", icon: Home },
+    { href: "/cantieri", label: "Cantiere", icon: HardHat, dynamic: "my-site" },
+    { href: "/attivita", label: "Attività", icon: ListChecks },
+    { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
+    { href: "/profilo", label: "Profilo", icon: UserRound },
+  ],
+};
+
 /** Etichette per il breadcrumb (segmenti di URL). */
 export const SEGMENT_LABELS: Record<string, string> = {
-  dashboard: "Dashboard",
+  dashboard: "Panoramica",
   cantieri: "Cantieri",
   rapportini: "Rapportini",
   attivita: "Attività",
@@ -93,12 +169,17 @@ export const SEGMENT_LABELS: Record<string, string> = {
   acquisti: "Acquisti e ordini",
   personale: "Personale",
   fornitori: "Fornitori",
-  documenti: "Documenti",
+  documenti: "Archivio documentale",
+  scadenze: "Scadenze",
+  segnalazioni: "Segnalazioni",
   attrezzature: "Mezzi e attrezzature",
   costi: "Costi e contabilità",
   report: "Report e statistiche",
   notifiche: "Notifiche",
   impostazioni: "Impostazioni",
+  utenti: "Gestione utenti",
+  profilo: "Profilo",
+  lavoro: "Registra lavoro",
   assistente: "Assistente aziendale",
   nuovo: "Nuovo",
   nuova: "Nuova",

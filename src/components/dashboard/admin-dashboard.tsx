@@ -10,11 +10,11 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
+  ListChecks,
   PackagePlus,
   Plus,
   TrendingDown,
   Users,
-  Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,8 +28,9 @@ import { ColumnChart, RankedBars, SegmentedBreakdown } from "@/components/charts
 import { useCurrentUser, useDb } from "@/store/hooks";
 import { companyKpis, isSiteLate, monthlyTrend, siteAlerts, siteCosts } from "@/lib/domain/metrics";
 import { buildStockIndex, consumptionValue, lowStockProducts, movementSign } from "@/lib/domain/inventory";
-import { MOVEMENT_TYPE, PRODUCT_CATEGORY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
-import { PERIODS, inPeriod, type PeriodKey } from "@/lib/utils/dates";
+import { MOVEMENT_TYPE, PRIORITY, PRODUCT_CATEGORY, REPORT_STATUS, SITE_STATUS } from "@/config/labels";
+import { PERIODS, inPeriod, isPastDate, type PeriodKey } from "@/lib/utils/dates";
+import { ActivityCalendar } from "./activity-calendar";
 import { formatCurrency, formatDate, formatQty, formatRelative } from "@/lib/utils/format";
 import { employeeName, userName } from "@/lib/domain/core";
 import { cn } from "@/lib/utils";
@@ -88,7 +89,19 @@ export function AdminDashboard() {
   }, [db, period, now]);
 
   const recentReports = [...db.dailyReports].filter((r) => r.status !== "bozza").sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
-  const recentRequests = [...db.materialRequests].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
+  const PRIORITY_RANK = { urgente: 0, alta: 1, media: 2, bassa: 3 } as const;
+  const pending = db.materialRequests
+    .filter((r) => r.status === "in_attesa")
+    .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.neededBy.localeCompare(b.neededBy));
+  const critical = db.activities
+    .filter((a) => a.status !== "completata" && db.sites.some((s) => s.id === a.siteId && !s.deletedAt && s.status !== "archiviato"))
+    .map((a) => ({
+      activity: a,
+      reason: a.status === "bloccata" ? "Bloccata" : isPastDate(a.dueDate, now) ? "Scaduta" : a.priority === "urgente" ? "Urgente" : "",
+    }))
+    .filter((x) => x.reason)
+    .sort((x, y) => Number(y.activity.status === "bloccata") - Number(x.activity.status === "bloccata") || x.activity.dueDate.localeCompare(y.activity.dueDate));
+  const monthConsumption = useMemo(() => db.movements.filter((m) => inPeriod(m.occurredAt, "30g", now)).reduce((sum, m) => sum + consumptionValue(m), 0), [db.movements, now]);
   const recentMovements = [...db.movements].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 6);
   const siteName = (id: string | null) => db.sites.find((s) => s.id === id)?.name ?? "—";
 
@@ -120,18 +133,103 @@ export function AdminDashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Cantieri attivi" value={kpi.activeSites} hint={`${kpi.planningSites} in pianificazione`} icon={Building2} href="/cantieri?stato=operativi" />
-        <KpiCard label="Cantieri in ritardo" value={kpi.lateSites} hint="Stato o data di fine superata" icon={AlertOctagon} tone={kpi.lateSites ? "danger" : "success"} href="/cantieri?stato=in_ritardo" emphasis={kpi.lateSites > 0} />
-        <KpiCard label="Cantieri completati" value={kpi.completedSites} icon={CheckCircle2} tone="success" href="/cantieri?stato=completato" />
-        <KpiCard label="Dipendenti attivi" value={kpi.activeEmployees} hint={`su ${kpi.totalEmployees} in organico`} icon={Users} tone="info" href="/personale" />
-        <KpiCard label="Richieste in attesa" value={kpi.pendingRequests} hint={`${kpi.reportsToReview} rapportini da revisionare`} icon={PackagePlus} tone="amber" href="/richieste?stato=in_attesa" emphasis={kpi.pendingRequests > 0} />
-        <KpiCard label="Valore magazzino" value={formatCurrency(kpi.inventoryValue, { compact: true })} hint={`${kpi.lowStock} prodotti sotto scorta`} icon={Boxes} tone={kpi.lowStock ? "warning" : "navy"} href="/magazzino" />
-        <KpiCard label="Consumi materiali" value={formatCurrency(kpi.consumption, { compact: true })} hint={`Scarichi netti · ${periodLabel}`} icon={TrendingDown} href="/report" />
-        <KpiCard label="Costi registrati" value={formatCurrency(kpi.registeredCosts, { compact: true })} hint={`Materiali e spese · ${periodLabel}`} icon={Wallet} href="/costi" />
+      <h2 className="sr-only">Indicatori principali</h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+        <KpiCard label="Cantieri attivi" value={kpi.activeSites} hint={`${kpi.planningSites} in pianificazione · ${kpi.completedSites} completati`} icon={Building2} href="/cantieri?stato=operativi" />
+        <KpiCard label="Cantieri in ritardo" value={kpi.lateSites} hint="Stato o data di fine superata" icon={AlertOctagon} tone={kpi.lateSites ? "danger" : "success"} href="/cantieri?stato=in_ritardo" />
+        <KpiCard label="Dipendenti attivi" value={kpi.activeEmployees} hint={`su ${kpi.totalEmployees} in organico`} icon={Users} href="/personale" />
+        <KpiCard label="Richieste in attesa" value={kpi.pendingRequests} hint={`${kpi.reportsToReview} rapportini da revisionare`} icon={PackagePlus} tone={kpi.pendingRequests ? "amber" : "neutral"} href="/richieste?stato=in_attesa" emphasis={kpi.pendingRequests > 0} />
+        <KpiCard label="Valore magazzino" value={formatCurrency(kpi.inventoryValue, { compact: true })} hint={`${kpi.lowStock} prodotti sotto scorta`} icon={Boxes} tone={kpi.lowStock ? "warning" : "neutral"} href="/magazzino" />
+        <KpiCard label="Consumi mensili" value={formatCurrency(monthConsumption, { compact: true })} hint="Materiali scaricati ai cantieri · 30 giorni" icon={TrendingDown} href="/report" />
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+      {/* 1. Da gestire: ciò che richiede una decisione oggi. */}
+      <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Da gestire</h2>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <SectionCard
+          title="Richieste da approvare"
+          description={pending.length ? "In ordine di urgenza: priorità e data di necessità" : undefined}
+          action={<Button asChild variant="ghost" size="sm"><Link href="/richieste?stato=in_attesa">Tutte <ArrowRight /></Link></Button>}
+          contentClassName="p-0"
+        >
+          {pending.length === 0 ? (
+            <EmptyState compact icon={CheckCircle2} title="Nessuna richiesta in attesa" />
+          ) : (
+            <ul className="divide-y">
+              {pending.slice(0, 5).map((r) => {
+                const late = isPastDate(r.neededBy, now);
+                return (
+                  <li key={r.id}>
+                    <Link href={`/richieste/${r.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
+                      <PackagePlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{r.number} · {siteName(r.siteId)}</span>
+                        <span className={cn("block truncate text-xs", late ? "font-medium text-danger" : "text-muted-foreground")}>
+                          {userName(db, r.requesterId)} · {r.items.length} {r.items.length === 1 ? "prodotto" : "prodotti"} · {late ? "serviva entro" : "entro"} {formatDate(r.neededBy)}
+                        </span>
+                      </span>
+                      <StatusBadge def={PRIORITY[r.priority]} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          title="Attività critiche"
+          description="Bloccate, scadute o urgenti non completate"
+          action={<Button asChild variant="ghost" size="sm"><Link href="/attivita">Attività <ArrowRight /></Link></Button>}
+          contentClassName="p-0"
+        >
+          {critical.length === 0 ? (
+            <EmptyState compact icon={CheckCircle2} title="Nessuna attività critica" />
+          ) : (
+            <ul className="divide-y">
+              {critical.slice(0, 5).map(({ activity: a, reason }) => (
+                <li key={a.id}>
+                  <Link href={`/attivita?cantiere=${a.siteId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
+                    <ListChecks className={cn("size-4 shrink-0", a.status === "bloccata" ? "text-danger" : "text-warning")} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{a.title}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{siteName(a.siteId)} · {employeeName(db, a.assigneeId)} · {a.progress}%</span>
+                    </span>
+                    <StatusBadge label={reason} tone={a.status === "bloccata" ? "danger" : "warning"} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+
+        <SectionCard title="Cantieri con criticità" description="Ritardi, budget, attività e segnalazioni" className="lg:col-span-2 xl:col-span-1" contentClassName="p-0">
+          {alerts.length === 0 ? (
+            <EmptyState compact icon={CheckCircle2} title="Nessuna criticità" description="Tutti i cantieri sono nei parametri." />
+          ) : (
+            <ul className="divide-y">
+              {alerts.map((a) => (
+                <li key={a.site.id}>
+                  <Link href={`/cantieri/${a.site.id}`} className="flex gap-3 px-4 py-3 hover:bg-muted/40">
+                    <AlertOctagon className={cn("mt-0.5 size-4 shrink-0", a.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">
+                        {a.site.name}
+                        <span className="sr-only">: criticità {a.severity}</span>
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{a.reasons.join(" · ")}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      </div>
+
+      {/* 2. Andamento dei lavori. */}
+      <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Andamento lavori</h2>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <SectionCard
           className="xl:col-span-2"
           title="Avanzamento cantieri"
@@ -145,7 +243,7 @@ export function AdminDashboard() {
               const late = isSiteLate(s, now);
               return (
                 <li key={s.id}>
-                  <Link href={`/cantieri/${s.id}`} className="grid grid-cols-1 gap-2 px-4 py-3 hover:bg-muted/40 sm:grid-cols-[1fr_180px_150px] sm:items-center sm:gap-4">
+                  <Link href={`/cantieri/${s.id}`} className="grid grid-cols-1 gap-2 px-4 py-3 hover:bg-muted/40 sm:grid-cols-[1fr_160px_130px] sm:items-center sm:gap-4">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{s.name}</p>
@@ -161,7 +259,7 @@ export function AdminDashboard() {
                     </div>
                     <div>
                       <div className="mb-1 flex justify-between text-xs"><span className="text-muted-foreground">Budget</span><span className={cn("font-medium tabular", c.budgetUsedPct >= 90 && "text-warning", c.budgetUsedPct >= 100 && "text-danger")}>{Math.round(c.budgetUsedPct)}%</span></div>
-                      <ProgressBar value={c.budgetUsedPct} tone={c.budgetUsedPct >= 100 ? "danger" : c.budgetUsedPct >= 90 ? "warning" : "amber"} label={`Budget ${s.name}`} />
+                      <ProgressBar value={c.budgetUsedPct} tone={c.budgetUsedPct >= 100 ? "danger" : c.budgetUsedPct >= 90 ? "warning" : "info"} label={`Budget ${s.name}`} />
                     </div>
                   </Link>
                 </li>
@@ -170,49 +268,6 @@ export function AdminDashboard() {
           </ul>
         </SectionCard>
 
-        <SectionCard title="Cantieri con criticità" description="Ritardi, budget, attività e segnalazioni" contentClassName="p-0">
-          {alerts.length === 0 ? (
-            <EmptyState compact icon={CheckCircle2} title="Nessuna criticità" description="Tutti i cantieri sono nei parametri." />
-          ) : (
-            <ul className="divide-y">
-              {alerts.map((a) => (
-                <li key={a.site.id}>
-                  <Link href={`/cantieri/${a.site.id}`} className="flex gap-3 px-4 py-3 hover:bg-muted/40">
-                    <span className={cn("mt-1 size-2 shrink-0 rounded-full", a.severity === "alta" ? "bg-danger" : "bg-warning")} aria-hidden />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{a.site.name}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{a.reasons.join(" · ")}</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SectionCard>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <SectionCard className="xl:col-span-2" title="Andamento mensile dei costi" description="Ultimi 6 mesi · materiali da movimenti, manodopera stimata da rapportini, spese registrate">
-          <ColumnChart
-            data={trend}
-            xKey="label"
-            stacked
-            series={[
-              { key: "materiali", label: "Materiali" },
-              { key: "manodopera", label: "Manodopera (stima)" },
-              { key: "spese", label: "Spese registrate" },
-            ]}
-          />
-        </SectionCard>
-        <SectionCard title="Distribuzione dei costi" description={`Tutti i cantieri · ${periodLabel}`}>
-          <SegmentedBreakdown parts={costParts} />
-        </SectionCard>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <SectionCard title="Consumi materiali per categoria" description={`Valore scaricato ai cantieri · ${periodLabel}`}>
-          <RankedBars rows={consumptionByCategory} />
-        </SectionCard>
         <SectionCard
           title="Materiali sotto scorta"
           description="Giacenza totale inferiore alla scorta minima"
@@ -240,32 +295,10 @@ export function AdminDashboard() {
             </ul>
           )}
         </SectionCard>
-        <SectionCard
-          title="Ultimi movimenti di magazzino"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/magazzino?tab=movimenti">Storico <ArrowRight /></Link></Button>}
-          contentClassName="p-0"
-        >
-          <ul className="divide-y">
-            {recentMovements.map((m) => {
-              const p = db.products.find((x) => x.id === m.productId);
-              const sign = movementSign(m);
-              return (
-                <li key={m.id}>
-                  <Link href={`/magazzino/${m.productId}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
-                  <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{p?.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{m.siteId ? siteName(m.siteId) : m.reason} · {formatRelative(m.occurredAt, now)}</span>
-                  </span>
-                  <span className={cn("shrink-0 whitespace-nowrap text-sm font-medium tabular", sign > 0 ? "text-success" : sign < 0 ? "text-foreground" : "text-muted-foreground")}>
-                    {sign > 0 ? "+" : sign < 0 ? "−" : "↔"}{p ? formatQty(m.quantity, p.unit) : m.quantity}
-                  </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </SectionCard>
+      </div>
+
+      <div className="mt-4">
+        <ActivityCalendar db={db} now={now} siteIds={null} />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -290,28 +323,75 @@ export function AdminDashboard() {
           </ul>
         </SectionCard>
         <SectionCard
-          title="Ultime richieste materiali"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/richieste">Tutte <ArrowRight /></Link></Button>}
+          title="Movimenti recenti di magazzino"
+          action={<Button asChild variant="ghost" size="sm"><Link href="/magazzino?tab=movimenti">Storico <ArrowRight /></Link></Button>}
           contentClassName="p-0"
         >
           <ul className="divide-y">
-            {recentRequests.map((r) => (
-              <li key={r.id}>
-                <Link href={`/richieste/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
-                  <PackagePlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{r.number} · {siteName(r.siteId)}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{r.items.length} {r.items.length === 1 ? "prodotto" : "prodotti"} · necessaria entro {formatDate(r.neededBy)}</span>
-                  </span>
-                  <StatusBadge def={REQUEST_STATUS[r.status]} />
-                </Link>
-              </li>
-            ))}
+            {recentMovements.map((m) => {
+              const p = db.products.find((x) => x.id === m.productId);
+              const sign = movementSign(m);
+              return (
+                <li key={m.id}>
+                  <Link href={`/magazzino/${m.productId}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
+                    <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm">{p?.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{m.siteId ? siteName(m.siteId) : m.reason} · {formatRelative(m.occurredAt, now)}</span>
+                    </span>
+                    <span className={cn("shrink-0 whitespace-nowrap text-sm font-medium tabular", sign > 0 ? "text-success" : sign < 0 ? "text-foreground" : "text-muted-foreground")}>
+                      {sign > 0 ? "+" : sign < 0 ? "−" : "↔"}{p ? formatQty(m.quantity, p.unit) : m.quantity}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </SectionCard>
       </div>
 
-      <SectionCard className="mt-4" title="Attività recenti" description="Registro delle operazioni (audit log)" contentClassName="p-0">
+      {/* 3. Analisi: grafici secondari. */}
+      <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Costi e consumi · {periodLabel}</h2>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <SectionCard className="xl:col-span-2" title="Andamento mensile dei costi" description="Ultimi 6 mesi · materiali da movimenti, manodopera stimata da rapportini, spese registrate">
+          <ColumnChart
+            data={trend}
+            xKey="label"
+            stacked
+            series={[
+              { key: "materiali", label: "Materiali" },
+              { key: "manodopera", label: "Manodopera (stima)" },
+              { key: "spese", label: "Spese registrate" },
+            ]}
+          />
+        </SectionCard>
+        <SectionCard title="Distribuzione dei costi" description={`Tutti i cantieri · ${periodLabel}`}>
+          <SegmentedBreakdown parts={costParts} />
+        </SectionCard>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SectionCard title="Consumi materiali per categoria" description={`Valore scaricato ai cantieri · ${periodLabel}`}>
+          <RankedBars rows={consumptionByCategory} />
+        </SectionCard>
+        <SectionCard title="Costi registrati" description={`${formatCurrency(kpi.registeredCosts)} tra materiali e spese · ${periodLabel}`}>
+          <dl className="grid grid-cols-2 gap-3">
+            <div className="rounded-md border bg-muted/30 p-3">
+              <dt className="text-xs text-muted-foreground-strong">Costi registrati</dt>
+              <dd className="tabular text-xl font-semibold text-navy">{formatCurrency(kpi.registeredCosts, { compact: true })}</dd>
+            </div>
+            <div className="rounded-md border bg-muted/30 p-3">
+              <dt className="text-xs text-muted-foreground-strong">Consumi materiali</dt>
+              <dd className="tabular text-xl font-semibold text-navy">{formatCurrency(kpi.consumption, { compact: true })}</dd>
+            </div>
+          </dl>
+          <Button asChild variant="outline" className="mt-3 w-full sm:w-auto">
+            <Link href="/costi">Apri costi e contabilità <ArrowRight /></Link>
+          </Button>
+        </SectionCard>
+      </div>
+
+      <SectionCard className="mt-4" title="Registro operazioni" description="Ultime operazioni salvate (audit log)" contentClassName="p-0">
         <ul className="divide-y">
           {db.auditLogs.slice(0, 8).map((l) => (
             <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">

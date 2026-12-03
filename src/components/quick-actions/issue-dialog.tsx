@@ -59,16 +59,17 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline">
-            <TriangleAlert /> Nuova segnalazione
+            <TriangleAlert /> Segnala un problema
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Invia segnalazione</DialogTitle>
-          <DialogDescription>Problemi, ritardi o situazioni da verificare in cantiere. Per le emergenze contatta direttamente il responsabile.</DialogDescription>
+          <DialogTitle>Segnala un problema</DialogTitle>
+          <DialogDescription>Il capocantiere e il titolare lo ricevono subito. Per un&apos;emergenza chiama direttamente il responsabile.</DialogDescription>
         </DialogHeader>
         <form id="issue-form" onSubmit={onSubmit} className="grid grid-cols-1 gap-4" noValidate>
+          {sites.length !== 1 && (
           <Field label="Cantiere" required error={formState.errors.siteId?.message}>
             <Controller
               control={control}
@@ -83,15 +84,16 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
               )}
             />
           </Field>
-          <Field label="Oggetto" required error={formState.errors.title?.message}>
-            <Input placeholder="Es. infiltrazione, materiale danneggiato…" {...register("title")} aria-invalid={Boolean(formState.errors.title)} />
+          )}
+          <Field label="Che problema c'è?" required error={formState.errors.title?.message}>
+            <Input placeholder="Es. infiltrazione, materiale rotto, manca corrente" {...register("title")} aria-invalid={Boolean(formState.errors.title)} />
           </Field>
-          <Field label="Gravità">
+          <Field label="Quanto è urgente?">
             <Controller
               control={control}
               name="severity"
               render={({ field }) => (
-                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Gravità">
+                <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Urgenza">
                   {(Object.keys(ISSUE_SEVERITY) as IssueInput["severity"][]).map((k) => (
                     <Button key={k} type="button" role="radio" aria-checked={field.value === k} variant={field.value === k ? "default" : "outline"} onClick={() => field.onChange(k)}>
                       {ISSUE_SEVERITY[k].label}
@@ -101,8 +103,8 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
               )}
             />
           </Field>
-          <Field label="Descrizione" error={formState.errors.description?.message}>
-            <Textarea rows={3} {...register("description")} />
+          <Field label="Dettagli (facoltativi)" error={formState.errors.description?.message}>
+            <Textarea rows={3} placeholder="Dove si trova, cosa hai visto" {...register("description")} />
           </Field>
           {can("photos.upload") && (
             <Field label="Fotografie">
@@ -112,7 +114,7 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
         </form>
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => { void discard(); setOpen(false); }}>Annulla</Button>
-          <Button type="submit" form="issue-form">Invia segnalazione</Button>
+          <Button type="submit" form="issue-form">Invia</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

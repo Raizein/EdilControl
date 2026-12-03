@@ -78,19 +78,31 @@ export function SettingsView() {
 
   const switchUser = (id: string) => {
     if (id === user.id) return;
-    appStore.setCurrentUser(id);
     const next = db.users.find((u) => u.id === id);
-    if (next) toast.success(`Ora stai simulando: ${next.fullName} (${ROLE_LABELS[next.role]})`);
+    if (!next || !appStore.setCurrentUser(id)) {
+      toast.error("Impossibile cambiare profilo: verifica che il browser consenta l'archiviazione locale.");
+      return;
+    }
+    toast.success(`Ora stai simulando: ${next.fullName} (${ROLE_LABELS[next.role]})`);
   };
 
   const exportJson = () => {
-    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: "Backup dati dimostrativi EDILCONTROL. Le foto e i file (IndexedDB) non sono inclusi.", data: db }, null, 2);
-    downloadBlob(`edilcontrol-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
-    toast.success("Backup JSON scaricato");
+    try {
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: "Backup dati dimostrativi EDILCONTROL. Le foto e i file (IndexedDB) non sono inclusi.", data: db }, null, 2);
+      downloadBlob(`edilcontrol-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
+      toast.success("Backup JSON scaricato");
+    } catch {
+      toast.error("Esportazione non riuscita: il backup non è stato scaricato.");
+    }
   };
 
   const reset = async () => {
-    await appStore.resetDemo();
+    try {
+      await appStore.resetDemo();
+    } catch {
+      toast.error("Ripristino non riuscito: i dati non sono stati modificati.");
+      return;
+    }
     setRefresh((r) => r + 1);
     toast.success(isAuthEnabled ? "Dati di prova ripristinati" : "Dati demo ripristinati: profilo attivo Titolare");
   };
