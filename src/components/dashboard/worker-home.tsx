@@ -1,0 +1,229 @@
+"use client";
+
+import { useMemo } from "react";
+import Link from "next/link";
+import { ArrowRight, Camera, ClipboardPen, Clock, HardHat, PackageMinus, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SectionCard } from "@/components/shared/section-card";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ProgressBar } from "@/components/shared/misc";
+import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
+import { IssueDialog } from "@/components/quick-actions/issue-dialog";
+import { SitePhotosDialog } from "@/components/quick-actions/site-photos-dialog";
+import { ActivityProgressDialog } from "@/components/attivita/activity-progress-dialog";
+import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
+import { ACTIVITY_STATUS } from "@/config/labels";
+import { formatDate, formatDateLong, formatRelative } from "@/lib/utils/format";
+import { isPastDate, todayISO } from "@/lib/utils/dates";
+import { workLog } from "@/features/worker/service";
+import { cn } from "@/lib/utils";
+
+/** Pulsante principale della home operaio: grande, leggibile al sole, utilizzabile con i guanti. */
+function BigAction({ icon: Icon, label, hint, primary }: { icon: typeof Camera; label: string; hint: string; primary?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "flex h-full min-h-24 flex-col justify-between gap-3 rounded-lg border p-4 text-left transition-colors sm:min-h-28",
+        primary ? "border-navy bg-navy text-white active:bg-navy-2" : "bg-card text-navy hover:border-navy/30 active:bg-muted/60",
+      )}
+    >
+      <Icon className={cn("size-7", primary ? "text-amber" : "text-navy")} aria-hidden strokeWidth={1.75} />
+      <span>
+        <span className="block text-base leading-tight font-semibold tracking-tight uppercase">{label}</span>
+        <span className={cn("mt-0.5 block text-xs", primary ? "text-white/80" : "text-muted-foreground")}>{hint}</span>
+      </span>
+    </span>
+  );
+}
+
+const tile = "block h-full w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+/**
+ * Home dell'operaio, pensata per lo smartphone (e l'app installata):
+ * chi sono, dove lavoro, cosa devo fare oggi e quattro azioni grandi.
+ */
+export function WorkerHome() {
+  const db = useDb();
+  const user = useCurrentUser();
+  const can = usePermission();
+  const siteIds = useVisibleSiteIds();
+  const now = useMemo(() => new Date(), []);
+  const today = todayISO(now);
+  const greeting = now.getHours() < 13 ? "Buongiorno" : now.getHours() < 18 ? "Buon pomeriggio" : "Buonasera";
+
+  const site = db.sites.find((s) => siteIds?.has(s.id) && !s.deletedAt) ?? null;
+  const mine = db.activities
+    .filter((a) => a.assigneeId === user.employeeId && siteIds?.has(a.siteId))
+    .sort((a, b) => Number(a.status === "completata") - Number(b.status === "completata") || a.dueDate.localeCompare(b.dueDate));
+  const open = mine.filter((a) => a.status !== "completata");
+  const main = open.find((a) => a.status === "in_corso") ?? open[0] ?? null;
+  const log = workLog(db, user.id);
+  const todayHours = log.filter((w) => w.at.slice(0, 10) === today).reduce((s, w) => s + w.hours, 0);
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+  const weekHours = log.filter((w) => w.at >= weekAgo).reduce((s, w) => s + w.hours, 0);
+  const recent = db.auditLogs.filter((a) => a.userId === user.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      {/* Chi, dove, quando, cosa */}
+      <section aria-labelledby="saluto" className="mb-4">
+        <h1 id="saluto" className="text-[1.375rem] leading-7 font-semibold text-navy">
+          {greeting}, {user.fullName.split(" ")[0]}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground first-letter:uppercase">{formatDateLong(now)}</p>
+        <div className="mt-3 rounded-lg border bg-card p-4">
+          {site ? (
+            <Link href={`/cantieri/${site.id}`} className="flex items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-navy">
+                <HardHat className="size-5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="eyebrow block text-muted-foreground-strong">Il tuo cantiere</span>
+                <span className="block truncate font-semibold text-navy">{site.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {site.address}, {site.city}
+                </span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </Link>
+          ) : (
+            <p className="text-sm text-muted-foreground">Non hai ancora un cantiere assegnato. Chiedi al capocantiere.</p>
+          )}
+          {main && (
+            <div className="mt-3 border-t pt-3">
+              <p className="eyebrow text-muted-foreground-strong">Lavoro principale</p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate font-medium">{main.title}</p>
+                <span className="tabular shrink-0 text-sm font-semibold text-navy">{main.progress}%</span>
+              </div>
+              <ProgressBar value={main.progress} className="mt-1.5" tone={main.status === "bloccata" ? "danger" : "navy"} label={`Avanzamento ${main.title}`} />
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Quattro azioni */}
+      <h2 className="sr-only">Cosa vuoi fare</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <Link href={main ? `/lavoro?attivita=${main.id}` : "/lavoro"} className={tile}>
+          <BigAction icon={ClipboardPen} label="Registra lavoro" hint="Cosa hai fatto oggi" primary />
+        </Link>
+        {can("inventory.consume") && (
+          <ConsumptionDialog
+            defaultSiteId={site?.id}
+            trigger={
+              <button type="button" className={tile}>
+                <BigAction icon={PackageMinus} label="Materiali utilizzati" hint="Cosa hai preso dal magazzino" />
+              </button>
+            }
+          />
+        )}
+        {can("photos.upload") && (
+          <SitePhotosDialog
+            defaultSiteId={site?.id}
+            trigger={
+              <button type="button" className={tile}>
+                <BigAction icon={Camera} label="Aggiungi fotografie" hint="Lo stato dei lavori" />
+              </button>
+            }
+          />
+        )}
+        {can("issues.create") && (
+          <IssueDialog
+            defaultSiteId={site?.id}
+            trigger={
+              <button type="button" className={tile}>
+                <BigAction icon={TriangleAlert} label="Segnala un problema" hint="Danni, blocchi, sicurezza" />
+              </button>
+            }
+          />
+        )}
+      </div>
+
+      {/* Ore dichiarate */}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-lg border bg-card p-4">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
+            <Clock className="size-3.5" aria-hidden /> Ore registrate oggi
+          </p>
+          <p className="tabular mt-1 text-[1.625rem] leading-8 font-semibold text-navy">{todayHours.toLocaleString("it-IT")}</p>
+        </div>
+        <div className="rounded-lg border bg-card p-4">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
+            <Clock className="size-3.5" aria-hidden /> Ultimi 7 giorni
+          </p>
+          <p className="tabular mt-1 text-[1.625rem] leading-8 font-semibold text-navy">{weekHours.toLocaleString("it-IT")}</p>
+        </div>
+      </div>
+
+      {/* Lavori assegnati */}
+      <SectionCard
+        className="mt-4"
+        title="I tuoi lavori"
+        description={open.length ? `${open.length} da completare` : "Niente da completare"}
+        action={
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/attivita">
+              Tutti <ArrowRight />
+            </Link>
+          </Button>
+        }
+        contentClassName="p-0"
+      >
+        {mine.length === 0 ? (
+          <EmptyState compact title="Nessun lavoro assegnato" description="Quando il capocantiere ti assegna un lavoro lo trovi qui." />
+        ) : (
+          <ul className="divide-y">
+            {mine.slice(0, 6).map((a) => {
+              const overdue = a.status !== "completata" && isPastDate(a.dueDate, now);
+              return (
+                <li key={a.id} className="px-4 py-3">
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{a.title}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <StatusBadge def={ACTIVITY_STATUS[a.status]} />
+                        <span className={cn("text-xs", overdue ? "font-medium text-danger" : "text-muted-foreground")}>
+                          {a.status === "completata" ? "Lavoro finito" : `${overdue ? "In ritardo: doveva finire il" : "Finire entro il"} ${formatDate(a.dueDate)}`}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="tabular shrink-0 text-sm font-semibold text-navy">{a.progress}%</span>
+                  </div>
+                  <ProgressBar value={a.progress} className="mt-2" tone={a.status === "bloccata" ? "danger" : a.status === "completata" ? "success" : "navy"} label={`Avanzamento ${a.title}`} />
+                  {a.status !== "completata" && (
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      <Button asChild variant="outline">
+                        <Link href={`/lavoro?attivita=${a.id}`}>Registra lavoro</Link>
+                      </Button>
+                      {can("activities.update") && <ActivityProgressDialog activity={a} trigger={<Button variant="ghost">Solo avanzamento</Button>} />}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SectionCard>
+
+      {/* Ultime operazioni */}
+      <SectionCard className="mt-4" title="Le tue ultime operazioni" contentClassName="p-0">
+        {recent.length === 0 ? (
+          <EmptyState compact title="Ancora niente registrato" description="Le cose che salvi compaiono qui." />
+        ) : (
+          <ul className="divide-y">
+            {recent.map((a) => (
+              <li key={a.id} className="flex items-start gap-3 px-4 py-3">
+                <p className="min-w-0 flex-1 text-sm">{a.summary.replace(/ \[lavoro:[^\]]*\]$/, "")}</p>
+                <time className="shrink-0 text-xs text-muted-foreground" dateTime={a.at}>
+                  {formatRelative(a.at, now)}
+                </time>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+    </div>
+  );
+}

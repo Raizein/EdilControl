@@ -54,7 +54,7 @@ export function ConsumptionDialog({
 
   const onSubmit = handleSubmit((values) => {
     const res = run(registerConsumption, { values, operationKey: opKey }, {
-      success: () => `Registrati ${formatQty(values.quantity, product!.unit)} di ${product!.name}. Giacenza residua: ${formatQty((available ?? 0) - values.quantity, product!.unit)}.`,
+      success: () => `Salvato: ${formatQty(values.quantity, product!.unit)} di ${product!.name}. In magazzino restano ${formatQty((available ?? 0) - values.quantity, product!.unit)}.`,
     });
     if (res.ok) {
       renewKey();
@@ -68,17 +68,17 @@ export function ConsumptionDialog({
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline">
-            <PackageMinus /> Registra materiale usato
+            <PackageMinus /> Materiali utilizzati
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Registra materiale utilizzato</DialogTitle>
-          <DialogDescription>Il materiale viene scaricato dal magazzino e assegnato al cantiere.</DialogDescription>
+          <DialogTitle>Materiali utilizzati</DialogTitle>
+          <DialogDescription>Indica cosa hai preso dal magazzino e usato in cantiere. Il magazzino si aggiorna da solo.</DialogDescription>
         </DialogHeader>
         {sites.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nessun cantiere operativo assegnato al tuo profilo.</p>
+          <p className="text-sm text-muted-foreground">Non hai un cantiere aperto assegnato. Chiedi al capocantiere.</p>
         ) : (
           <form id="consumption-form" onSubmit={onSubmit} className="grid grid-cols-1 gap-4" noValidate>
             <Field label="Cantiere" required error={formState.errors.siteId?.message}>
@@ -95,7 +95,7 @@ export function ConsumptionDialog({
                 )}
               />
             </Field>
-            <Field label="Prodotto" required error={formState.errors.productId?.message}>
+            <Field label="Materiale" required error={formState.errors.productId?.message}>
               <Controller
                 control={control}
                 name="productId"
@@ -103,7 +103,7 @@ export function ConsumptionDialog({
                   <Combobox
                     value={field.value}
                     onChange={field.onChange}
-                    placeholder="Cerca per nome o codice"
+                    placeholder="Scrivi il nome, es. cemento"
                     invalid={Boolean(formState.errors.productId)}
                     options={db.products.filter((p) => p.active).map((p) => ({
                       value: p.id,
@@ -119,7 +119,7 @@ export function ConsumptionDialog({
               <Field label={`Quantità${product ? ` (${UNIT[product.unit].short})` : ""}`} required error={formState.errors.quantity?.message}>
                 <Input type="number" inputMode="decimal" step="any" min={0} {...register("quantity", { valueAsNumber: true })} aria-invalid={Boolean(formState.errors.quantity)} />
               </Field>
-              <Field label="Magazzino" required>
+              <Field label="Preso da" required>
                 <Controller
                   control={control}
                   name="warehouseId"
@@ -136,17 +136,17 @@ export function ConsumptionDialog({
             </div>
             {product && available !== null && (
               <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-                Disponibili in magazzino: <span className="font-semibold text-foreground">{formatQty(available, product.unit)}</span>
+                In magazzino ce ne sono: <span className="font-semibold text-foreground">{formatQty(available, product.unit)}</span>
               </p>
             )}
-            <Field label="Nota" hint="Facoltativa: es. lavorazione o ambiente.">
+            <Field label="Nota (facoltativa)" hint="Es. per quale lavoro o in quale stanza.">
               <Textarea rows={2} {...register("note")} />
             </Field>
           </form>
         )}
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="consumption-form" disabled={sites.length === 0 || formState.isSubmitting}>Registra consumo</Button>
+          <Button type="submit" form="consumption-form" disabled={sites.length === 0 || formState.isSubmitting}>Salva materiali</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

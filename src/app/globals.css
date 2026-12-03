@@ -30,6 +30,7 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-surface: var(--surface);
+  --color-muted-foreground-strong: var(--muted-foreground-strong);
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -75,9 +76,9 @@
   --navy-2: #24384d;
   --amber: #d99a36;
   --amber-soft: #fbf1e1;
-  --success: #2f7d5b;
+  --success: #276b4d;
   --success-soft: #e6f2ec;
-  --warning: #c2671c;
+  --warning: #9a4e12;
   --warning-soft: #fcefe3;
   --danger: #b4413a;
   --danger-soft: #f8e7e5;
@@ -101,15 +102,19 @@
   --accent-foreground: #172638;
   --destructive: #b4413a;
   --border: #e1e5ea;
-  --input: #cfd6de;
-  --ring: #d99a36;
+  --input: #a3adb9;
+  --ring: #94600f;
   --chart-1: #172638;
   --chart-2: #d99a36;
   --chart-3: #4f7cac;
   --chart-4: #3e8e7e;
   --chart-5: #9aa5b1;
   --chart-6: #b4413a;
-  --radius: 0.4rem;
+  /* Testo secondario su superfici grigie (contrasto ≥ 4.5:1 anche su #EEF1F4). */
+  --muted-foreground-strong: #5b6779;
+  /* Altezza della barra di navigazione mobile (esclusa la safe area). */
+  --mobile-nav-h: 4rem;
+  --radius: 0.375rem;
   --sidebar: #172638;
   --sidebar-foreground: #c7d0db;
   --sidebar-primary: #d99a36;
@@ -122,7 +127,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -135,6 +140,19 @@
   html {
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
+    /* Gli elementi messi a fuoco non finiscono sotto header o bottom nav. */
+    scroll-padding-top: 6rem;
+    scroll-padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 1rem);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
   h1,
   h2,
@@ -143,14 +161,42 @@
   }
 }
 
-@layer utilities {
-  .tabular {
-    font-variant-numeric: tabular-nums;
-  }
-  .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .scrollbar-thin {
-    scrollbar-width: thin;
-  }
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Spazio in fondo al contenuto quando è visibile la bottom nav (PWA / app). */
+@utility pb-mobile-nav {
+  padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 1.5rem);
+}
+
+/* Barra azioni fissa sopra la bottom nav (form a passi su mobile). */
+@utility bottom-mobile-nav {
+  bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));
+}
+
+/* Etichette di gruppo e intestazioni di tabella: maiuscoletto sobrio. */
+@utility eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
 }

@@ -92,7 +92,7 @@ export function DataTable<T>({
       <div className={cn("overflow-x-auto rounded-lg border bg-card", mobileCard && "hidden md:block")}>
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b bg-muted/40">
+            <tr className="border-b bg-[#f8f9fb]">
               {columns.map((c) => {
                 const active = sort?.key === c.key;
                 return (
@@ -101,7 +101,7 @@ export function DataTable<T>({
                     scope="col"
                     aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                     className={cn(
-                      "h-9 px-3 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase",
+                      "eyebrow h-10 px-3 text-left whitespace-nowrap text-muted-foreground-strong",
                       c.align === "right" && "text-right",
                       c.align === "center" && "text-center",
                       c.headerClassName,
@@ -111,7 +111,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => toggleSort(c.key)}
-                        className={cn("inline-flex items-center gap-1 uppercase hover:text-foreground", active && "text-foreground")}
+                        className={cn("-mx-1 inline-flex min-h-8 items-center gap-1 rounded px-1 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", active && "text-foreground")}
                       >
                         {c.header}
                         {active ? sort.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : <ArrowUpDown className="size-3 opacity-40" />}
@@ -133,7 +133,7 @@ export function DataTable<T>({
                 tabIndex={clickable ? 0 : undefined}
                 className={cn(
                   "border-b last:border-0",
-                  clickable && "cursor-pointer hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-none",
+                  clickable && "cursor-pointer hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 )}
               >
                 {columns.map((c) => (
@@ -162,7 +162,7 @@ export function DataTable<T>({
           {visible.map((row) => (
             <li key={rowKey(row)}>
               {clickable ? (
-                <button type="button" onClick={() => activate(row)} className="block w-full rounded-lg border bg-card p-3 text-left active:bg-muted/50">
+                <button type="button" onClick={() => activate(row)} className="block w-full rounded-lg border bg-card p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/50">
                   {mobileCard(row)}
                 </button>
               ) : (
@@ -179,13 +179,13 @@ export function DataTable<T>({
             {safePage * pageSize + 1}–{Math.min(sorted.length, (safePage + 1) * pageSize)} di {sorted.length}
           </span>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon-sm" onClick={() => setPage(safePage - 1)} disabled={safePage === 0} aria-label="Pagina precedente">
+            <Button variant="outline" size="icon" onClick={() => setPage(safePage - 1)} disabled={safePage === 0} aria-label="Pagina precedente">
               <ChevronLeft />
             </Button>
             <span className="px-2">
               Pagina {safePage + 1} di {pageCount}
             </span>
-            <Button variant="outline" size="icon-sm" onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} aria-label="Pagina successiva">
+            <Button variant="outline" size="icon" onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} aria-label="Pagina successiva">
               <ChevronRight />
             </Button>
           </div>

@@ -56,13 +56,13 @@ export function PhotoThumb({ photo, className, onClick }: { photo: PhotoLike; cl
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-1 bg-[repeating-linear-gradient(135deg,#eef1f4_0,#eef1f4_10px,#e6eaee_10px,#e6eaee_20px)] p-2 text-center">
           <ImageIcon className="size-5 text-slate-400" aria-hidden />
-          <span className="text-[0.65rem] font-medium tracking-wide text-slate-500 uppercase">
+          <span className="text-[0.6875rem] font-medium tracking-wide text-slate-600 uppercase">
             {isPlaceholder ? "Foto dimostrativa" : missing ? "File non disponibile" : "Caricamento…"}
           </span>
         </div>
       )}
       {photo.caption && (
-        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-2 pt-4 pb-1 text-[0.7rem] text-white">
+        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/60 to-transparent px-2 pt-4 pb-1 text-xs text-white">
           {photo.caption}
         </span>
       )}
@@ -126,7 +126,8 @@ export function PhotoPicker({
   max?: number;
   disabled?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   const onFiles = async (files: FileList | null) => {
@@ -161,7 +162,9 @@ export function PhotoPicker({
     if (files.length > room) toast.warning(`Caricate solo ${room} foto: raggiunto il limite di ${max}.`);
     onChange([...value, ...added]);
     setBusy(false);
-    if (inputRef.current) inputRef.current.value = "";
+    if (added.length) toast.success(added.length === 1 ? "Foto aggiunta" : `${added.length} foto aggiunte`);
+    if (cameraRef.current) cameraRef.current.value = "";
+    if (galleryRef.current) galleryRef.current.value = "";
   };
 
   const remove = async (p: PickedPhoto) => {
@@ -179,12 +182,12 @@ export function PhotoPicker({
                 <PhotoThumb photo={{ ...p, caption: "" }} />
                 <Button
                   type="button"
-                  size="icon-sm"
+                  size="icon"
                   variant="secondary"
-                  className="absolute top-1.5 right-1.5 bg-white/90 shadow-sm"
+                  className="absolute top-1 right-1 size-11 border bg-white/95 md:size-9"
                   onClick={() => remove(p)}
                   disabled={disabled}
-                  aria-label="Rimuovi foto"
+                  aria-label={`Rimuovi foto ${p.fileName}`}
                 >
                   <Trash2 className="text-danger" />
                 </Button>
@@ -193,30 +196,49 @@ export function PhotoPicker({
                 value={p.caption}
                 onChange={(e) => onChange(value.map((x) => (x.id === p.id ? { ...x, caption: e.target.value } : x)))}
                 placeholder="Didascalia (facoltativa)"
+                aria-label={`Didascalia della foto ${p.fileName}`}
                 maxLength={120}
                 disabled={disabled}
-                className="h-8 rounded-md border border-input bg-white px-2 text-xs outline-none focus-visible:border-ring"
+                className="h-10 rounded-md border border-input bg-white px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/70 md:h-8 md:text-xs"
               />
             </li>
           ))}
         </ul>
       )}
+      {/* Fotocamera posteriore (smartphone / app installata) e galleria: due ingressi distinti. */}
       <input
-        ref={inputRef}
+        ref={cameraRef}
         type="file"
         accept="image/*"
         capture="environment"
-        multiple
         className="hidden"
+        tabIndex={-1}
+        aria-hidden
         onChange={(e) => void onFiles(e.target.files)}
         disabled={disabled || busy}
       />
-      <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={disabled || busy || value.length >= max} className="w-full sm:w-auto">
-        {busy ? <Loader2 className="animate-spin" /> : <Camera />}
-        {busy ? "Elaborazione…" : "Scatta o carica foto"}
-      </Button>
-      <p className="text-xs text-muted-foreground">
-        Le foto vengono ridimensionate e salvate nel browser (IndexedDB). {value.length}/{max} caricate.
+      <input
+        ref={galleryRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => void onFiles(e.target.files)}
+        disabled={disabled || busy}
+      />
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <Button type="button" variant="outline" onClick={() => cameraRef.current?.click()} disabled={disabled || busy || value.length >= max}>
+          {busy ? <Loader2 className="animate-spin" /> : <Camera />}
+          {busy ? "Elaborazione…" : "Scatta foto"}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => galleryRef.current?.click()} disabled={disabled || busy || value.length >= max}>
+          <ImageIcon /> Dalla galleria
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground" aria-live="polite">
+        {value.length === 0 ? "Nessuna foto." : `${value.length} ${value.length === 1 ? "foto pronta" : "foto pronte"} (massimo ${max}).`} Le foto vengono ridotte e salvate su questo dispositivo.
       </p>
     </div>
   );

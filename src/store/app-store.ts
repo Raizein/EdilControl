@@ -134,11 +134,18 @@ class AppStore {
     return db?.users.find((u) => u.id === currentUserId) ?? null;
   }
 
-  setCurrentUser(userId: ID) {
+  /** Cambia il profilo simulato. Restituisce `false` se il cambio non è avvenuto. */
+  setCurrentUser(userId: ID): boolean {
     // Con l'autenticazione reale l'utente non si cambia dal browser.
-    if (this.authUser) return;
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ userId }));
+    if (this.authUser) return false;
+    if (!this.state.db?.users.some((u) => u.id === userId)) return false;
+    try {
+      window.localStorage.setItem(SESSION_KEY, JSON.stringify({ userId }));
+    } catch {
+      return false;
+    }
     this.setState({ currentUserId: userId });
+    return true;
   }
 
   dismissNotice() {

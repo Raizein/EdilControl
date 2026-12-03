@@ -114,7 +114,12 @@ export function DemoTour() {
   const restart = () => seenStore.write([]);
 
   const reset = async () => {
-    await appStore.resetDemo();
+    try {
+      await appStore.resetDemo();
+    } catch {
+      toast.error("Ripristino non riuscito: i dati non sono stati modificati.");
+      return;
+    }
     restart();
     setOpen(false);
     toast.success("Dati demo ripristinati: profilo attivo Titolare");

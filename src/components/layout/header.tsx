@@ -3,7 +3,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, KeyRound, LogOut, Menu, Search, UserRound } from "lucide-react";
+import { Bell, Check, ChevronDown, KeyRound, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -25,7 +26,7 @@ import { appStore } from "@/store/app-store";
 import { useActions, useAppState, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { visibleNotifications } from "@/lib/domain/metrics";
 import { markNotificationsRead } from "@/features/misc/service";
-import { formatRelative, initials } from "@/lib/utils/format";
+import { formatDate, formatRelative, initials } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { SidebarNav, useUnreadCount } from "./sidebar-nav";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -94,9 +95,9 @@ function GlobalSearch() {
       >
         <Search className="size-4" />
         <span className="flex-1 text-left">Cerca…</span>
-        <kbd className="rounded border bg-muted px-1.5 font-mono text-[0.65rem]">Ctrl K</kbd>
+        <kbd className="rounded border bg-muted px-1.5 font-mono text-[0.6875rem]">Ctrl K</kbd>
       </Button>
-      <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Cerca">
+      <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={() => setOpen(true)} aria-label="Cerca">
         <Search />
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} filter={matchAllWords} title="Ricerca globale" description="Cerca cantieri, prodotti, persone e documenti">
@@ -189,7 +190,7 @@ function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label={`Notifiche${unread ? `, ${unread} non lette` : ""}`}>
+        <Button variant="ghost" size="icon" className="relative size-11 md:size-9" aria-label={`Notifiche${unread ? `, ${unread} non lette` : ""}`}>
           <Bell />
           {unread > 0 && (
             <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber px-1 text-[0.6rem] font-bold text-navy">
@@ -223,18 +224,20 @@ function NotificationBell() {
                     type="button"
                     className="flex w-full gap-2.5 px-3 py-2.5 text-left hover:bg-muted/50"
                     onClick={() => {
-                      run(markNotificationsRead, { ids: [n.id] }, { silent: true });
+                      // Un eventuale errore nel segnarla come letta è mostrato dal toast; la destinazione resta comunque raggiungibile.
+                      if (isUnread) run(markNotificationsRead, { ids: [n.id] }, { silent: true });
                       setOpen(false);
                       router.push(n.href);
                     }}
                   >
                     <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", isUnread ? "bg-amber" : "bg-transparent")} aria-hidden />
+                    {isUnread && <span className="sr-only">Non letta: </span>}
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate text-sm", isUnread ? "font-semibold text-foreground" : "text-foreground/80")}>{n.title}</span>
                       <span className="block truncate text-xs text-muted-foreground">{n.message}</span>
                       <span className="mt-1 flex items-center gap-2">
                         <StatusBadge def={NOTIFICATION_TYPE[n.type]} dot={false} />
-                        <span className="text-[0.7rem] text-muted-foreground">{formatRelative(n.createdAt)}</span>
+                        <span className="text-xs text-muted-foreground">{formatRelative(n.createdAt)}</span>
                       </span>
                     </span>
                   </button>
@@ -261,7 +264,7 @@ function UserAvatarButton({ label, subtitle, ...props }: React.ComponentProps<ty
       <span className="flex size-8 items-center justify-center rounded-md bg-navy text-xs font-semibold text-white">{initials(user.fullName)}</span>
       <span className="hidden text-left leading-tight md:block">
         <span className="block text-sm font-medium text-foreground">{user.fullName}</span>
-        <span className="block text-[0.7rem] text-muted-foreground">{subtitle}</span>
+        <span className="block text-xs text-muted-foreground">{subtitle}</span>
       </span>
       <ChevronDown className="hidden size-4 text-muted-foreground md:block" />
     </Button>
@@ -283,8 +286,13 @@ function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
+          <Link href="/profilo" className="gap-2">
+            <UserRound className="size-4" /> Profilo
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
           <Link href="/impostazioni" className="gap-2">
-            <UserRound className="size-4" /> Impostazioni
+            <Settings className="size-4" /> Impostazioni
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
@@ -324,7 +332,11 @@ function RoleSwitcher() {
           <DropdownMenuItem
             key={u.id}
             onSelect={() => {
-              appStore.setCurrentUser(u.id);
+              if (u.id === user.id) return;
+              if (!appStore.setCurrentUser(u.id)) {
+                toast.error("Impossibile cambiare profilo in questo browser.");
+                return;
+              }
               router.push("/dashboard");
             }}
             className="gap-2.5 py-2"
@@ -341,12 +353,46 @@ function RoleSwitcher() {
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
+          <Link href="/profilo" className="gap-2">
+            <UserRound className="size-4" /> Il mio profilo
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
           <Link href="/impostazioni" className="gap-2">
-            <UserRound className="size-4" /> Impostazioni e dati demo
+            <Settings className="size-4" /> Impostazioni e dati demo
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * Contesto in testata su mobile per chi lavora in cantiere: nome, cantiere e data,
+ * sempre visibili anche nell'app installata (senza barre del browser).
+ */
+function MobileContext() {
+  const user = useCurrentUser();
+  const db = useDb();
+  const siteIds = useVisibleSiteIds();
+  const sites = siteIds ? db.sites.filter((s) => siteIds.has(s.id)) : [];
+  const site = sites.length === 1 ? sites[0] : null;
+  const firstName = user.fullName.split(" ")[0];
+  const today = formatDate(new Date(), "EEE d MMM");
+  return (
+    <div className="min-w-0 flex-1 leading-tight md:hidden">
+      {user.role === "admin" ? (
+        <span className="sr-only">EDILCONTROL</span>
+      ) : (
+        <>
+          <p className="truncate text-sm font-semibold text-navy">{firstName}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            <span className="capitalize">{today}</span>
+            {site && ` · ${site.name}`}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -361,14 +407,14 @@ function matchAllWords(value: string, search: string, keywords?: string[]): numb
   return text.startsWith(words[0]) || text.includes(` ${words[0]}`) ? 1 : 0.5;
 }
 
-export function Header() {
+export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: boolean; onMenuOpenChange: (open: boolean) => void }) {
   const crumbs = useBreadcrumb();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { role } = useCurrentUser();
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-white/95 px-3 backdrop-blur md:h-16 md:px-6">
+    <header className="flex h-14 items-center gap-1.5 border-b bg-white px-2 md:h-16 md:gap-2 md:px-6">
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Apri menu">
+        <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Apri menu">
           <Menu />
         </Button>
         <SheetContent side="left" className="w-72 border-none p-0" showCloseButton={false}>
@@ -376,9 +422,10 @@ export function Header() {
           <SidebarNav onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>
-      <Link href="/dashboard" className="lg:hidden" aria-label="Dashboard">
+      <Link href="/dashboard" className={cn("size-10 items-center justify-center lg:hidden", role === "admin" ? "flex" : "hidden sm:flex")} aria-label="Panoramica">
         <BrandMark className="size-7" />
       </Link>
+      <MobileContext />
       <nav aria-label="Percorso" className="hidden min-w-0 flex-1 md:block">
         <ol className="flex items-center gap-1.5 text-sm">
           {crumbs.map((c, i) => (
@@ -395,7 +442,7 @@ export function Header() {
           ))}
         </ol>
       </nav>
-      <div className="flex-1 md:hidden" />
+      <div className="min-w-0 flex-1 md:hidden" />
       <div className="flex items-center gap-1">
         <GlobalSearch />
         <NotificationBell />
