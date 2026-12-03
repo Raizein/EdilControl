@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,6 +16,9 @@ import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
 import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
 import { postedLines, saveReportDraft, submitReport, type PostedLine, submittedMessage } from "@/features/reports/service";
 import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
+import { WorkEntriesImport } from "@/components/rapportini/work-entries-import";
+import { importableWorkEntries } from "@/features/worker/service";
+import { userName } from "@/lib/domain/core";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
@@ -25,7 +28,7 @@ import { formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import type { DailyReport, Weather } from "@/types/domain";
+import type { DailyReport, Weather, WorkEntry } from "@/types/domain";
 
 const NONE = "__none__";
 
@@ -67,7 +70,17 @@ function initialValues(report: DailyReport | undefined, siteId: string | null): 
  * "Salva bozza" accetta dati incompleti; "Invia" applica la validazione completa
  * e, nella stessa operazione, scarica dal magazzino i materiali "da magazzino".
  */
-export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; defaultSiteId?: string | null }) {
+/** Righe inserite nel form da una registrazione dell'operaio (per poterle togliere insieme). */
+interface ImportedLines {
+  workLineIds: string[];
+  materialLineIds: string[];
+  photoIds: string[];
+  employeeId: string;
+  hours: number;
+  problems: string;
+}
+
+export function ReportForm({ report, defaultSiteId, importIds }: { report?: DailyReport; defaultSiteId?: string | null; importIds?: string[] }) {
   const db = useDb();
   const router = useRouter();
   const visible = useVisibleSiteIds();
@@ -89,6 +102,10 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   );
   const [busy, setBusy] = useState(false);
   const [defaults] = useState(() => initialValues(report, initialSite));
+  /** Registrazioni degli operai usate per compilare il rapportino (salvate con il rapportino). */
+  const [linkedIds, setLinkedIds] = useState<string[]>(() => [...(report?.workEntryIds ?? [])]);
+  const [imported, setImported] = useState<Record<string, ImportedLines>>({});
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
   const form = useForm<ReportInput>({ resolver: zodResolver(reportDraftSchema), defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors, getFieldState } = form;
@@ -122,6 +139,121 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   const postedIds = new Set((report?.materials ?? []).filter((m) => m.movementId).map((m) => m.id));
   const siteLocked = postedIds.size > 0;
 
+  const linkedOnSite = (site: string) => linkedIds.filter((id) => db.workEntries.find((w) => w.id === id)?.siteId === site);
+
+  /**
+   * Inserisce nel form una registrazione confermata: lavorazione, ore dell'operaio, materiali
+   * (da magazzino: lo scarico avverrà solo all'invio del rapportino), note e foto.
+   * La registrazione resta collegata al rapportino: non può essere importata due volte.
+   */
+  const importEntries = (entries: WorkEntry[]) => {
+    const fresh = entries.filter((e) => !linkedIds.includes(e.id));
+    if (!fresh.length) return;
+    // La riga vuota iniziale del nuovo rapportino viene sostituita dalle lavorazioni importate
+    const empty = getValues("works").map((w, i) => (!w.description.trim() && !w.activityId ? i : -1)).filter((i) => i >= 0);
+    if (empty.length) works.remove(empty);
+    const notes: string[] = [];
+    const nextImported: Record<string, ImportedLines> = {};
+    let photoList = photos;
+    for (const e of fresh) {
+      const activity = db.activities.find((a) => a.id === e.activityId);
+      const author = userName(db, e.authorId);
+      const workLineId = uuid();
+      works.append({ id: workLineId, description: `${activity?.title ?? "Lavorazione"}: ${e.description}`.slice(0, 500), activityId: activity?.id ?? null, quantity: null, unit: "" }, { shouldFocus: false });
+      const materialLineIds = e.materials.map((m) => {
+        const id = uuid();
+        materials.append({ id, productId: m.productId, quantity: m.quantity, source: "magazzino", warehouseId: e.warehouseId, movementId: null }, { shouldFocus: false });
+        return id;
+      });
+      let hours = 0;
+      if (e.hours > 0) {
+        const rows = getValues("workers");
+        const idx = rows.findIndex((w) => w.employeeId === e.employeeId);
+        if (idx >= 0) {
+          const before = rows[idx].hours;
+          const after = Math.min(16, Math.round((before + e.hours) * 10) / 10);
+          hours = after - before;
+          setValue(`workers.${idx}.hours`, after, { shouldDirty: true });
+          notes.push(`${author}: ${before.toLocaleString("it-IT")} h + ${e.hours.toLocaleString("it-IT")} h = ${after.toLocaleString("it-IT")} h. Controlla le ore se avevi già inserito la squadra.`);
+        } else {
+          hours = Math.min(16, e.hours);
+          workers.append({ employeeId: e.employeeId, hours });
+        }
+      }
+      const problemsText = e.notes ? `${e.number} · ${author}: ${e.notes}` : "";
+      if (problemsText) {
+        const cur = getValues("problems");
+        setValue("problems", cur ? `${cur}
+${problemsText}` : problemsText, { shouldDirty: true });
+      }
+      const room = 12 - photoList.length;
+      const addPhotos = e.photoIds
+        .filter((pid) => !photoList.some((p) => p.id === pid))
+        .slice(0, Math.max(0, room))
+        .flatMap((pid) => {
+          const p = db.photos.find((x) => x.id === pid);
+          return p ? [{ id: p.id, fileName: p.fileName, sizeBytes: p.sizeBytes, width: p.width, height: p.height, caption: p.caption, takenAt: p.takenAt, storage: p.storage, isNew: false }] : [];
+        });
+      if (addPhotos.length < e.photoIds.length) notes.push(`${e.number}: non tutte le foto sono state allegate (massimo 12 per rapportino); restano visibili nella registrazione.`);
+      photoList = [...photoList, ...addPhotos];
+      nextImported[e.id] = { workLineIds: [workLineId], materialLineIds, photoIds: addPhotos.map((p) => p.id), employeeId: e.employeeId, hours, problems: problemsText };
+    }
+    setPhotos(photoList);
+    setImported((prev) => ({ ...prev, ...nextImported }));
+    setLinkedIds((prev) => [...prev, ...fresh.map((e) => e.id)]);
+    clearErrors(["workers", "works"]);
+    setImportNotice(notes.length ? notes.join(" ") : null);
+  };
+
+  /** Toglie la registrazione dal rapportino e, se inserite ora, anche le righe che aveva aggiunto. */
+  const removeEntry = (id: string) => {
+    const lines = imported[id];
+    if (lines) {
+      const wIdx = getValues("works").map((w, i) => (lines.workLineIds.includes(w.id) ? i : -1)).filter((i) => i >= 0);
+      if (wIdx.length) works.remove(wIdx);
+      const mIdx = getValues("materials").map((m, i) => (lines.materialLineIds.includes(m.id) ? i : -1)).filter((i) => i >= 0);
+      if (mIdx.length) materials.remove(mIdx);
+      if (lines.hours > 0) {
+        const rows = getValues("workers");
+        const idx = rows.findIndex((w) => w.employeeId === lines.employeeId);
+        if (idx >= 0) {
+          const left = Math.round((rows[idx].hours - lines.hours) * 10) / 10;
+          if (left > 0) setValue(`workers.${idx}.hours`, left, { shouldDirty: true });
+          else workers.remove(idx);
+        }
+      }
+      if (lines.problems) setValue("problems", getValues("problems").split("\n").filter((l) => l !== lines.problems).join("\n"), { shouldDirty: true });
+      if (lines.photoIds.length) setPhotos((prev) => prev.filter((p) => !lines.photoIds.includes(p.id)));
+      setImported((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setImportNotice(null);
+    } else {
+      setImportNotice("Registrazione tolta. Le righe inserite in precedenza restano nel rapportino: toglile a mano se non servono.");
+    }
+    setLinkedIds((prev) => prev.filter((x) => x !== id));
+  };
+
+  // Registrazioni preselezionate dalla pagina "Lavori degli operai" (?lavori=...)
+  const preImported = useRef(false);
+  useEffect(() => {
+    if (preImported.current || !importIds?.length || !siteId) return;
+    // Rinviato di un tick: il form è montato e il doppio avvio in sviluppo non importa due volte.
+    const t = window.setTimeout(() => {
+      if (preImported.current) return;
+      preImported.current = true;
+      const available = importableWorkEntries(db, siteId, reportId).filter((w) => importIds.includes(w.id));
+      if (available.length) importEntries(available);
+      if (available.length < importIds.length) {
+        toast.warning("Alcune registrazioni non sono state inserite: non sono confermate, sono di un altro cantiere o sono già in un rapportino.");
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura del form
+  }, [siteId]);
+
   const addCrew = () => {
     const present = new Set(getValues("workers").map((w) => w.employeeId));
     const missing = crew.filter((e) => !present.has(e.id));
@@ -130,7 +262,12 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   };
 
   const persist = async (values: ReportInput): Promise<string | null> => {
-    const res = run(saveReportDraft, { id: reportId, values: { ...values, photoIds: photos.map((p) => p.id) }, photos }, { silent: true });
+    const links = linkedOnSite(values.siteId);
+    const res = run(
+      saveReportDraft,
+      { id: reportId, values: { ...values, photoIds: photos.map((p) => p.id) }, photos, workEntryIds: links.length || report?.workEntryIds?.length ? links : undefined },
+      { silent: true },
+    );
     if (!res.ok) return null;
     await Promise.all(res.value.removedPhotoIds.map((pid) => blobRepository.delete(pid).catch(() => undefined)));
     setPhotos((prev) => prev.map((p) => ({ ...p, isNew: false })));
@@ -236,6 +373,16 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
           />
         </Field>
       </FormSection>
+
+      <WorkEntriesImport
+        siteId={siteId}
+        reportId={reportId}
+        linkedIds={linkedOnSite(siteId)}
+        notice={importNotice}
+        disabled={busy}
+        onImport={importEntries}
+        onRemove={removeEntry}
+      />
 
       <FormSection title="2. Personale presente" description={`${workers.fields.length} persone · ${totalHours.toLocaleString("it-IT")} ore totali. Le ore servono alla stima dei costi: non sono una rilevazione presenze certificata.`}>
         {workers.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessuna persona indicata.</p>}

@@ -97,7 +97,8 @@
   --secondary: #eceff3;
   --secondary-foreground: #1f2937;
   --muted: #eef1f4;
-  --muted-foreground: #64748b;
+  /* Testo secondario: stessa famiglia di #64748B, scurito per contrasto ≥ 4.5:1 su tutte le superfici (bianco, #F5F6F8, #EEF1F4). */
+  --muted-foreground: #5b6779;
   --accent: #eef1f4;
   --accent-foreground: #172638;
   --destructive: #b4413a;
@@ -110,8 +111,8 @@
   --chart-4: #3e8e7e;
   --chart-5: #9aa5b1;
   --chart-6: #b4413a;
-  /* Testo secondario su superfici grigie (contrasto ≥ 4.5:1 anche su #EEF1F4). */
-  --muted-foreground-strong: #5b6779;
+  /* Testo secondario più marcato (etichette, intestazioni di tabella). */
+  --muted-foreground-strong: #4b5768;
   /* Altezza della barra di navigazione mobile (esclusa la safe area). */
   --mobile-nav-h: 4rem;
   --radius: 0.375rem;

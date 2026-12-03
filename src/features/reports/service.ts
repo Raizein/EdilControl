@@ -2,6 +2,7 @@ import type { DailyReport, DemoDatabase, ID, PhotoRecord } from "@/types/domain"
 import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
 import {
   type Action,
+  type ActionContext,
   DomainError,
   addAudit,
   addNotification,
@@ -78,6 +79,40 @@ export function postedLines(db: DemoDatabase, reportId: ID): Map<ID, PostedLine>
 }
 
 /**
+ * Collega al rapportino le registrazioni confermate degli operai usate per compilarlo e
+ * scollega quelle tolte. Ogni registrazione può stare in un solo rapportino: il riferimento
+ * impedisce importazioni duplicate (e quindi consumi o ore contati due volte).
+ * Il collegamento non genera movimenti: gli scarichi avvengono solo all'invio del rapportino,
+ * dalle righe materiali del rapportino stesso.
+ */
+function linkWorkEntries(db: DemoDatabase, report: DailyReport, ids: ID[], ctx: ActionContext): DemoDatabase {
+  const wanted = [...new Set(ids)];
+  if (wanted.length > 50) throw new DomainError("Troppe registrazioni collegate allo stesso rapportino.");
+  for (const wid of wanted) {
+    const entry = findOrThrow(db.workEntries, wid, "Registrazione dell'operaio");
+    if (entry.reportId && entry.reportId !== report.id) {
+      const other = db.dailyReports.find((r) => r.id === entry.reportId);
+      throw new DomainError(`La registrazione ${entry.number} è già stata usata nel rapportino ${other?.number ?? ""}.`.replace(" .", "."));
+    }
+    if (entry.status !== "verificato") throw new DomainError(`La registrazione ${entry.number} non è confermata: confermala prima di usarla nel rapportino.`);
+    if (entry.siteId !== report.siteId) throw new DomainError(`La registrazione ${entry.number} riguarda un altro cantiere.`);
+  }
+  const now = iso(ctx.now);
+  const keep = new Set(wanted);
+  const workEntries = db.workEntries.map((w) => {
+    if (keep.has(w.id) && w.reportId !== report.id) {
+      return { ...w, reportId: report.id, updatedAt: now, reviews: [...w.reviews, { at: now, userId: ctx.user.id, action: "usata_nel_rapportino" as const, note: report.number }] };
+    }
+    if (!keep.has(w.id) && w.reportId === report.id) {
+      return { ...w, reportId: null, updatedAt: now, reviews: [...w.reviews, { at: now, userId: ctx.user.id, action: "scollegata_dal_rapportino" as const, note: report.number }] };
+    }
+    return w;
+  });
+  const linked = { ...report, workEntryIds: wanted };
+  return { ...db, workEntries, dailyReports: replaceById(db.dailyReports, linked) };
+}
+
+/**
  * Salva (crea o aggiorna) un rapportino in bozza. Delle righe materiali già scaricate
  * in un invio precedente restano bloccati prodotto, origine e magazzino; la quantità
  * può cambiare (o la riga essere rimossa): la differenza verrà registrata all'invio
@@ -85,9 +120,18 @@ export function postedLines(db: DemoDatabase, reportId: ID): Map<ID, PostedLine>
  * Restituisce l'id del rapportino e gli id delle foto rimosse (da cancellare dallo storage).
  */
 export const saveReportDraft: Action<
-  { id?: ID; values: ReportInput; photos: PhotoMeta[] },
+  {
+    id?: ID;
+    values: ReportInput;
+    photos: PhotoMeta[];
+    /**
+     * Registrazioni degli operai usate per compilare il rapportino (elenco completo).
+     * Assente = collegamenti invariati.
+     */
+    workEntryIds?: ID[];
+  },
   { id: ID; removedPhotoIds: ID[] }
-> = (db, { id, values, photos }, ctx) =>
+> = (db, { id, values, photos, workEntryIds }, ctx) =>
   guard(() => {
     assertCan(ctx.user, "reports.create");
     const v: ReportInput = parseInput(reportDraftSchema, values);
@@ -174,6 +218,8 @@ export const saveReportDraft: Action<
       ...next,
       photos: [...next.photos.filter((p) => !upsertIds.has(p.id) && !removedPhotoIds.includes(p.id)), ...upserts],
     };
+
+    if (workEntryIds) next = linkWorkEntries(next, report, workEntryIds, ctx);
 
     next = addAudit(next, ctx, {
       action: id ? "rapportino.modificato" : "rapportino.creato",
@@ -353,6 +399,10 @@ export const deleteReportDraft: Action<{ id: ID }, { removedPhotoIds: ID[] }> = 
       ...db,
       dailyReports: db.dailyReports.filter((r) => r.id !== id),
       photos: db.photos.filter((p) => p.reportId !== id),
+      // Le registrazioni degli operai tornano disponibili per un altro rapportino
+      workEntries: db.workEntries.map((w) =>
+        w.reportId === id ? { ...w, reportId: null, updatedAt: iso(ctx.now), reviews: [...w.reviews, { at: iso(ctx.now), userId: ctx.user.id, action: "scollegata_dal_rapportino" as const, note: report.number }] } : w,
+      ),
     };
     next = addAudit(next, ctx, { action: "rapportino.eliminato", entityType: "daily_report", entityId: id, summary: `Eliminata la bozza ${report.number}` });
     return ok(next, { removedPhotoIds });

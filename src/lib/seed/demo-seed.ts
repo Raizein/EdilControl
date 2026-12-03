@@ -28,7 +28,7 @@ import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
 import { syncAlerts } from "@/features/notifications/alerts";
 import { EMP, ORG_ID, SITE, SUP, TABLE, USER, WH, demoId, p } from "./ids";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /**
  * Crea il database dimostrativo di "Impresa Edile Demo".
@@ -212,7 +212,7 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
       email: "info@impresaedile-demo.example",
     },
     users, employees, siteAssignments, sites,
-    issues: [], activities: [], dailyReports: [], photos: [], warehouses, products,
+    issues: [], activities: [], dailyReports: [], workEntries: [], photos: [], warehouses, products,
     movements: [], materialRequests: [], suppliers, purchaseOrders: [], equipment: [],
     equipmentAssignments: [], documents: [], expenses: [], notifications: [], auditLogs: [],
     counters,

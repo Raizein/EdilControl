@@ -1,5 +1,7 @@
 import type {
   ActivityStatus,
+  WorkEntryReviewAction,
+  WorkEntryStatus,
   AppRole,
   DocumentCategory,
   DocumentStatus,
@@ -200,6 +202,31 @@ export const ISSUE_STATUS: Record<IssueStatus, LabelDef> = {
   risolta: { label: "Risolta", tone: "success" },
 };
 
+/** Stato di verifica delle registrazioni degli operai (vista di capocantiere e titolare). */
+export const WORK_ENTRY_STATUS: Record<WorkEntryStatus, LabelDef> = {
+  da_verificare: { label: "Da verificare", tone: "amber" },
+  verificato: { label: "Verificato", tone: "success" },
+  da_correggere: { label: "Da correggere", tone: "danger" },
+};
+
+/** Stato della registrazione come lo vede l'operaio. */
+export const WORKER_ENTRY_STATE: Record<"inviato" | "in_verifica" | "confermato" | "da_correggere", LabelDef> = {
+  inviato: { label: "Inviato", tone: "info" },
+  in_verifica: { label: "In verifica", tone: "amber" },
+  confermato: { label: "Confermato", tone: "success" },
+  da_correggere: { label: "Da correggere", tone: "danger" },
+};
+
+export const WORK_ENTRY_REVIEW_ACTION: Record<WorkEntryReviewAction, string> = {
+  inviata: "Inviata dall'operaio",
+  vista: "Aperta per la verifica",
+  confermata: "Confermata",
+  correzione_richiesta: "Correzione richiesta",
+  corretta: "Corretta dall'operaio e inviata di nuovo",
+  usata_nel_rapportino: "Usata nel rapportino",
+  scollegata_dal_rapportino: "Tolta dal rapportino",
+};
+
 export const NOTIFICATION_TYPE: Record<NotificationType, LabelDef> = {
   nuovo_rapportino: { label: "Nuovo rapportino", tone: "info" },
   rapportino_esito: { label: "Esito rapportino", tone: "navy" },
@@ -211,6 +238,7 @@ export const NOTIFICATION_TYPE: Record<NotificationType, LabelDef> = {
   consegna_prevista: { label: "Consegna prevista", tone: "info" },
   documento_scadenza: { label: "Documento in scadenza", tone: "warning" },
   segnalazione: { label: "Segnalazione", tone: "danger" },
+  lavoro_registrato: { label: "Lavoro registrato", tone: "amber" },
 };
 
 export const ACTIVITY_CATEGORIES = [

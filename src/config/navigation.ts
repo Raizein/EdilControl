@@ -4,7 +4,9 @@ import {
   Bot,
   Building2,
   CalendarClock,
+  ClipboardCheck,
   ClipboardList,
+  ClipboardPen,
   HardHat,
   Home,
   LayoutDashboard,
@@ -43,6 +45,8 @@ export interface NavItem {
   dynamic?: "my-site";
   /** Funzionalità pianificata, non ancora attiva. */
   planned?: boolean;
+  /** Contatore da mostrare accanto alla voce (es. lavori da verificare). */
+  counter?: "work-pending" | "work-to-fix";
 }
 
 export interface NavGroup {
@@ -77,6 +81,7 @@ export const NAV_GROUPS: NavGroup[] = [
     roles: STAFF,
     items: [
       { href: "/rapportini", label: "Rapportini", icon: ClipboardList, permission: "reports.create" },
+      { href: "/lavori-operai", label: "Lavori degli operai", icon: ClipboardCheck, permission: "reports.create", counter: "work-pending" },
       { href: "/attivita", label: "Attività", icon: ListChecks },
       { href: "/richieste", label: "Richieste materiali", icon: PackagePlus, permission: "requests.view" },
       { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
@@ -117,6 +122,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/dashboard", label: "Home", icon: Home },
       { href: "/cantieri", label: "Il mio cantiere", icon: HardHat, dynamic: "my-site" },
       { href: "/attivita", label: "Le mie attività", icon: ListChecks },
+      { href: "/lavori-operai", label: "I miei lavori registrati", icon: ClipboardPen, counter: "work-to-fix" },
       { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
     ],
   },
@@ -146,7 +152,7 @@ export const MOBILE_NAV: Record<AppRole, MobileNavItem[]> = {
     { href: "/dashboard", label: "Home", icon: Home },
     { href: "/cantieri", label: "Cantiere", icon: HardHat, dynamic: "my-site" },
     { href: "/rapportini", label: "Rapportini", icon: ClipboardList, permission: "reports.create" },
-    { href: "/richieste", label: "Richieste", icon: PackagePlus, permission: "requests.view" },
+    { href: "/lavori-operai", label: "Lavori", icon: ClipboardCheck, permission: "reports.create", counter: "work-pending" },
     { kind: "menu", label: "Altro", icon: MoreHorizontal },
   ],
   operaio: [
@@ -180,6 +186,7 @@ export const SEGMENT_LABELS: Record<string, string> = {
   utenti: "Gestione utenti",
   profilo: "Profilo",
   lavoro: "Registra lavoro",
+  "lavori-operai": "Lavori registrati",
   assistente: "Assistente aziendale",
   nuovo: "Nuovo",
   nuova: "Nuova",

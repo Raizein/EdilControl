@@ -14,7 +14,7 @@ export function NewReportView() {
   return (
     <>
       <PageHeader back={{ href: "/rapportini", label: "Rapportini" }} title="Nuovo rapportino" description="Puoi salvare una bozza in qualsiasi momento e inviarla quando è completa." />
-      <ReportForm defaultSiteId={params.get("cantiere")} />
+      <ReportForm defaultSiteId={params.get("cantiere")} importIds={params.get("lavori")?.split(",").filter(Boolean)} />
     </>
   );
 }

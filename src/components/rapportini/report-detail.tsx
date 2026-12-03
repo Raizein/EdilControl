@@ -257,6 +257,27 @@ export function ReportDetail({ id }: { id: string }) {
             </SectionCard>
           )}
 
+          {(report.workEntryIds?.length ?? 0) > 0 && (
+            <SectionCard title="Lavori degli operai usati" description="Registrazioni confermate da cui è stato compilato il rapportino" contentClassName="p-0">
+              <ul className="divide-y">
+                {(report.workEntryIds ?? []).map((wid) => {
+                  const w = db.workEntries.find((x) => x.id === wid);
+                  if (!w) return null;
+                  return (
+                    <li key={wid}>
+                      <Link href={`/lavori-operai/${w.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/40">
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium">{w.number} · {userName(db, w.authorId)}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{w.hours.toLocaleString("it-IT")} h · {w.description}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </SectionCard>
+          )}
+
           <SectionCard title={`Fotografie (${photos.length})`}>
             <PhotoGallery photos={photos} empty={<EmptyState compact title="Nessuna foto allegata" />} />
           </SectionCard>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Minus, PackageMinus, Plus, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Info, Minus, Plus, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +14,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { AccessDenied } from "@/components/shared/misc";
-import { registerWork } from "@/features/worker/service";
+import { registerWork, updateWorkEntry } from "@/features/worker/service";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
@@ -45,9 +45,11 @@ const toNumber = (v: string) => Number(v.replace(",", "."));
 
 /**
  * "Registra lavoro" dell'operaio: un passo alla volta
- * (lavoro → descrizione → avanzamento e ore → materiali → foto → riepilogo → invio).
- * Gli errori compaiono solo quando si prova ad andare avanti. Tutto viene salvato in un'unica
- * operazione: se qualcosa non va (es. materiale insufficiente) non viene salvato niente.
+ * (lavoro → descrizione e note → avanzamento e ore → materiali → foto → riepilogo → invio).
+ * Gli errori compaiono solo quando si prova ad andare avanti. L'invio crea una registrazione
+ * da verificare: il magazzino e le ore ufficiali non cambiano finché il capocantiere non la usa
+ * nel rapportino giornaliero.
+ * Con `?modifica=<id>` corregge una registrazione per cui il capocantiere ha chiesto una correzione.
  */
 export function WorkWizard() {
   const db = useDb();
@@ -66,20 +68,35 @@ export function WorkWizard() {
         .sort((a, b) => Number(b.status === "in_corso") - Number(a.status === "in_corso") || a.dueDate.localeCompare(b.dueDate)),
     [db.activities, user.employeeId, siteIds],
   );
-  const preset = mine.find((a) => a.id === params.get("attivita")) ?? null;
+  // Correzione di una registrazione esistente (solo propria e "da correggere")
+  const editing = useMemo(() => {
+    const id = params.get("modifica");
+    const e = id ? db.workEntries.find((w) => w.id === id) : undefined;
+    return e && e.authorId === user.id && e.status === "da_correggere" ? e : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- valutata solo all'apertura
+  }, []);
+  const editingActivity = editing ? db.activities.find((a) => a.id === editing.activityId) ?? null : null;
+  const choices = editingActivity ? [editingActivity] : mine;
+  const preset = editingActivity ?? mine.find((a) => a.id === params.get("attivita")) ?? null;
 
   const [step, setStep] = useState(preset ? 1 : 0);
   const [activityId, setActivityId] = useState<string | null>(preset?.id ?? null);
-  const [description, setDescription] = useState("");
-  const [progress, setProgress] = useState<number>(preset?.progress ?? 0);
-  const [hours, setHours] = useState("");
-  const [usedMaterials, setUsedMaterials] = useState<boolean | null>(null);
-  const [lines, setLines] = useState<MaterialLine[]>([]);
+  const [description, setDescription] = useState(editing?.description ?? "");
+  const [notes, setNotes] = useState(editing?.notes ?? "");
+  const [progress, setProgress] = useState<number>(editing?.progressAfter ?? preset?.progress ?? 0);
+  const [hours, setHours] = useState(editing ? String(editing.hours) : "");
+  const [usedMaterials, setUsedMaterials] = useState<boolean | null>(editing ? editing.materials.length > 0 : null);
+  const [lines, setLines] = useState<MaterialLine[]>(() => (editing?.materials ?? []).map((m) => ({ key: uuid(), productId: m.productId, quantity: String(m.quantity) })));
   const mainWh = db.warehouses.find((w) => w.isMain) ?? db.warehouses[0];
-  const [warehouseId, setWarehouseId] = useState(mainWh?.id ?? "");
-  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
+  const [warehouseId, setWarehouseId] = useState(editing?.warehouseId ?? mainWh?.id ?? "");
+  const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
+    (editing?.photoIds ?? []).flatMap((pid) => {
+      const p = db.photos.find((x) => x.id === pid);
+      return p ? [{ id: p.id, fileName: p.fileName, sizeBytes: p.sizeBytes, width: p.width, height: p.height, caption: p.caption, takenAt: p.takenAt, storage: p.storage, isNew: false }] : [];
+    }),
+  );
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ title: string; progress: number; hours: number; materials: number; photos: number } | null>(null);
+  const [done, setDone] = useState<{ number: string; title: string; progress: number; hours: number; materials: number; photos: number; corrected: boolean } | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -104,7 +121,7 @@ export function WorkWizard() {
   }, [step, done]);
 
   const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
-  const activity = mine.find((a) => a.id === activityId) ?? null;
+  const activity = choices.find((a) => a.id === activityId) ?? null;
   const site = activity ? db.sites.find((s) => s.id === activity.siteId) ?? null : null;
   const productOf = (id: string) => db.products.find((p) => p.id === id);
   const filledLines = lines.filter((l) => l.productId);
@@ -119,6 +136,7 @@ export function WorkWizard() {
         const t = description.trim();
         if (t.length < 3) return "Scrivi in poche parole cosa hai fatto (almeno 3 lettere).";
         if (t.length > 1000) return "Il testo è troppo lungo (massimo 1000 caratteri).";
+        if (notes.trim().length > 1000) return "Le note sono troppo lunghe (massimo 1000 caratteri).";
         return null;
       }
       case "quantita": {
@@ -136,8 +154,6 @@ export function WorkWizard() {
           const p = productOf(l.productId);
           const q = toNumber(l.quantity);
           if (!Number.isFinite(q) || q <= 0) return `Indica quanti ${p ? UNIT[p.unit].short : ""} di ${p?.name ?? "materiale"} hai usato.`;
-          const available = stockFromIndex(index, l.productId, warehouseId);
-          if (q > available) return `${p?.name ?? "Materiale"}: in magazzino ce ne sono solo ${p ? formatQty(available, p.unit) : available}.`;
         }
         return null;
       }
@@ -169,18 +185,26 @@ export function WorkWizard() {
     if (!activity) return;
     const h = toNumber(hours);
     const materials = usedMaterials ? filledLines.map((l) => ({ productId: l.productId, quantity: toNumber(l.quantity) })) : [];
-    const res = run(
-      registerWork,
-      { activityId: activity.id, progress, hours: h, description, materials, warehouseId: materials.length ? warehouseId : null, photos, operationKey: opKey },
-      { success: "Lavoro registrato" },
-    );
+    const content = { progress, hours: h, description, notes, materials, warehouseId: materials.length ? warehouseId : null, photos };
+    if (editing) {
+      const res = run(updateWorkEntry, { id: editing.id, ...content }, { success: "Correzione inviata al capocantiere" });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      pending.current.sent = true;
+      for (const pid of res.value.removedPhotoIds) void blobRepository.delete(pid).catch(() => undefined);
+      setDone({ number: editing.number, title: activity.title, progress, hours: h, materials: materials.length, photos: photos.length, corrected: true });
+      return;
+    }
+    const res = run(registerWork, { activityId: activity.id, ...content, operationKey: opKey }, { success: "Lavoro inviato al capocantiere" });
     if (!res.ok) {
       setError(res.error);
       return;
     }
     pending.current.sent = true;
     renewKey();
-    setDone({ title: activity.title, progress, hours: h, materials: materials.length, photos: photos.length });
+    setDone({ number: res.value.number, title: activity.title, progress, hours: h, materials: materials.length, photos: photos.length, corrected: false });
   };
 
   const restart = () => {
@@ -188,6 +212,7 @@ export function WorkWizard() {
     setDone(null);
     setActivityId(null);
     setDescription("");
+    setNotes("");
     setHours("");
     setUsedMaterials(null);
     setLines([]);
@@ -203,9 +228,11 @@ export function WorkWizard() {
         <div className="rounded-lg border bg-card p-6 text-center" role="status">
           <CheckCircle2 className="mx-auto size-12 text-success" aria-hidden />
           <h1 ref={headingRef} tabIndex={-1} className="mt-3 text-xl font-semibold text-navy outline-none">
-            Lavoro registrato
+            {done.corrected ? "Correzione inviata" : "Lavoro inviato"}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">Il capocantiere vede subito l&apos;aggiornamento.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Registrazione {done.number}. Ora il capocantiere la controlla: trovi lo stato in «I miei lavori registrati».
+          </p>
           <dl className="mt-4 grid grid-cols-2 gap-2 text-left text-sm">
             <div className="col-span-2 rounded-md bg-muted/50 p-3">
               <dt className="text-xs text-muted-foreground-strong">Lavoro</dt>
@@ -232,16 +259,22 @@ export function WorkWizard() {
             <Button asChild size="lg">
               <Link href="/dashboard">Torna alla home</Link>
             </Button>
-            <Button size="lg" variant="outline" onClick={restart}>
-              Registra un altro lavoro
-            </Button>
+            {done.corrected ? (
+              <Button asChild size="lg" variant="outline">
+                <Link href="/lavori-operai">I miei lavori registrati</Link>
+              </Button>
+            ) : (
+              <Button size="lg" variant="outline" onClick={restart}>
+                Registra un altro lavoro
+              </Button>
+            )}
           </div>
         </div>
       </div>
     );
   }
 
-  if (mine.length === 0) {
+  if (choices.length === 0) {
     return (
       <div className="mx-auto max-w-xl">
         <PageHeader title="Registra lavoro" />
@@ -261,7 +294,7 @@ export function WorkWizard() {
       {/* Avanzamento del modulo */}
       <div className="mb-4">
         <p className="eyebrow text-muted-foreground-strong">
-          Registra lavoro · passo {step + 1} di {STEPS.length}
+          {editing ? `Correggi ${editing.number}` : "Registra lavoro"} · passo {step + 1} di {STEPS.length}
         </p>
         <ol className="mt-2 grid grid-cols-6 gap-1" aria-hidden>
           {STEPS.map((s, i) => (
@@ -276,6 +309,13 @@ export function WorkWizard() {
         )}
       </div>
 
+      {editing && (
+        <div className="mb-4 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
+          <p className="font-semibold text-warning">Il capocantiere chiede una correzione</p>
+          <p className="mt-0.5 text-foreground">{editing.correctionReason}</p>
+        </div>
+      )}
+
       <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="passo-titolo">
         <h1 id="passo-titolo" ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-navy outline-none">
           {current.title}
@@ -283,7 +323,7 @@ export function WorkWizard() {
 
         {current.key === "attivita" && (
           <div className="mt-4 grid grid-cols-1 gap-2" role="radiogroup" aria-labelledby="passo-titolo">
-            {mine.map((a) => {
+            {choices.map((a) => {
               const selected = a.id === activityId;
               return (
                 <button
@@ -333,6 +373,11 @@ export function WorkWizard() {
               autoFocus
             />
             <p className="mt-1 text-right text-xs text-muted-foreground">{description.trim().length}/1000</p>
+            <label htmlFor="note" className="mt-3 block text-sm font-medium">
+              Note o problemi <span className="font-normal text-muted-foreground">(facoltativo)</span>
+            </label>
+            <p id="note-aiuto" className="text-xs text-muted-foreground">Esempio: «Manca un bancale di blocchi», «Tubo da spostare».</p>
+            <Textarea id="note" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} className="mt-2 text-base md:text-sm" aria-describedby="note-aiuto" />
           </div>
         )}
 
@@ -515,6 +560,7 @@ export function WorkWizard() {
             {[
               { label: "Lavoro", value: activity.title, step: 0 },
               { label: "Cosa hai fatto", value: description.trim(), step: 1 },
+              { label: "Note", value: notes.trim() || "Nessuna", step: 1 },
               { label: "Avanzamento", value: `${activity.progress}% → ${progress}%${progress === 100 ? " (completato)" : ""}`, step: 2 },
               { label: "Ore", value: `${h.toLocaleString("it-IT")} h`, step: 2 },
               {
@@ -537,9 +583,10 @@ export function WorkWizard() {
           </dl>
         )}
 
-        {current.key === "riepilogo" && usedMaterials && filledLines.length > 0 && (
+        {current.key === "riepilogo" && (
           <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-            <PackageMinus className="mt-0.5 size-3.5 shrink-0" aria-hidden /> I materiali vengono tolti dal magazzino e assegnati al cantiere {site?.name}.
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            Il capocantiere controlla il lavoro prima di inserirlo nel rapportino. Materiali e ore diventano ufficiali solo con il rapportino.
           </p>
         )}
 

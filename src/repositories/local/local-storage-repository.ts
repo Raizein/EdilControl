@@ -22,6 +22,7 @@ const storedSchema = z
     issues: collection,
     activities: collection,
     dailyReports: collection,
+    workEntries: collection,
     photos: collection,
     warehouses: collection,
     products: collection,
@@ -41,9 +42,11 @@ const storedSchema = z
 
 /**
  * Migrazioni dello schema demo: chiave = versione di partenza.
- * Esempio per una futura v2: `1: (db) => ({ ...db, schemaVersion: 2, nuovaCollezione: [] })`.
+ * v1 → v2: aggiunta la collezione dei lavori registrati dagli operai (dati esistenti conservati).
  */
-const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string, unknown>> = {};
+const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string, unknown>> = {
+  1: (db) => ({ ...db, schemaVersion: 2, workEntries: Array.isArray(db.workEntries) ? db.workEntries : [] }),
+};
 
 function migrate(raw: Record<string, unknown>): { db: Record<string, unknown>; from?: number } {
   let version = Number(raw.schemaVersion);

@@ -13,10 +13,10 @@ import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { SitePhotosDialog } from "@/components/quick-actions/site-photos-dialog";
 import { ActivityProgressDialog } from "@/components/attivita/activity-progress-dialog";
 import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import { ACTIVITY_STATUS } from "@/config/labels";
+import { ACTIVITY_STATUS, WORKER_ENTRY_STATE } from "@/config/labels";
 import { formatDate, formatDateLong, formatRelative } from "@/lib/utils/format";
 import { isPastDate, todayISO } from "@/lib/utils/dates";
-import { workLog } from "@/features/worker/service";
+import { workLog, workerEntryState } from "@/features/worker/service";
 import { cn } from "@/lib/utils";
 
 /** Pulsante principale della home operaio: grande, leggibile al sole, utilizzabile con i guanti. */
@@ -62,6 +62,10 @@ export function WorkerHome() {
   const todayHours = log.filter((w) => w.at.slice(0, 10) === today).reduce((s, w) => s + w.hours, 0);
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
   const weekHours = log.filter((w) => w.at >= weekAgo).reduce((s, w) => s + w.hours, 0);
+  const entries = db.workEntries
+    .filter((w) => w.authorId === user.id)
+    .sort((a, b) => Number(b.status === "da_correggere") - Number(a.status === "da_correggere") || b.createdAt.localeCompare(a.createdAt));
+  const toFix = entries.filter((w) => w.status === "da_correggere").length;
   const recent = db.auditLogs.filter((a) => a.userId === user.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5);
 
   return (
@@ -145,7 +149,7 @@ export function WorkerHome() {
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div className="rounded-lg border bg-card p-4">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
-            <Clock className="size-3.5" aria-hidden /> Ore registrate oggi
+            <Clock className="size-3.5" aria-hidden /> Ore dichiarate oggi
           </p>
           <p className="tabular mt-1 text-[1.625rem] leading-8 font-semibold text-navy">{todayHours.toLocaleString("it-IT")}</p>
         </div>
@@ -156,6 +160,57 @@ export function WorkerHome() {
           <p className="tabular mt-1 text-[1.625rem] leading-8 font-semibold text-navy">{weekHours.toLocaleString("it-IT")}</p>
         </div>
       </div>
+
+      {/* Registrazioni inviate e loro stato */}
+      <SectionCard
+        className="mt-4"
+        title="I miei lavori registrati"
+        description={
+          entries.length === 0 ? "Ancora nessuno" : toFix ? `${toFix === 1 ? "1 da correggere" : `${toFix} da correggere`}` : "Stato della verifica del capocantiere"
+        }
+        action={
+          entries.length > 0 && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/lavori-operai">
+                Tutti <ArrowRight />
+              </Link>
+            </Button>
+          )
+        }
+        contentClassName="p-0"
+      >
+        {entries.length === 0 ? (
+          <EmptyState compact title="Nessun lavoro inviato" description="Dopo «Registra lavoro» qui vedi se il capocantiere l'ha controllato." />
+        ) : (
+          <ul className="divide-y">
+            {entries.slice(0, 4).map((w) => {
+              const a = db.activities.find((x) => x.id === w.activityId);
+              const state = workerEntryState(w);
+              return (
+                <li key={w.id} className="px-4 py-3">
+                  <div className="flex items-start gap-3">
+                    <Link href={`/lavori-operai/${w.id}`} className="min-w-0 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <span className="block truncate text-sm font-medium">{a?.title ?? "Lavoro"}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {formatRelative(w.createdAt, now)} · {w.hours.toLocaleString("it-IT")} h · {w.description}
+                      </span>
+                    </Link>
+                    <StatusBadge def={WORKER_ENTRY_STATE[state]} className="shrink-0" />
+                  </div>
+                  {state === "da_correggere" && (
+                    <div className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-sm">
+                      <p className="text-danger">{w.correctionReason}</p>
+                      <Button asChild size="sm" className="mt-2">
+                        <Link href={`/lavoro?modifica=${w.id}`}>Correggi</Link>
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SectionCard>
 
       {/* Lavori assegnati */}
       <SectionCard

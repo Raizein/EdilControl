@@ -218,11 +218,85 @@ export interface DailyReport {
   incident: ReportIncident;
   notes: string;
   photoIds: ID[];
+  /**
+   * Registrazioni degli operai (confermate) usate per compilare il rapportino.
+   * Il riferimento impedisce di importare due volte la stessa registrazione.
+   */
+  workEntryIds?: ID[];
   status: ReportStatus;
   rejectionReason: string;
   submittedAt: ISODateTime | null;
   reviewedAt: ISODateTime | null;
   reviewedBy: ID | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Lavori registrati dagli operai
+// ---------------------------------------------------------------------------
+
+/**
+ * Stato di verifica di una registrazione dell'operaio.
+ * - `da_verificare`: inviata, in attesa del capocantiere;
+ * - `verificato`: confermata (può essere usata nel rapportino);
+ * - `da_correggere`: il capocantiere ha chiesto una correzione all'operaio.
+ */
+export type WorkEntryStatus = "da_verificare" | "verificato" | "da_correggere";
+
+export type WorkEntryReviewAction = "inviata" | "vista" | "confermata" | "correzione_richiesta" | "corretta" | "usata_nel_rapportino" | "scollegata_dal_rapportino";
+
+export interface WorkEntryReview {
+  at: ISODateTime;
+  userId: ID;
+  action: WorkEntryReviewAction;
+  note: string;
+}
+
+export interface WorkEntryMaterial {
+  id: ID;
+  productId: ID;
+  quantity: number;
+}
+
+/**
+ * Lavoro registrato dall'operaio ("Registra lavoro").
+ * È una dichiarazione da verificare: NON genera movimenti di magazzino né ore contabilizzate.
+ * Consumi e ore diventano ufficiali solo tramite il rapportino giornaliero.
+ */
+export interface WorkEntry {
+  id: ID;
+  number: string;
+  siteId: ID;
+  activityId: ID;
+  /** Dipendente che ha svolto il lavoro. */
+  employeeId: ID;
+  /** Utente che ha inviato la registrazione. */
+  authorId: ID;
+  date: ISODate;
+  description: string;
+  hours: number;
+  progressBefore: number;
+  progressAfter: number;
+  materials: WorkEntryMaterial[];
+  /** Magazzino da cui l'operaio dichiara di aver preso il materiale. */
+  warehouseId: ID | null;
+  photoIds: ID[];
+  /** Note, problemi o imprevisti. */
+  notes: string;
+  status: WorkEntryStatus;
+  /** Motivo dell'ultima richiesta di correzione. */
+  correctionReason: string;
+  /** Prima apertura da parte di chi verifica ("In verifica" per l'operaio). */
+  viewedAt: ISODateTime | null;
+  viewedBy: ID | null;
+  reviewedAt: ISODateTime | null;
+  reviewedBy: ID | null;
+  /** Rapportino in cui la registrazione è stata usata (al massimo uno). */
+  reportId: ID | null;
+  reviews: WorkEntryReview[];
+  /** Chiave dell'invio: un secondo invio con la stessa chiave non registra nulla. */
+  operationKey: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
@@ -574,7 +648,8 @@ export type NotificationType =
   | "attivita_ritardo"
   | "consegna_prevista"
   | "documento_scadenza"
-  | "segnalazione";
+  | "segnalazione"
+  | "lavoro_registrato";
 
 export interface AppNotification {
   id: ID;
@@ -616,6 +691,8 @@ export interface DemoDatabase {
   issues: SiteIssue[];
   activities: Activity[];
   dailyReports: DailyReport[];
+  /** Lavori registrati dagli operai (dalla versione 2 dello schema demo). */
+  workEntries: WorkEntry[];
   photos: PhotoRecord[];
   warehouses: Warehouse[];
   products: Product[];
