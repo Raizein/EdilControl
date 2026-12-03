@@ -18,7 +18,7 @@ const ROLE_TONE: Record<AppRole, Tone> = { admin: "navy", capocantiere: "info", 
 const ROLE_CAN: Record<AppRole, string[]> = {
   admin: ["Tutti i cantieri", "Magazzino, acquisti e fornitori", "Approvazione richieste", "Costi e report", "Impostazioni"],
   capocantiere: ["Cantieri assegnati", "Rapportini giornalieri", "Attività della squadra", "Richieste materiali", "Segnalazioni"],
-  operaio: ["Il proprio cantiere", "Attività assegnate", "Materiali utilizzati", "Foto e segnalazioni"],
+  operaio: ["Il proprio cantiere", "Attività assegnate", "Materiali dichiarati nel lavoro", "Foto e segnalazioni"],
 };
 
 /**

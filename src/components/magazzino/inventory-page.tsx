@@ -57,7 +57,7 @@ export function InventoryPage() {
         description={manage ? "Giacenze calcolate dai movimenti: ogni carico, scarico o rettifica resta tracciato." : "Consultazione giacenze. Puoi registrare il materiale utilizzato nei tuoi cantieri."}
         actions={
           <div className="flex flex-wrap gap-2">
-            {can("inventory.consume") && (
+            {can("inventory.unload") && (
               <ConsumptionDialog trigger={<Button variant="outline"><PackageMinus /> Registra consumo</Button>} />
             )}
             {manage && (

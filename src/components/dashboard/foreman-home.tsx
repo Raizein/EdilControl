@@ -183,7 +183,7 @@ export function ForemanHome() {
             <ActionTile icon={PackagePlus} label="Richiedi materiali" description="Al titolare, con data di consegna" />
           </Link>
         )}
-        {can("inventory.consume") && (
+        {can("inventory.unload") && (
           <ConsumptionDialog
             defaultSiteId={site.id}
             trigger={

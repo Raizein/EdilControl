@@ -22,6 +22,8 @@ export type Permission =
   | "inventory.view"
   | "inventory.manage"
   | "inventory.consume"
+  /** Scarico diretto dal magazzino senza rapportino ("Registra consumo"): solo personale responsabile. */
+  | "inventory.unload"
   | "requests.view"
   | "requests.create"
   | "requests.approve"
@@ -56,6 +58,7 @@ const ALL: Permission[] = [
   "inventory.view",
   "inventory.manage",
   "inventory.consume",
+  "inventory.unload",
   "requests.view",
   "requests.create",
   "requests.approve",
@@ -87,6 +90,7 @@ const MATRIX: Record<AppRole, ReadonlySet<Permission>> = {
     "activities.update",
     "inventory.view",
     "inventory.consume",
+    "inventory.unload",
     "requests.view",
     "requests.create",
     "employees.view",
@@ -98,6 +102,8 @@ const MATRIX: Record<AppRole, ReadonlySet<Permission>> = {
   ]),
   operaio: new Set<Permission>([
     "activities.update",
+    // Solo per dichiarare i materiali in "Registra lavoro": nessuno scarico diretto. Il magazzino
+    // si scarica una volta sola, all'invio del rapportino che usa la registrazione.
     "inventory.consume",
     "issues.create",
     // "Caricamento fotografie se autorizzato": nella demo l'autorizzazione è concessa a tutti gli operai.

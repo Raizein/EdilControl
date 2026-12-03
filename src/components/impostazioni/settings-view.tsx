@@ -28,7 +28,7 @@ const ROLE_TONE: Record<AppRole, Tone> = { admin: "navy", capocantiere: "info", 
 const ROLE_SCOPE: Record<AppRole, string> = {
   admin: "Tutti i cantieri, costi, magazzino, approvazioni e impostazioni.",
   capocantiere: "Solo i cantieri assegnati: rapportini, attività, consumi, richieste materiali.",
-  operaio: "Il proprio cantiere: attività assegnate, consumo materiali, segnalazioni.",
+  operaio: "Il proprio cantiere: attività assegnate, lavori registrati con i materiali usati, segnalazioni.",
 };
 /** Quota indicativa di localStorage nei browser più diffusi. */
 const LOCAL_STORAGE_QUOTA = 5 * 1024 * 1024;

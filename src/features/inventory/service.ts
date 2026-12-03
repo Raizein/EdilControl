@@ -110,14 +110,18 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
     return ok(next, { duplicate: false });
   });
 
-/** Registrazione rapida di materiale utilizzato in cantiere (operai e capicantiere). */
+/**
+ * Scarico diretto di materiale utilizzato in cantiere (titolare e capocantiere).
+ * L'operaio non scarica: dichiara i materiali in "Registra lavoro" e il magazzino si aggiorna
+ * una volta sola, all'invio del rapportino che usa la registrazione (niente doppio scarico).
+ */
 export const registerConsumption: Action<{ values: ConsumptionInput; operationKey: string }, { duplicate: boolean }> = (
   db,
   { values, operationKey },
   ctx,
 ) =>
   guard(() => {
-    assertCan(ctx.user, "inventory.consume");
+    assertCan(ctx.user, "inventory.unload");
     const v = parseInput(consumptionSchema, values);
     assertSiteAccess(db, ctx.user, v.siteId);
     const res = applyMovements(

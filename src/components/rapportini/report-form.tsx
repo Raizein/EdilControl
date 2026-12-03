@@ -106,6 +106,12 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const [linkedIds, setLinkedIds] = useState<string[]>(() => [...(report?.workEntryIds ?? [])]);
   const [imported, setImported] = useState<Record<string, ImportedLines>>({});
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  /**
+   * Registrazioni già salvate nel rapportino e tolte in questa sessione del form: le loro righe
+   * (lavorazione, ore, materiali) sono rimaste nel rapportino. Reinserirle le ricollega soltanto,
+   * senza aggiungere di nuovo le righe (eviterebbe materiali e ore doppi, quindi un doppio scarico).
+   */
+  const [detached, setDetached] = useState<string[]>([]);
 
   const form = useForm<ReportInput>({ resolver: zodResolver(reportDraftSchema), defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors, getFieldState } = form;
@@ -147,7 +153,18 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
    * La registrazione resta collegata al rapportino: non può essere importata due volte.
    */
   const importEntries = (entries: WorkEntry[]) => {
-    const fresh = entries.filter((e) => !linkedIds.includes(e.id));
+    const relink = entries.filter((e) => !linkedIds.includes(e.id) && detached.includes(e.id));
+    const fresh = entries.filter((e) => !linkedIds.includes(e.id) && !detached.includes(e.id));
+    if (relink.length) {
+      setLinkedIds((prev) => [...prev, ...relink.map((e) => e.id)]);
+      setDetached((prev) => prev.filter((x) => !relink.some((e) => e.id === x)));
+      if (!fresh.length) {
+        setImportNotice(
+          `${relink.map((e) => e.number).join(", ")} di nuovo collegat${relink.length === 1 ? "a" : "e"}: le righe erano già nel rapportino, non sono state aggiunte di nuovo.`,
+        );
+        return;
+      }
+    }
     if (!fresh.length) return;
     // La riga vuota iniziale del nuovo rapportino viene sostituita dalle lavorazioni importate
     const empty = getValues("works").map((w, i) => (!w.description.trim() && !w.activityId ? i : -1)).filter((i) => i >= 0);
@@ -231,6 +248,7 @@ ${problemsText}` : problemsText, { shouldDirty: true });
       });
       setImportNotice(null);
     } else {
+      setDetached((prev) => (prev.includes(id) ? prev : [...prev, id]));
       setImportNotice("Registrazione tolta. Le righe inserite in precedenza restano nel rapportino: toglile a mano se non servono.");
     }
     setLinkedIds((prev) => prev.filter((x) => x !== id));

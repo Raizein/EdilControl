@@ -17,7 +17,8 @@ import {
   workLog,
   type WorkEntryInput,
 } from "@/features/worker/service";
-import { deleteReportDraft, saveReportDraft, submitReport } from "@/features/reports/service";
+import { deleteReportDraft, rejectReport, saveReportDraft, submitReport } from "@/features/reports/service";
+import { registerConsumption } from "@/features/inventory/service";
 import type { ReportInput } from "@/lib/validation/schemas";
 import { EMP, SITE, USER, WH, p } from "@/lib/seed/ids";
 
@@ -237,6 +238,83 @@ describe("Operaio: operazioni semplici", () => {
     h.run(saveReportDraft, { id: reportId, values: reportValues(), photos: [], workEntryIds: [id] }, USER.luca);
     expect(h.run(deleteReportDraft, { id: reportId }, USER.luca).ok).toBe(true);
     expect(registered().reportId).toBeNull();
+    expect(validateDatabaseIntegrity(h.db)).toEqual([]);
+  });
+
+  it("regressione doppio scarico: materiali dichiarati nel lavoro → rapportino → reinvio e rettifica, un solo movimento per materiale", () => {
+    const stock = (id: string) => getStock(h.db, id, WH.central);
+    const fromReport = (reportId: string) => h.db.movements.filter((m) => m.sourceId === reportId);
+    const noNegative = () => {
+      for (const prod of h.db.products) for (const wh of h.db.warehouses) expect(getStock(h.db, prod.id, wh.id)).toBeGreaterThanOrEqual(0);
+    };
+    const s1 = stock(p(1));
+    const s2 = stock(p(2));
+    const movements0 = h.db.movements.length;
+
+    // 1. nessuno scarico diretto per l'operaio (vale anche se il dialog venisse aperto)
+    const direct = h.run(registerConsumption, { values: { siteId: SITE.villa, warehouseId: WH.central, productId: p(1), quantity: 4, note: "" }, operationKey: "dir-1" }, USER.giuseppe);
+    expect(direct.ok).toBe(false);
+
+    // 2. materiali dichiarati nel lavoro, poi confermati: nessun movimento
+    h.run(registerWork, entry({ materials: [{ productId: p(1), quantity: 4 }, { productId: p(2), quantity: 3 }] }), USER.giuseppe);
+    const id = registered().id;
+    h.run(confirmWorkEntry, { id }, USER.luca);
+    expect(h.db.movements.length).toBe(movements0);
+
+    // 3. importazione nella bozza e salvataggi ripetuti (anche con l'id ripetuto): nessun movimento
+    const lines = [
+      { id: "ml-1", productId: p(1), quantity: 4, source: "magazzino" as const, warehouseId: WH.central, movementId: null },
+      { id: "ml-2", productId: p(2), quantity: 3, source: "magazzino" as const, warehouseId: WH.central, movementId: null },
+    ];
+    const saved = h.run(saveReportDraft, { values: reportValues({ materials: lines }), photos: [], workEntryIds: [id] }, USER.luca);
+    expect(saved.ok).toBe(true);
+    const reportId = saved.ok ? saved.value.id : "";
+    h.run(saveReportDraft, { id: reportId, values: reportValues({ materials: lines }), photos: [], workEntryIds: [id, id] }, USER.luca);
+    expect(h.db.dailyReports.find((r) => r.id === reportId)?.workEntryIds).toEqual([id]);
+    expect(h.db.movements.length).toBe(movements0);
+    expect([stock(p(1)), stock(p(2))]).toEqual([s1, s2]);
+
+    // 4. primo invio: un solo movimento per materiale
+    expect(h.run(submitReport, { id: reportId }, USER.luca).ok).toBe(true);
+    expect(fromReport(reportId)).toHaveLength(2);
+    expect([stock(p(1)), stock(p(2))]).toEqual([s1 - 4, s2 - 3]);
+    // invio ripetuto sullo stesso stato: rifiutato o senza effetti
+    h.run(submitReport, { id: reportId }, USER.luca);
+    expect(fromReport(reportId)).toHaveLength(2);
+
+    // 5. lo stesso lavoro non entra in un secondo rapportino
+    expect(h.run(saveReportDraft, { values: reportValues({ date: "2026-12-02", materials: lines.map((l) => ({ ...l, id: `${l.id}-b` })) }), photos: [], workEntryIds: [id] }, USER.luca).ok).toBe(false);
+    expect(h.db.movements.length).toBe(movements0 + 2);
+
+    // 6. rapportino rimandato e reinviato identico: nessun nuovo movimento
+    h.run(rejectReport, { id: reportId, reason: "Ricontrolla le ore" }, USER.admin);
+    let report = h.db.dailyReports.find((r) => r.id === reportId)!;
+    h.run(saveReportDraft, { id: reportId, values: reportValues({ materials: report.materials }), photos: [], workEntryIds: [id] }, USER.luca);
+    expect(h.run(submitReport, { id: reportId }, USER.luca).ok).toBe(true);
+    expect(fromReport(reportId)).toHaveLength(2);
+    expect([stock(p(1)), stock(p(2))]).toEqual([s1 - 4, s2 - 3]);
+
+    // 7. modifica 4 → 6 del primo materiale: solo la differenza (+2), il secondo resta com'è
+    h.run(rejectReport, { id: reportId, reason: "Quantità da correggere" }, USER.admin);
+    report = h.db.dailyReports.find((r) => r.id === reportId)!;
+    const changed = report.materials.map((m) => (m.productId === p(1) ? { ...m, quantity: 6 } : m));
+    h.run(saveReportDraft, { id: reportId, values: reportValues({ materials: changed }), photos: [], workEntryIds: [id] }, USER.luca);
+    expect(h.run(submitReport, { id: reportId }, USER.luca).ok).toBe(true);
+    const adj = fromReport(reportId).filter((m) => m.operationKey.includes(":rettifica:"));
+    expect(adj).toHaveLength(1);
+    expect(adj[0]).toMatchObject({ productId: p(1), type: "scarico_cantiere", quantity: 2 });
+    expect([stock(p(1)), stock(p(2))]).toEqual([s1 - 6, s2 - 3]);
+
+    // 8. quantità oltre la giacenza: invio bloccato, magazzino invariato, mai sotto zero
+    h.run(rejectReport, { id: reportId, reason: "Ultimo controllo" }, USER.admin);
+    report = h.db.dailyReports.find((r) => r.id === reportId)!;
+    const tooMuch = report.materials.map((m) => (m.productId === p(2) ? { ...m, quantity: s2 + 1000 } : m));
+    h.run(saveReportDraft, { id: reportId, values: reportValues({ materials: tooMuch }), photos: [], workEntryIds: [id] }, USER.luca);
+    const before = h.db.movements.length;
+    expect(h.run(submitReport, { id: reportId }, USER.luca).ok).toBe(false);
+    expect(h.db.movements.length).toBe(before);
+    expect([stock(p(1)), stock(p(2))]).toEqual([s1 - 6, s2 - 3]);
+    noNegative();
     expect(validateDatabaseIntegrity(h.db)).toEqual([]);
   });
 
