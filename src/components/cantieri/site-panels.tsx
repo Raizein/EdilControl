@@ -431,7 +431,7 @@ export function MaterialsPanel({ site }: { site: Site }) {
         title="Riepilogo materiali del cantiere"
         description={showMoney ? `Valore netto consumato: ${formatCurrency(total)}` : "Quantità scaricate dal magazzino e rese"}
         action={
-          can("inventory.consume") && (
+          can("inventory.unload") && (
             <ConsumptionDialog defaultSiteId={site.id} trigger={<Button size="sm"><PackageMinus /> Registra consumo</Button>} />
           )
         }

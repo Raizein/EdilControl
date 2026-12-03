@@ -110,7 +110,7 @@ export function ProductDetail({ id }: { id: string }) {
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            {can("inventory.consume") && product.active && (
+            {can("inventory.unload") && product.active && (
               <ConsumptionDialog defaultProductId={product.id} trigger={<Button variant="outline"><PackageMinus /> Registra consumo</Button>} />
             )}
             {can("inventory.manage") && (

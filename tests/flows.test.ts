@@ -14,6 +14,7 @@ import { receiveOrder, setOrderStatus } from "@/features/procurement/orders";
 import { LocalStorageRepository } from "@/repositories/local/local-storage-repository";
 import { buildSiteTimeline } from "@/features/sites/timeline";
 import { SITE, USER, WH, p } from "@/lib/seed/ids";
+import { canAccessSite } from "@/lib/permissions";
 import type { ReportInput, SiteInput } from "@/lib/validation/schemas";
 
 const NOW = new Date("2026-12-03T10:00:00");
@@ -110,10 +111,18 @@ describe("Flussi obbligatori (livello dominio)", () => {
 
   it("TEST 3 — consumo di 5 sacchi di cemento: la giacenza cala esattamente di 5", () => {
     const before = getStock(h.db, cement, WH.central);
+    // l'operaio non scarica direttamente: dichiara i materiali in "Registra lavoro"
+    const byWorker = h.run(
+      registerConsumption,
+      { values: { siteId: SITE.villa, warehouseId: WH.central, productId: cement, quantity: 5, note: "Test" }, operationKey: "k-cem-op" },
+      USER.giuseppe,
+    );
+    expect(byWorker.ok).toBe(false);
+    expect(getStock(h.db, cement, WH.central)).toBe(before);
     const res = h.run(
       registerConsumption,
       { values: { siteId: SITE.villa, warehouseId: WH.central, productId: cement, quantity: 5, note: "Test" }, operationKey: "k-cem-5" },
-      USER.giuseppe,
+      USER.luca,
     );
     expect(res.ok).toBe(true);
     expect(getStock(h.db, cement, WH.central)).toBe(before - 5);
@@ -121,7 +130,7 @@ describe("Flussi obbligatori (livello dominio)", () => {
     const again = h.run(
       registerConsumption,
       { values: { siteId: SITE.villa, warehouseId: WH.central, productId: cement, quantity: 5, note: "Test" }, operationKey: "k-cem-5" },
-      USER.giuseppe,
+      USER.luca,
     );
     expect(again.ok && again.duplicate).toBe(true);
     expect(getStock(h.db, cement, WH.central)).toBe(before - 5);
@@ -321,6 +330,18 @@ describe("Flussi obbligatori (livello dominio)", () => {
       USER.giuseppe,
     );
     expect(res.ok).toBe(false);
+    // anche chi può scaricare direttamente resta limitato ai propri cantieri
+    const luca = h.db.users.find((u) => u.id === USER.luca)!;
+    const foreign = h.db.sites.find((s) => !s.deletedAt && !canAccessSite(h.db, luca, s.id));
+    expect(foreign).toBeDefined();
+    if (foreign) {
+      const byForeman = h.run(
+        registerConsumption,
+        { values: { siteId: foreign.id, warehouseId: WH.central, productId: cement, quantity: 1, note: "" }, operationKey: "y" },
+        USER.luca,
+      );
+      expect(byForeman.ok).toBe(false);
+    }
     expect(h.run(updateSiteStatus, { id: SITE.villa, status: "archiviato", progress: 50 }, USER.luca).ok).toBe(false);
   });
 });

@@ -95,7 +95,7 @@ export function SiteDetail({ id }: { id: string }) {
                   {can("requests.create") && (
                     <DropdownMenuItem asChild><Link href={`/richieste/nuova?cantiere=${site.id}`}><PackagePlus /> Richiedi materiali</Link></DropdownMenuItem>
                   )}
-                  {can("inventory.consume") && (
+                  {can("inventory.unload") && (
                     <ConsumptionDialog
                       defaultSiteId={site.id}
                       trigger={<DropdownMenuItem onSelect={(e) => e.preventDefault()}><PackageMinus /> Registra consumo</DropdownMenuItem>}

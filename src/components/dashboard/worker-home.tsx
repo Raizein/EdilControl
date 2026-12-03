@@ -2,13 +2,12 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, Camera, ClipboardPen, Clock, HardHat, PackageMinus, TriangleAlert } from "lucide-react";
+import { ArrowRight, Camera, ClipboardCheck, ClipboardPen, Clock, HardHat, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ProgressBar } from "@/components/shared/misc";
-import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { SitePhotosDialog } from "@/components/quick-actions/site-photos-dialog";
 import { ActivityProgressDialog } from "@/components/attivita/activity-progress-dialog";
@@ -113,16 +112,14 @@ export function WorkerHome() {
         <Link href={main ? `/lavoro?attivita=${main.id}` : "/lavoro"} className={tile}>
           <BigAction icon={ClipboardPen} label="Registra lavoro" hint="Cosa hai fatto oggi" primary />
         </Link>
-        {can("inventory.consume") && (
-          <ConsumptionDialog
-            defaultSiteId={site?.id}
-            trigger={
-              <button type="button" className={tile}>
-                <BigAction icon={PackageMinus} label="Materiali utilizzati" hint="Cosa hai preso dal magazzino" />
-              </button>
-            }
+        {/* I materiali si dichiarano solo dentro "Registra lavoro": nessuno scarico diretto dall'operaio */}
+        <Link href="/lavori-operai" className={tile}>
+          <BigAction
+            icon={ClipboardCheck}
+            label="I miei lavori"
+            hint={toFix ? (toFix === 1 ? "1 da correggere" : `${toFix} da correggere`) : "Controllati dal capocantiere"}
           />
-        )}
+        </Link>
         {can("photos.upload") && (
           <SitePhotosDialog
             defaultSiteId={site?.id}
