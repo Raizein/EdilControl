@@ -51,6 +51,7 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
                   onClick={() => {
                     setStatus(s);
                     if (s === "completata") setProgress(100);
+                    else if (s !== "bloccata" && progress === 100) setProgress(95);
                   }}
                 >
                   {ACTIVITY_STATUS[s].label}
@@ -65,7 +66,14 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
               max={100}
               step={5}
               value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                setProgress(value);
+                // Stato coerente con la percentuale: sotto il 100% un'attività completata torna "In corso",
+                // al 100% diventa completata (salvo se bloccata).
+                if (value < 100 && status === "completata") setStatus("in_corso");
+                if (value === 100 && status !== "bloccata") setStatus("completata");
+              }}
               className="h-8 w-full accent-[#172638]"
               aria-label="Percentuale di completamento"
             />

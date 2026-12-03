@@ -54,7 +54,11 @@ export const activitySchema = z
     actualHours: nonNegative("Ore effettive"),
     notes: z.string().max(2000),
   })
-  .refine((v) => v.dueDate >= v.startDate, { message: "La scadenza deve essere successiva all'inizio", path: ["dueDate"] });
+  .refine((v) => v.dueDate >= v.startDate, { message: "La scadenza deve essere successiva all'inizio", path: ["dueDate"] })
+  .refine((v) => v.status !== "completata" || v.progress === 100, {
+    message: "Un'attività completata è al 100%: per un valore inferiore scegli lo stato «In corso»",
+    path: ["progress"],
+  });
 export type ActivityInput = z.infer<typeof activitySchema>;
 
 const reportWorkerSchema = z.object({

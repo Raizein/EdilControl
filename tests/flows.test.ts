@@ -6,6 +6,7 @@ import { getStock } from "@/lib/domain/inventory";
 import { companyKpis } from "@/lib/domain/metrics";
 import { validateDatabaseIntegrity } from "@/lib/domain/integrity";
 import { createSite, updateSiteStatus } from "@/features/sites/service";
+import { updateActivityProgress } from "@/features/activities/service";
 import { saveReportDraft, submitReport, approveReport, rejectReport } from "@/features/reports/service";
 import { registerConsumption, registerManualMovement } from "@/features/inventory/service";
 import { approveRequest, createRequest, deliverRequest, updateRequest } from "@/features/procurement/requests";
@@ -295,6 +296,21 @@ describe("Flussi obbligatori (livello dominio)", () => {
     expect(getStock(h.db, cement, WH.central)).toBe(before);
     expect(count()).toBe(4);
     expect(validateDatabaseIntegrity(h.db)).toEqual([]);
+  });
+
+  it("avanzamento attività: l'operaio riporta una sua attività completata da 100% a 80%", () => {
+    const act = () => h.db.activities.find((a) => a.title === "Demolizione tramezzi piano terra")!;
+    expect(act()).toMatchObject({ status: "completata", progress: 100 });
+    // Combinazione incoerente (stato "completata" con 80%): errore esplicito, nessuna modifica silenziosa
+    const wrong = h.run(updateActivityProgress, { id: act().id, status: "completata", progress: 80 }, USER.giuseppe);
+    expect(wrong.ok).toBe(false);
+    expect(act().progress).toBe(100);
+    // Richiesta coerente: salvata così com'è
+    expect(h.run(updateActivityProgress, { id: act().id, status: "in_corso", progress: 80 }, USER.giuseppe).ok).toBe(true);
+    expect(act()).toMatchObject({ status: "in_corso", progress: 80 });
+    // Attività non assegnata all'operaio: rifiutata
+    const other = h.db.activities.find((a) => a.assigneeId && a.assigneeId !== act().assigneeId && a.siteId === SITE.villa);
+    if (other) expect(h.run(updateActivityProgress, { id: other.id, status: "in_corso", progress: 10 }, USER.giuseppe).ok).toBe(false);
   });
 
   it("permessi: l'operaio non può creare cantieri né operare su cantieri non suoi", () => {

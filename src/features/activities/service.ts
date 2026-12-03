@@ -58,7 +58,13 @@ export const updateActivityProgress: Action<{ id: ID; status: ActivityStatus; pr
     }
     const addHours = input.addHours ?? 0;
     if (!Number.isFinite(addHours) || addHours < 0 || addHours > 24) throw new DomainError("Ore da aggiungere: valore tra 0 e 24.");
-    const progress = input.status === "completata" ? 100 : Math.round(input.progress);
+    // Stato e percentuale devono essere coerenti: una richiesta "completata al 80%" non viene
+    // più forzata in silenzio a 100% (con messaggio di successo), ma rifiutata con un errore chiaro.
+    const requested = Math.round(input.progress);
+    if (input.status === "completata" && requested < 100) {
+      throw new DomainError("Un'attività completata è al 100%. Per indicare un avanzamento inferiore imposta lo stato «In corso».");
+    }
+    const progress = input.status === "completata" ? 100 : requested;
     const status: ActivityStatus = progress === 100 && input.status !== "bloccata" ? "completata" : input.status;
     const updated: Activity = {
       ...current,

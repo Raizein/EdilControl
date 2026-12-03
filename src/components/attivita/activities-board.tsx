@@ -75,8 +75,10 @@ export function ActivitiesBoard() {
 
   const move = (a: Activity, to: ActivityStatus) => {
     if (a.status === to) return;
-    run(updateActivityProgress, { id: a.id, status: to, progress: to === "completata" ? 100 : to === "da_iniziare" ? 0 : a.progress }, {
-      success: `"${a.title}" spostata in ${ACTIVITY_STATUS[to].label}`,
+    // Riaprire un'attività al 100% senza abbassarne la percentuale la farebbe tornare subito "completata".
+    const progress = to === "completata" ? 100 : to === "da_iniziare" ? 0 : to === "in_corso" ? Math.min(a.progress, 95) : a.progress;
+    run(updateActivityProgress, { id: a.id, status: to, progress }, {
+      success: `"${a.title}" spostata in ${ACTIVITY_STATUS[to].label} (${progress}%)`,
     });
   };
 
