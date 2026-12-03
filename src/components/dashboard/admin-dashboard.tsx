@@ -15,6 +15,7 @@ import {
   Plus,
   TrendingDown,
   Users,
+  ClipboardCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,6 +39,7 @@ import { cn } from "@/lib/utils";
 export function AdminDashboard() {
   const db = useDb();
   const user = useCurrentUser();
+  const workPending = db.workEntries.filter((w) => w.status === "da_verificare").length;
   const [period, setPeriod] = useState<PeriodKey>("30g");
   const now = useMemo(() => new Date(), []);
   const periodLabel = PERIODS.find((p) => p.key === period)?.label.toLowerCase() ?? "";
@@ -145,6 +147,21 @@ export function AdminDashboard() {
 
       {/* 1. Da gestire: ciò che richiede una decisione oggi. */}
       <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Da gestire</h2>
+      {workPending > 0 && (
+        <Link
+          href="/lavori-operai"
+          className="mb-4 flex items-center gap-3 rounded-lg border border-amber/50 bg-amber-soft px-4 py-3 text-sm outline-none hover:border-amber focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ClipboardCheck className="size-5 shrink-0 text-navy" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="font-semibold text-navy">
+              {workPending === 1 ? "1 lavoro degli operai da verificare" : `${workPending} lavori degli operai da verificare`}
+            </span>
+            <span className="block text-xs text-muted-foreground-strong">Registrazioni inviate dal cantiere, in attesa del capocantiere o del titolare.</span>
+          </span>
+          <ArrowRight className="size-4 shrink-0 text-navy" aria-hidden />
+        </Link>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <SectionCard
           title="Richieste da approvare"

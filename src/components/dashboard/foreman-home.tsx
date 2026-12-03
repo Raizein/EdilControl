@@ -6,6 +6,7 @@ import { ArrowRight, ClipboardCheck, ClipboardPlus, MapPin, PackageMinus, Packag
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
+import { visibleWorkEntries } from "@/features/worker/service";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ProgressBar } from "@/components/shared/misc";
@@ -50,6 +51,7 @@ export function ForemanHome() {
   const siteIds = useVisibleSiteIds();
   const now = useMemo(() => new Date(), []);
   const today = todayISO(now);
+  const workPending = visibleWorkEntries(db, user, siteIds).filter((w) => w.status === "da_verificare").length;
   const greeting = now.getHours() < 13 ? "Buongiorno" : now.getHours() < 18 ? "Buon pomeriggio" : "Buonasera";
 
   const mySites = db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato" && siteIds?.has(s.id));
@@ -165,7 +167,17 @@ export function ForemanHome() {
       </div>
 
       {/* Azioni rapide */}
-      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {can("reports.create") && (
+          <Link href="/lavori-operai" className={tileButton}>
+            <ActionTile
+              icon={ClipboardCheck}
+              label="Lavori degli operai"
+              description={workPending === 0 ? "Nessuno da verificare" : workPending === 1 ? "1 da verificare" : `${workPending} da verificare`}
+              primary={workPending > 0}
+            />
+          </Link>
+        )}
         {can("requests.create") && (
           <Link href={`/richieste/nuova${q}`} className={tileButton}>
             <ActionTile icon={PackagePlus} label="Richiedi materiali" description="Al titolare, con data di consegna" />

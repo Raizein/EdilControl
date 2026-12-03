@@ -63,6 +63,22 @@ export function validateDatabaseIntegrity(db: DemoDatabase): string[] {
       ref(!m.movementId || movements.has(m.movementId), `Rapportino ${r.number}: movimento inesistente`);
     }
   }
+  unique(db.workEntries.map((w) => w.number), "Numero registrazione lavoro");
+  const photoIds = ids(db.photos);
+  for (const w of db.workEntries) {
+    ref(sites.has(w.siteId), `Lavoro ${w.number}: cantiere inesistente`);
+    ref(activities.has(w.activityId), `Lavoro ${w.number}: attività inesistente`);
+    ref(employees.has(w.employeeId), `Lavoro ${w.number}: dipendente inesistente`);
+    ref(users.has(w.authorId), `Lavoro ${w.number}: autore inesistente`);
+    for (const m of w.materials) ref(products.has(m.productId) && m.quantity > 0, `Lavoro ${w.number}: materiale non valido`);
+    for (const pid of w.photoIds) ref(photoIds.has(pid), `Lavoro ${w.number}: foto inesistente`);
+    ref(!w.reportId || reports.has(w.reportId), `Lavoro ${w.number}: rapportino inesistente`);
+    ref(!w.reportId || w.status === "verificato", `Lavoro ${w.number}: usato in un rapportino senza conferma`);
+    ref(!w.reportId || Boolean(db.dailyReports.find((r) => r.id === w.reportId)?.workEntryIds?.includes(w.id)), `Lavoro ${w.number}: collegamento al rapportino incoerente`);
+  }
+  for (const r of db.dailyReports) {
+    for (const wid of r.workEntryIds ?? []) ref(db.workEntries.find((w) => w.id === wid)?.reportId === r.id, `Rapportino ${r.number}: registrazione ${wid} non collegata`);
+  }
   for (const p of db.photos) {
     ref(sites.has(p.siteId), `Foto ${p.id}: cantiere inesistente`);
     ref(!p.reportId || reports.has(p.reportId), `Foto ${p.id}: rapportino inesistente`);

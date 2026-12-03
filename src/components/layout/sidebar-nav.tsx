@@ -9,6 +9,7 @@ import { useAppState, useCurrentUser, useVisibleSiteIds } from "@/store/hooks";
 import { visibleNotifications } from "@/lib/domain/metrics";
 import { visibleSiteIds } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/config/labels";
+import { visibleWorkEntries } from "@/features/worker/service";
 import type { AppRole, ID } from "@/types/domain";
 import { BrandLogo } from "./brand";
 
@@ -71,11 +72,24 @@ export function useUnreadCount(): number {
   return visibleNotifications(db, user, visibleSiteIds(db, user)).filter((n) => !n.readBy.includes(user.id)).length;
 }
 
+/** Contatori delle voci di menu: lavori da verificare (staff) o da correggere (operaio). */
+export function useNavCounters(): Record<NonNullable<NavItem["counter"]>, number> {
+  const { db } = useAppState();
+  const user = useCurrentUser();
+  if (!db) return { "work-pending": 0, "work-to-fix": 0 };
+  const entries = visibleWorkEntries(db, user, visibleSiteIds(db, user));
+  return {
+    "work-pending": entries.filter((w) => w.status === "da_verificare").length,
+    "work-to-fix": entries.filter((w) => w.status === "da_correggere").length,
+  };
+}
+
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const groups = useNavGroups();
   const user = useCurrentUser();
   const { db } = useAppState();
+  const counters = useNavCounters();
   const allMatches = groups.flatMap((g) => g.items.map((i) => i.match));
 
   return (
@@ -98,6 +112,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               {g.items.map((item) => {
                 const active = isActivePath(pathname, item.match, allMatches);
                 const Icon = item.icon;
+                const count = item.counter ? counters[item.counter] : 0;
                 return (
                   <li key={`${item.href}-${item.label}`}>
                     <Link
@@ -112,6 +127,12 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       {active && <span className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-amber" aria-hidden />}
                       <Icon className={cn("size-4 shrink-0", active ? "text-amber" : "text-sidebar-foreground/80")} aria-hidden />
                       <span className="flex-1 truncate">{item.label}</span>
+                      {count > 0 && (
+                        <span className="tabular min-w-5 rounded-full bg-amber px-1.5 text-center text-xs font-semibold text-navy">
+                          {count}
+                          <span className="sr-only">{item.counter === "work-pending" ? " da verificare" : " da correggere"}</span>
+                        </span>
+                      )}
                       {item.planned && (
                         <span className="rounded border border-sidebar-foreground/40 px-1 text-[0.6875rem] tracking-wide text-sidebar-foreground/90 uppercase">
                           In arrivo

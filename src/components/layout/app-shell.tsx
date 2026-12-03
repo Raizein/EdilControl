@@ -13,7 +13,7 @@ import type { DemoUser } from "@/types/domain";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Header } from "./header";
-import { SidebarNav, isActivePath, useMobileNav } from "./sidebar-nav";
+import { SidebarNav, isActivePath, useMobileNav, useNavCounters } from "./sidebar-nav";
 import { DemoTour } from "./demo-tour";
 
 function DemoBanner() {
@@ -45,6 +45,7 @@ function DemoBanner() {
 function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const items = useMobileNav();
+  const counters = useNavCounters();
   const matches = items.flatMap((i) => (i.kind === "link" ? [i.match] : []));
 
   return (
@@ -69,8 +70,16 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
             <li key={i.href}>
               <Link href={i.href} className={cn(base, active ? "font-semibold text-navy" : "font-medium text-muted-foreground")} aria-current={active ? "page" : undefined}>
                 {active && <span className="absolute inset-x-5 top-0 h-[3px] rounded-b bg-amber" aria-hidden />}
-                <Icon className="size-5" aria-hidden strokeWidth={active ? 2.25 : 2} />
+                <span className="relative">
+                  <Icon className="size-5" aria-hidden strokeWidth={active ? 2.25 : 2} />
+                  {i.counter && counters[i.counter] > 0 && (
+                    <span className="tabular absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-amber px-1 text-center text-[0.6875rem] leading-4 font-semibold text-navy">
+                      {counters[i.counter]}
+                    </span>
+                  )}
+                </span>
                 {i.label}
+                {i.counter && counters[i.counter] > 0 && <span className="sr-only">: {counters[i.counter]} {i.counter === "work-pending" ? "da verificare" : "da correggere"}</span>}
               </Link>
             </li>
           );
