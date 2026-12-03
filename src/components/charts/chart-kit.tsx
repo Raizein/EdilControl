@@ -23,7 +23,7 @@ export const SERIES = ["#2b6cb0", "#e07b24", "#119c86", "#d4a017", "#b5508f"] as
 /** Colore per grafici a serie singola (magnitudine). */
 export const SINGLE = "#24384d";
 const GRID = "#e5e8ec";
-const AXIS_TEXT = "#64748b";
+const AXIS_TEXT = "#5b6779";
 
 export type ValueFormat = "currency" | "number" | "hours";
 

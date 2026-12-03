@@ -67,7 +67,7 @@ export function NotFoundState({ what, backHref, backLabel }: { what: string; bac
 /** Indicazione esplicita di funzionalità pianificata (non attiva). */
 export function PlannedBadge({ className, label = "Pianificato" }: { className?: string; label?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-[0.7rem] font-medium text-slate-500", className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-xs font-medium text-muted-foreground", className)}>
       <Clock className="size-3" aria-hidden />
       {label}
     </span>

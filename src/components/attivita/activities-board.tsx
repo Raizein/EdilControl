@@ -57,6 +57,8 @@ export function ActivitiesBoard() {
   const [onlyOverdue, setOnlyOverdue] = useState(params.get("scadute") === "1");
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<ActivityStatus | null>(null);
+  /** Esito dell'ultimo spostamento, letto dai lettori di schermo (aria-live). */
+  const [moveNotice, setMoveNotice] = useState("");
 
   const scoped = db.activities.filter((a) => !visible || visible.has(a.siteId));
   const siteName = (id: string) => db.sites.find((s) => s.id === id)?.name ?? "—";
@@ -73,13 +75,21 @@ export function ActivitiesBoard() {
     return true;
   });
 
-  const move = (a: Activity, to: ActivityStatus) => {
-    if (a.status === to) return;
+  /** Sposta un'attività di colonna. Restituisce `true` solo se il salvataggio è riuscito. */
+  const move = (a: Activity, to: ActivityStatus): boolean => {
+    if (a.status === to) return false;
+    if (!canMove(a)) {
+      setMoveNotice(`Non puoi spostare "${a.title}".`);
+      return false;
+    }
     // Riaprire un'attività al 100% senza abbassarne la percentuale la farebbe tornare subito "completata".
     const progress = to === "completata" ? 100 : to === "da_iniziare" ? 0 : to === "in_corso" ? Math.min(a.progress, 95) : a.progress;
-    run(updateActivityProgress, { id: a.id, status: to, progress }, {
+    const res = run(updateActivityProgress, { id: a.id, status: to, progress }, {
       success: `"${a.title}" spostata in ${ACTIVITY_STATUS[to].label} (${progress}%)`,
     });
+    // In caso di errore il messaggio è già mostrato e la scheda resta nella colonna di partenza (store invariato).
+    setMoveNotice(res.ok ? `"${a.title}" spostata in ${ACTIVITY_STATUS[to].label}.` : `Spostamento non riuscito: ${res.error}`);
+    return res.ok;
   };
 
   const sites = [...new Set(scoped.map((a) => a.siteId))].map((id) => ({ value: id, label: siteName(id) }));
@@ -172,6 +182,7 @@ export function ActivitiesBoard() {
         />
       ) : (
         <div className="scrollbar-thin -mx-3 overflow-x-auto px-3 pb-2 md:mx-0 md:px-0">
+          <p className="sr-only" aria-live="polite">{moveNotice}</p>
           <div className="grid min-w-[880px] grid-cols-4 gap-3">
             {COLUMNS.map((col) => {
               const items = rows
@@ -186,11 +197,17 @@ export function ActivitiesBoard() {
                     e.preventDefault();
                     setDropTarget(col);
                   }}
-                  onDragLeave={() => setDropTarget((t) => (t === col ? null : t))}
+                  onDragLeave={(e) => {
+                    // Ignora il passaggio sopra le schede interne alla colonna.
+                    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+                    setDropTarget((t) => (t === col ? null : t));
+                  }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    const a = db.activities.find((x) => x.id === dragId);
-                    if (a && canMove(a)) move(a, col);
+                    const id = dragId ?? e.dataTransfer.getData("text/plain");
+                    // Stato letto dal database corrente, non da una copia della scheda trascinata.
+                    const a = db.activities.find((x) => x.id === id);
+                    if (a) move(a, col);
                     setDragId(null);
                     setDropTarget(null);
                   }}
@@ -211,6 +228,8 @@ export function ActivitiesBoard() {
                           onDragStart={(e) => {
                             setDragId(a.id);
                             e.dataTransfer.effectAllowed = "move";
+                            // Necessario in Firefox per avviare il trascinamento.
+                            e.dataTransfer.setData("text/plain", a.id);
                           }}
                           onDragEnd={() => {
                             setDragId(null);
