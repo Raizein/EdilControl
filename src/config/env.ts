@@ -1,0 +1,12 @@
+/**
+ * Variabili d'ambiente pubbliche. Le chiavi "service role" NON devono mai avere
+ * il prefisso NEXT_PUBLIC_ né essere lette dal codice client.
+ */
+export const env = {
+  demoMode: (process.env.NEXT_PUBLIC_DEMO_MODE ?? "true") !== "false",
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+  supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+  appName: "EDILCONTROL",
+} as const;
+
+export const isSupabaseConfigured = Boolean(env.supabaseUrl && env.supabaseAnonKey);

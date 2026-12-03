@@ -1,0 +1,163 @@
+"use client";
+
+import { useState } from "react";
+import { PackageCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field } from "@/components/shared/form-field";
+import { receiveOrder } from "@/features/procurement/orders";
+import { roundQty } from "@/lib/domain/core";
+import { useActions, useDb } from "@/store/hooks";
+import { useOperationKey } from "@/hooks/use-operation-key";
+import { UNIT } from "@/config/labels";
+import { formatQty } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
+import type { PurchaseOrder } from "@/types/domain";
+
+/**
+ * Ricevimento merce (anche parziale): per ogni riga con quantità > 0 viene creato
+ * un movimento di "Acquisto" (carico) nel magazzino scelto. Idempotente tramite operationKey.
+ */
+export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
+  const db = useDb();
+  const { run } = useActions();
+  const [open, setOpen] = useState(false);
+  const [opKey, renewKey] = useOperationKey();
+  const mainWh = (db.warehouses.find((w) => w.isMain) ?? db.warehouses[0])?.id ?? "";
+  const [warehouseId, setWarehouseId] = useState(mainWh);
+  const [ddt, setDdt] = useState("");
+  const [note, setNote] = useState("");
+  const [ddtError, setDdtError] = useState<string | null>(null);
+
+  const productOf = (productId: string) => db.products.find((p) => p.id === productId);
+  const residualOf = (itemId: string) => {
+    const it = order.items.find((x) => x.id === itemId)!;
+    return roundQty(Math.max(0, it.quantity - it.quantityReceived));
+  };
+  const initialQty = () =>
+    Object.fromEntries(order.items.map((it) => [it.id, productOf(it.productId)?.active === false ? "0" : String(residualOf(it.id))]));
+  const [qty, setQty] = useState<Record<string, string>>(initialQty);
+
+  const lines = order.items.map((it) => ({ itemId: it.id, quantity: Number((qty[it.id] ?? "0").replace(",", ".")) || 0 }));
+  const lineCount = lines.filter((l) => l.quantity > 0).length;
+  const blocked = order.items.some((it) => {
+    const q = lines.find((l) => l.itemId === it.id)?.quantity ?? 0;
+    return q < 0 || q > residualOf(it.id) || (q > 0 && productOf(it.productId)?.active === false);
+  });
+
+  const save = () => {
+    if (!ddt.trim()) {
+      setDdtError("Indica il numero del documento di trasporto.");
+      return;
+    }
+    const res = run(receiveOrder, { id: order.id, warehouseId, ddtNumber: ddt, lines, note, operationKey: opKey }, {
+      success: (v) => `Merce ricevuta: ${v.movements} ${v.movements === 1 ? "carico registrato" : "carichi registrati"} in magazzino`,
+    });
+    if (res.ok) {
+      renewKey();
+      setOpen(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) {
+          setWarehouseId(mainWh);
+          setQty(initialQty());
+          setDdt("");
+          setNote("");
+          setDdtError(null);
+          renewKey();
+        }
+        setOpen(o);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button><PackageCheck /> Registra ricevimento merce</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Ricevimento merce · {order.number}</DialogTitle>
+          <DialogDescription>
+            Per ogni riga con quantità maggiore di zero viene registrato un carico di tipo “Acquisto” nel magazzino scelto, al prezzo dell&apos;ordine. Puoi registrare anche una consegna parziale.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Numero DDT" required error={ddtError ?? undefined} htmlFor="rcv-ddt">
+              <Input
+                id="rcv-ddt"
+                value={ddt}
+                maxLength={60}
+                onChange={(e) => {
+                  setDdt(e.target.value);
+                  if (e.target.value.trim()) setDdtError(null);
+                }}
+                placeholder="Es. DDT 1245/2026"
+                aria-invalid={Boolean(ddtError)}
+              />
+            </Field>
+            <Field label="Magazzino di carico" required>
+              <Select value={warehouseId} onValueChange={setWarehouseId}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          <ul className="grid grid-cols-1 gap-2">
+            {order.items.map((it) => {
+              const p = productOf(it.productId);
+              const residual = residualOf(it.id);
+              const q = lines.find((l) => l.itemId === it.id)?.quantity ?? 0;
+              const inactive = p?.active === false;
+              const tooMuch = q > residual;
+              return (
+                <li key={it.id} className={cn("grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border p-2.5", residual <= 0 && "opacity-60")}>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{p?.name ?? "Prodotto non trovato"}</p>
+                    <p className={cn("text-xs", tooMuch || (inactive && q > 0) ? "font-medium text-danger" : "text-muted-foreground")}>
+                      Ordinati {p ? formatQty(it.quantity, p.unit) : it.quantity} · residuo {p ? formatQty(residual, p.unit) : residual}
+                      {tooMuch ? " — supera il residuo dell'ordine" : ""}
+                    </p>
+                    {inactive && residual > 0 && <p className="text-xs text-warning">Prodotto disattivato: riattivalo dal magazzino per caricarlo.</p>}
+                  </div>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      disabled={residual <= 0 || inactive}
+                      value={qty[it.id] ?? ""}
+                      onChange={(e) => setQty((s) => ({ ...s, [it.id]: e.target.value }))}
+                      aria-label={`Quantità ricevuta per ${p?.name ?? "prodotto"}`}
+                      aria-invalid={tooMuch}
+                      className="pr-12"
+                    />
+                    {p && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[p.unit].short}</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <Field label="Note" htmlFor="rcv-note">
+            <Textarea id="rcv-note" rows={2} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Es. un bancale danneggiato, resto in arrivo" />
+          </Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
+          <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId}>
+            Registra {lineCount} {lineCount === 1 ? "carico" : "carichi"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,160 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { addDays } from "date-fns";
+import { Plus, Send, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PageHeader } from "@/components/shared/page-header";
+import { Field, FormSection } from "@/components/shared/form-field";
+import { Combobox } from "@/components/shared/combobox";
+import { AccessDenied } from "@/components/shared/misc";
+import { requestSchema, type RequestInput } from "@/lib/validation/schemas";
+import { createRequest } from "@/features/procurement/requests";
+import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { useActions, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
+import { PRIORITY, UNIT } from "@/config/labels";
+import { toISODate, todayISO } from "@/lib/utils/dates";
+import { formatQty } from "@/lib/utils/format";
+import type { Priority } from "@/types/domain";
+
+/** Nuova richiesta materiali (capocantiere / titolare). Non sposta materiale: lo farà la consegna. */
+export function NewRequestView() {
+  const db = useDb();
+  const can = usePermission();
+  const visible = useVisibleSiteIds();
+  const router = useRouter();
+  const params = useSearchParams();
+  const { run } = useActions();
+  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+
+  const sites = db.sites.filter((s) => !s.deletedAt && ["pianificazione", "attivo", "in_ritardo", "sospeso"].includes(s.status) && (!visible || visible.has(s.id)));
+  const requested = params.get("cantiere");
+  const [defaults] = useState<RequestInput>(() => ({
+    siteId: requested && sites.some((s) => s.id === requested) ? requested : sites[0]?.id ?? "",
+    neededBy: toISODate(addDays(new Date(), 3)),
+    priority: "media",
+    items: [{ productId: "", quantityRequested: Number.NaN, note: "" }],
+    notes: "",
+  }));
+
+  const form = useForm<RequestInput>({ resolver: zodResolver(requestSchema), defaultValues: defaults, mode: "onTouched" });
+  const { register, control, handleSubmit, formState } = form;
+  const e = formState.errors;
+  const items = useFieldArray({ control, name: "items" });
+  const watched = useWatch({ control, name: "items" });
+
+  if (!can("requests.create")) return <AccessDenied message="Le richieste materiali sono create da capocantiere e titolare." />;
+
+  const productOptions = db.products
+    .filter((p) => p.active)
+    .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · in magazzino ${formatQty(stockFromIndex(index, p.id), p.unit)}`, keywords: [p.sku] }));
+
+  const onSubmit = handleSubmit((values) => {
+    const res = run(createRequest, values, { success: "Richiesta inviata al titolare" });
+    if (res.ok) router.push(`/richieste/${res.value}`);
+  });
+
+  return (
+    <>
+      <PageHeader back={{ href: "/richieste", label: "Richieste materiali" }} title="Nuova richiesta materiali" description="Il titolare riceve una notifica. Il materiale viene scaricato solo alla consegna effettiva." />
+      <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
+        <FormSection title="Dati della richiesta">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Cantiere" required error={e.siteId?.message} className="sm:col-span-2">
+              <Controller
+                control={control}
+                name="siteId"
+                render={({ field }) => (
+                  <Select value={field.value || undefined} onValueChange={field.onChange}>
+                    <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                    <SelectContent>
+                      {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Serve entro il" required error={e.neededBy?.message} htmlFor="rq-needed">
+              <Input id="rq-needed" type="date" min={todayISO()} {...register("neededBy")} aria-invalid={Boolean(e.neededBy)} />
+            </Field>
+            <Field label="Priorità">
+              <Controller
+                control={control}
+                name="priority"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={(v) => field.onChange(v as Priority)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {(["bassa", "media", "alta", "urgente"] as Priority[]).map((p) => <SelectItem key={p} value={p}>{PRIORITY[p].label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection title="Materiali richiesti">
+          <ul className="grid grid-cols-1 gap-3">
+            {items.fields.map((f, i) => {
+              const product = db.products.find((p) => p.id === watched?.[i]?.productId);
+              return (
+                <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Controller
+                        control={control}
+                        name={`items.${i}.productId`}
+                        render={({ field }) => (
+                          <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" invalid={Boolean(e.items?.[i]?.productId)} />
+                        )}
+                      />
+                      {e.items?.[i]?.productId && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.productId?.message}</p>}
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" onClick={() => items.remove(i)} disabled={items.fields.length === 1} aria-label="Rimuovi prodotto">
+                      <Trash2 className="text-muted-foreground" />
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-[8rem_1fr] gap-2">
+                    <div>
+                      <div className="relative">
+                        <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
+                        {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
+                      </div>
+                      {e.items?.[i]?.quantityRequested && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.quantityRequested?.message}</p>}
+                    </div>
+                    <Input placeholder="Nota (facoltativa, es. lavorazione)" aria-label="Nota" maxLength={200} {...register(`items.${i}.note`)} />
+                  </div>
+                  {product && (
+                    <p className="text-xs text-muted-foreground">Giacenza totale attuale: {formatQty(stockFromIndex(index, product.id), product.unit)}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {e.items?.message && <p className="text-xs font-medium text-danger" role="alert">{e.items.message}</p>}
+          <div>
+            <Button type="button" variant="outline" onClick={() => items.append({ productId: "", quantityRequested: Number.NaN, note: "" })}><Plus /> Aggiungi prodotto</Button>
+          </div>
+        </FormSection>
+
+        <FormSection title="Note">
+          <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Es. consegna in cantiere entro le 8, accesso dal cancello laterale" />
+        </FormSection>
+
+        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+          <div className="flex gap-2 lg:justify-end">
+            <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
+            <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> Invia richiesta</Button>
+          </div>
+        </div>
+      </form>
+    </>
+  );
+}

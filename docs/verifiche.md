@@ -1,0 +1,60 @@
+# Verifiche eseguite — 3 dicembre 2026
+
+Esito delle verifiche effettivamente eseguite sulla versione 1. Dove una verifica non
+è stata fatta, è indicato.
+
+## Controlli automatici
+
+| Comando | Esito |
+|---|---|
+| `npm run typecheck` | 0 errori |
+| `npm run lint` | 0 errori, 0 avvisi |
+| `npm test` | 17 test superati su 17 (seed + flussi di dominio) |
+| `npm run build` | build di produzione riuscita, 33 percorsi |
+| `npm run db:verify` | 29 controlli superati su 29 (migrazioni + seed + RLS + RPC in PGlite) |
+
+## Test obbligatori nel browser (Next.js dev, Chromium)
+
+| # | Test | Come è stato verificato | Esito |
+|---|---|---|---|
+| 1 | Nuovo cantiere in elenco e in dashboard | Creato "Palazzina Via Verdi (test)" dal form: presente in /cantieri (6 righe), nelle schede della dashboard e nel KPI "2 in pianificazione" | Superato |
+| 2 | Rapportino nello storico del cantiere | Rapportino RAP-2026-011 (Luca, Villa Rossi) visibile nella cronologia del cantiere con il relativo scarico | Superato |
+| 3 | Consumo di 5 sacchi di cemento: −5 esatti | Rapportino con 5 sacchi CEM-001 dal Magazzino Centrale: 125 → 120 (totale 165 → 160), un solo movimento collegato | Superato |
+| 4 | Scarico oltre giacenza bloccato | Consumo di 25 l di idropittura con 20 l disponibili: rifiutato con messaggio, movimenti invariati (71). Nella consegna di una richiesta il pulsante di conferma resta disattivato con "giacenza insufficiente" | Superato |
+| 5 | Approvazione richiesta senza scarico | Approvata RIC-2026-008: stato "approvata", movimenti invariati (69) | Superato |
+| 6 | Consegna = un solo movimento | Consegna parziale di 30 l: movimenti 69 → 70, un solo "scarico_cantiere", giacenza 50 → 20, stato "parzialmente_consegnata" | Superato |
+| 7 | Dati persistenti dopo ricaricamento | Ogni verifica sopra è passata da ricaricamenti completi della pagina; dati e ruolo simulato conservati | Superato |
+| 8 | Ripristino dati iniziali | "Ripristina dati demo" con conferma: 5 cantieri, 10 rapportini, 68 movimenti, CEM-001 = 165, RIC-2026-008 di nuovo "in attesa"; stato confermato dopo ricaricamento | Superato |
+| 9 | Navigazione mobile | Viewport 375×812: menu laterale e barra inferiore navigano correttamente; 37 viste (tutte le sezioni, schede di dettaglio, form e tutte le schede del cantiere) senza scorrimento orizzontale | Superato |
+| 10 | `npm run build` | Vedi sopra | Superato |
+
+Altre verifiche nel browser:
+
+- ricevimento merce su ORD-2026-005: 1 carico "acquisto" da 200 m, ordine "parzialmente_consegnato";
+- approvazione del rapportino da parte del titolare: nessun movimento aggiuntivo;
+- profilo operaio: vede 1 cantiere e 5 voci di menu; `/costi`, `/magazzino`, `/rapportini`,
+  `/personale`, un ordine e un cantiere non assegnato mostrano "Sezione non disponibile";
+- foto: un'immagine JPEG 2400×1600 caricata da "Segnalazione con foto" è stata ridimensionata
+  a 1600×1067 (15 KB) e salvata in IndexedDB; in localStorage resta solo il record da ~430 byte;
+  la foto è visibile nella scheda Fotografie dopo il ricaricamento; il ripristino demo
+  svuota anche IndexedDB (0 file). Il file è stato iniettato via script nel campo di
+  caricamento, non scelto da una finestra di sistema;
+- nessun errore nella console durante il giro di tutte le sezioni.
+
+## Problemi trovati e corretti durante le verifiche
+
+- Scorrimento orizzontale su smartphone (fino a 104 px) in dashboard operaio e scheda
+  cantiere, e di 8 px in /report su desktop: griglie a colonna singola implicita che si
+  allargavano al contenuto. Corrette con `grid-cols-1` (115 griglie) e liste in flex.
+- Barre di schede scorrevoli che sporgevano di 4 px per lato su mobile: margini allineati
+  al padding della pagina.
+- Documento del seed da 18,4 MB oltre il limite di 10 MB del bucket: ridotto.
+- Numerazione richieste/ordini in SQL non allineata alle chiavi dell'app: corretta.
+
+## Non verificato
+
+- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite.
+- Nessun deploy su Vercel è stato eseguito.
+- Caricamento e download di **documenti** (IndexedDB) non provati nel browser; le foto sì.
+- Fotocamera reale di uno smartphone (`capture`) non provata.
+- Browser diversi da Chromium e dispositivi fisici non provati.

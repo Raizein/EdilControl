@@ -1,0 +1,84 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/components/shared/form-field";
+import { ACTIVITY_STATUS } from "@/config/labels";
+import { updateActivityProgress } from "@/features/activities/service";
+import { useActions } from "@/store/hooks";
+import type { Activity, ActivityStatus } from "@/types/domain";
+
+/** Aggiornamento rapido di stato, percentuale e ore lavorate di un'attività. */
+export function ActivityProgressDialog({ activity, trigger }: { activity: Activity; trigger: React.ReactNode }) {
+  const { run } = useActions();
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<ActivityStatus>(activity.status);
+  const [progress, setProgress] = useState(activity.progress);
+  const [hours, setHours] = useState("");
+
+  const reset = () => {
+    setStatus(activity.status);
+    setProgress(activity.progress);
+    setHours("");
+  };
+
+  const save = () => {
+    const addHours = hours.trim() ? Number(hours.replace(",", ".")) : 0;
+    const res = run(updateActivityProgress, { id: activity.id, status, progress, addHours }, { success: "Attività aggiornata" });
+    if (res.ok) setOpen(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (o) reset(); setOpen(o); }}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Aggiorna attività</DialogTitle>
+          <DialogDescription>{activity.title}</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 gap-4">
+          <Field label="Stato">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Stato">
+              {(Object.keys(ACTIVITY_STATUS) as ActivityStatus[]).map((s) => (
+                <Button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={status === s}
+                  variant={status === s ? "default" : "outline"}
+                  onClick={() => {
+                    setStatus(s);
+                    if (s === "completata") setProgress(100);
+                  }}
+                >
+                  {ACTIVITY_STATUS[s].label}
+                </Button>
+              ))}
+            </div>
+          </Field>
+          <Field label={`Completamento: ${progress}%`}>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={progress}
+              onChange={(e) => setProgress(Number(e.target.value))}
+              className="h-8 w-full accent-[#172638]"
+              aria-label="Percentuale di completamento"
+            />
+          </Field>
+          <Field label="Ore lavorate da aggiungere" hint={`Ore registrate finora: ${activity.actualHours} su ${activity.plannedHours} previste`}>
+            <Input type="number" inputMode="decimal" step="0.5" min={0} max={24} value={hours} onChange={(e) => setHours(e.target.value)} placeholder="0" />
+          </Field>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
+          <Button onClick={save}>Salva aggiornamento</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

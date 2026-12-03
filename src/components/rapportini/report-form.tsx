@@ -1,0 +1,453 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Lock, Plus, Send, Trash2, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field, FormSection } from "@/components/shared/form-field";
+import { Combobox } from "@/components/shared/combobox";
+import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
+import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
+import { saveReportDraft, submitReport } from "@/features/reports/service";
+import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
+import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
+import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
+import { todayISO } from "@/lib/utils/dates";
+import { formatQty } from "@/lib/utils/format";
+import { uuid } from "@/lib/utils/id";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import type { DailyReport, Weather } from "@/types/domain";
+
+const NONE = "__none__";
+
+function initialValues(report: DailyReport | undefined, siteId: string | null): ReportInput {
+  if (report) {
+    return {
+      siteId: report.siteId,
+      date: report.date,
+      weather: report.weather,
+      temperature: report.temperature,
+      workers: report.workers.map((w) => ({ ...w })),
+      works: report.works.map((w) => ({ ...w })),
+      materials: report.materials.map((m) => ({ ...m })),
+      problems: report.problems,
+      delays: report.delays,
+      incident: { ...report.incident },
+      notes: report.notes,
+      photoIds: [...report.photoIds],
+    };
+  }
+  return {
+    siteId: siteId ?? "",
+    date: todayISO(),
+    weather: "sereno",
+    temperature: null,
+    workers: [],
+    works: [{ id: uuid(), description: "", activityId: null, quantity: null, unit: "" }],
+    materials: [],
+    problems: "",
+    delays: "",
+    incident: { occurred: false, description: "" },
+    notes: "",
+    photoIds: [],
+  };
+}
+
+/**
+ * Form del rapportino giornaliero, pensato per lo smartphone del capocantiere.
+ * "Salva bozza" accetta dati incompleti; "Invia" applica la validazione completa
+ * e, nella stessa operazione, scarica dal magazzino i materiali "da magazzino".
+ */
+export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; defaultSiteId?: string | null }) {
+  const db = useDb();
+  const router = useRouter();
+  const visible = useVisibleSiteIds();
+  const { run } = useActions();
+
+  const sites = db.sites.filter(
+    (s) => !s.deletedAt && (!visible || visible.has(s.id)) && (["attivo", "in_ritardo", "sospeso", "pianificazione"].includes(s.status) || s.id === report?.siteId),
+  );
+  const initialSite = report?.siteId ?? (defaultSiteId && sites.some((s) => s.id === defaultSiteId) ? defaultSiteId : sites[0]?.id ?? null);
+
+  const [reportId, setReportId] = useState<string | undefined>(report?.id);
+  const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
+    (report?.photoIds ?? []).flatMap((pid) => {
+      const p = db.photos.find((x) => x.id === pid);
+      return p
+        ? [{ id: p.id, fileName: p.fileName, sizeBytes: p.sizeBytes, width: p.width, height: p.height, caption: p.caption, takenAt: p.takenAt, storage: p.storage, isNew: false }]
+        : [];
+    }),
+  );
+  const [busy, setBusy] = useState(false);
+  const [defaults] = useState(() => initialValues(report, initialSite));
+
+  const form = useForm<ReportInput>({ resolver: zodResolver(reportDraftSchema), defaultValues: defaults, mode: "onTouched" });
+  const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors } = form;
+  const errors = formState.errors;
+  const workers = useFieldArray({ control, name: "workers" });
+  const works = useFieldArray({ control, name: "works" });
+  const materials = useFieldArray({ control, name: "materials" });
+
+  const siteId = useWatch({ control, name: "siteId" });
+  const watchedWorkers = useWatch({ control, name: "workers" });
+  const watchedMaterials = useWatch({ control, name: "materials" });
+  const incidentOccurred = useWatch({ control, name: "incident.occurred" });
+
+  const stock = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const activeEmployees = db.employees.filter((e) => e.status !== "non_attivo");
+  const crew = activeEmployees.filter((e) => e.siteId === siteId);
+  const siteActivities = db.activities.filter((a) => a.siteId === siteId && a.status !== "completata");
+  const products = db.products.filter((p) => p.active || watchedMaterials?.some((m) => m.productId === p.id));
+  const productOptions = products.map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${UNIT[p.unit].label}`, keywords: [p.sku] }));
+  const totalHours = (watchedWorkers ?? []).reduce((s, w) => s + (Number.isFinite(w.hours) ? w.hours : 0), 0);
+  const postedIds = new Set((report?.materials ?? []).filter((m) => m.movementId).map((m) => m.id));
+  const siteLocked = postedIds.size > 0;
+
+  const addCrew = () => {
+    const present = new Set(getValues("workers").map((w) => w.employeeId));
+    const missing = crew.filter((e) => !present.has(e.id));
+    missing.forEach((e) => workers.append({ employeeId: e.id, hours: 8 }));
+    if (missing.length) clearErrors("workers");
+  };
+
+  const persist = async (values: ReportInput): Promise<string | null> => {
+    const res = run(saveReportDraft, { id: reportId, values: { ...values, photoIds: photos.map((p) => p.id) }, photos }, { silent: true });
+    if (!res.ok) return null;
+    await Promise.all(res.value.removedPhotoIds.map((pid) => blobRepository.delete(pid).catch(() => undefined)));
+    setPhotos((prev) => prev.map((p) => ({ ...p, isNew: false })));
+    if (!reportId) {
+      setReportId(res.value.id);
+      // Da qui in poi le modifiche aggiornano la stessa bozza (niente duplicati)
+      window.history.replaceState(null, "", `/rapportini/${res.value.id}/modifica`);
+    }
+    return res.value.id;
+  };
+
+  const onSaveDraft = handleSubmit(async (values) => {
+    setBusy(true);
+    const id = await persist(values);
+    setBusy(false);
+    if (id) {
+      toast.success("Bozza salvata");
+      router.push(`/rapportini/${id}`);
+    }
+  });
+
+  const onSubmitReport = handleSubmit(async (values) => {
+    const full = reportSchema.safeParse({ ...values, photoIds: photos.map((p) => p.id) });
+    if (!full.success) {
+      for (const issue of full.error.issues) {
+        const path = issue.path.join(".") as Parameters<typeof setError>[0];
+        setError(path || "root", { message: issue.message });
+      }
+      toast.error(full.error.issues[0]?.message ?? "Completa i campi obbligatori");
+      return;
+    }
+    setBusy(true);
+    const id = await persist(values);
+    if (!id) {
+      setBusy(false);
+      return;
+    }
+    const res = run(submitReport, { id }, {
+      success: (v) => (v.movements ? `Rapportino inviato · ${v.movements === 1 ? "1 scarico di magazzino registrato" : `${v.movements} scarichi di magazzino registrati`}` : "Rapportino inviato al titolare"),
+    });
+    setBusy(false);
+    if (res.ok) router.push(`/rapportini/${id}`);
+  });
+
+  const cancel = async () => {
+    await Promise.all(photos.filter((p) => p.isNew).map((p) => blobRepository.delete(p.id).catch(() => undefined)));
+    router.back();
+  };
+
+  return (
+    <form noValidate onSubmit={(e) => e.preventDefault()} className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
+      {report?.status === "respinto" && report.rejectionReason && (
+        <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
+          <p className="font-semibold">Rapportino respinto dal titolare</p>
+          <p className="mt-0.5">{report.rejectionReason}</p>
+        </div>
+      )}
+
+      <FormSection title="1. Dati generali">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Bloccato: materiali già scaricati" : undefined}>
+            <Controller
+              control={control}
+              name="siteId"
+              render={({ field }) => (
+                <Select value={field.value || undefined} onValueChange={field.onChange} disabled={siteLocked}>
+                  <SelectTrigger className="w-full" aria-invalid={Boolean(errors.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                  <SelectContent>
+                    {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+          </Field>
+          <Field label="Data" required error={errors.date?.message} htmlFor="r-date">
+            <Input id="r-date" type="date" max={todayISO()} {...register("date")} aria-invalid={Boolean(errors.date)} />
+          </Field>
+          <Field label="Temperatura (°C)" error={errors.temperature?.message} htmlFor="r-temp" hint="Facoltativa">
+            <Input
+              id="r-temp"
+              type="number"
+              inputMode="numeric"
+              step="1"
+              {...register("temperature", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
+            />
+          </Field>
+        </div>
+        <Field label="Meteo">
+          <Controller
+            control={control}
+            name="weather"
+            render={({ field }) => (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="radiogroup" aria-label="Meteo">
+                {(Object.keys(WEATHER) as Weather[]).map((w) => (
+                  <Button key={w} type="button" role="radio" aria-checked={field.value === w} variant={field.value === w ? "default" : "outline"} onClick={() => field.onChange(w)}>
+                    {WEATHER[w]}
+                  </Button>
+                ))}
+              </div>
+            )}
+          />
+        </Field>
+      </FormSection>
+
+      <FormSection title="2. Personale presente" description={`${workers.fields.length} persone · ${totalHours.toLocaleString("it-IT")} ore totali. Le ore servono alla stima dei costi: non sono una rilevazione presenze certificata.`}>
+        {workers.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessuna persona indicata.</p>}
+        <ul className="grid grid-cols-1 gap-2">
+          {workers.fields.map((f, i) => {
+            const chosen = new Set((watchedWorkers ?? []).map((w, j) => (j === i ? null : w.employeeId)));
+            return (
+              <li key={f.id} className="grid grid-cols-[1fr_5.5rem_auto] items-start gap-2">
+                <div className="min-w-0">
+                <Controller
+                  control={control}
+                  name={`workers.${i}.employeeId`}
+                  render={({ field }) => (
+                    <Select value={field.value || undefined} onValueChange={field.onChange}>
+                      <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(errors.workers?.[i]?.employeeId)}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
+                      <SelectContent>
+                        {activeEmployees.map((e) => (
+                          <SelectItem key={e.id} value={e.id} disabled={chosen.has(e.id)}>
+                            {e.firstName} {e.lastName} · {e.jobTitle}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                {errors.workers?.[i]?.employeeId && <p className="mt-1 text-[0.7rem] text-danger">{errors.workers[i]?.employeeId?.message}</p>}
+                </div>
+                <div>
+                  <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(errors.workers?.[i]?.hours)} />
+                  {errors.workers?.[i]?.hours && <p className="mt-1 text-[0.7rem] text-danger">{errors.workers[i]?.hours?.message}</p>}
+                </div>
+                <Button type="button" variant="ghost" size="icon" onClick={() => workers.remove(i)} aria-label="Rimuovi persona"><Trash2 className="text-muted-foreground" /></Button>
+              </li>
+            );
+          })}
+        </ul>
+        {errors.workers?.message && <p className="text-xs font-medium text-danger" role="alert">{errors.workers.message}</p>}
+        {errors.workers?.root?.message && <p className="text-xs font-medium text-danger" role="alert">{errors.workers.root.message}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => workers.append({ employeeId: "", hours: 8 })}><Plus /> Aggiungi persona</Button>
+          {crew.length > 0 && <Button type="button" variant="outline" onClick={addCrew}><Users /> Aggiungi squadra del cantiere ({crew.length})</Button>}
+        </div>
+      </FormSection>
+
+      <FormSection title="3. Lavorazioni svolte">
+        <ul className="grid grid-cols-1 gap-3">
+          {works.fields.map((f, i) => (
+            <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
+              <div className="flex items-start gap-2">
+                <Textarea rows={2} placeholder="Descrivi la lavorazione (es. posa blocchi forati piano primo, lato nord)" {...register(`works.${i}.description`)} aria-invalid={Boolean(errors.works?.[i]?.description)} aria-label="Descrizione lavorazione" />
+                <Button type="button" variant="ghost" size="icon" onClick={() => works.remove(i)} aria-label="Rimuovi lavorazione"><Trash2 className="text-muted-foreground" /></Button>
+              </div>
+              {errors.works?.[i]?.description && <p className="text-xs text-danger">{errors.works[i]?.description?.message}</p>}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_7rem_6rem]">
+                <Controller
+                  control={control}
+                  name={`works.${i}.activityId`}
+                  render={({ field }) => (
+                    <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
+                      <SelectTrigger className="col-span-2 w-full sm:col-span-1" aria-label="Attività collegata"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE}>Nessuna attività collegata</SelectItem>
+                        {siteActivities.map((a) => <SelectItem key={a.id} value={a.id}>{a.title}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <Input type="number" inputMode="decimal" step="any" min={0} placeholder="Quantità" aria-label="Quantità eseguita" {...register(`works.${i}.quantity`, { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })} />
+                <Input placeholder="Unità (m², m…)" aria-label="Unità di misura" maxLength={20} {...register(`works.${i}.unit`)} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        {errors.works?.message && <p className="text-xs font-medium text-danger" role="alert">{errors.works.message}</p>}
+        {errors.works?.root?.message && <p className="text-xs font-medium text-danger" role="alert">{errors.works.root.message}</p>}
+        <div>
+          <Button type="button" variant="outline" onClick={() => works.append({ id: uuid(), description: "", activityId: null, quantity: null, unit: "" })}><Plus /> Aggiungi lavorazione</Button>
+        </div>
+      </FormSection>
+
+      <FormSection
+        title="4. Materiali utilizzati"
+        description="“Dal magazzino”: all'invio viene registrato lo scarico verso questo cantiere (la giacenza diminuisce). “Già in cantiere”: materiale già consegnato in precedenza, solo informativo, nessun movimento."
+      >
+        {materials.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessun materiale indicato.</p>}
+        <ul className="grid grid-cols-1 gap-3">
+          {materials.fields.map((f, i) => {
+            const line = watchedMaterials?.[i];
+            const locked = postedIds.has(f.id) || postedIds.has(line?.id ?? "");
+            const product = db.products.find((p) => p.id === line?.productId);
+            const available = line?.productId && line.warehouseId ? stockFromIndex(stock, line.productId, line.warehouseId) : null;
+            const over = !locked && line?.source === "magazzino" && available !== null && Number.isFinite(line.quantity) && line.quantity > available;
+            return (
+              <li key={f.id} className={cn("grid grid-cols-1 gap-2 rounded-md border p-3", locked ? "bg-muted/40" : "bg-muted/20")}>
+                {locked && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <Lock className="size-3.5" /> Già scaricato dal magazzino: per correggere registra un reso da cantiere.
+                  </p>
+                )}
+                <div className="flex items-start gap-2">
+                  <div className="flex-1">
+                    <Controller
+                      control={control}
+                      name={`materials.${i}.productId`}
+                      render={({ field }) => (
+                        <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(errors.materials?.[i]?.productId)} />
+                      )}
+                    />
+                  </div>
+                  {!locked && (
+                    <Button type="button" variant="ghost" size="icon" onClick={() => materials.remove(i)} aria-label="Rimuovi materiale"><Trash2 className="text-muted-foreground" /></Button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_1fr_1fr]">
+                  <div>
+                    <div className="relative">
+                      <Input type="number" inputMode="decimal" step="any" min={0} disabled={locked} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(errors.materials?.[i]?.quantity) || over} className="pr-12" />
+                      {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
+                    </div>
+                    {errors.materials?.[i]?.quantity && <p className="mt-1 text-[0.7rem] text-danger">{errors.materials[i]?.quantity?.message}</p>}
+                  </div>
+                  <Controller
+                    control={control}
+                    name={`materials.${i}.source`}
+                    render={({ field }) => (
+                      <div className="grid grid-cols-2 gap-1 rounded-md border bg-white p-0.5" role="radiogroup" aria-label="Provenienza">
+                        {(["magazzino", "cantiere"] as const).map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            role="radio"
+                            aria-checked={field.value === s}
+                            disabled={locked}
+                            onClick={() => {
+                              field.onChange(s);
+                              if (s === "magazzino" && !getValues(`materials.${i}.warehouseId`)) setValue(`materials.${i}.warehouseId`, db.warehouses[0]?.id ?? null);
+                            }}
+                            className={cn("rounded px-2 py-1.5 text-xs font-medium disabled:opacity-60", field.value === s ? "bg-navy text-white" : "text-muted-foreground hover:bg-muted")}
+                          >
+                            {s === "magazzino" ? "Dal magazzino" : MATERIAL_SOURCE.cantiere}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  />
+                  {line?.source === "magazzino" ? (
+                    <Controller
+                      control={control}
+                      name={`materials.${i}.warehouseId`}
+                      render={({ field }) => (
+                        <Select value={field.value ?? undefined} onValueChange={field.onChange} disabled={locked}>
+                          <SelectTrigger className="col-span-2 w-full sm:col-span-1" aria-label="Magazzino di prelievo"><SelectValue placeholder="Magazzino" /></SelectTrigger>
+                          <SelectContent>
+                            {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  ) : (
+                    <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">Nessun movimento di magazzino</p>
+                  )}
+                </div>
+                {!locked && line?.source === "magazzino" && product && available !== null && (
+                  <p className={cn("text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
+                    Disponibile in magazzino: {formatQty(available, product.unit)}
+                    {over ? " — quantità superiore alla giacenza: l'invio verrà bloccato." : ""}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: db.warehouses[0]?.id ?? null, movementId: null })}
+          >
+            <Plus /> Aggiungi materiale
+          </Button>
+        </div>
+      </FormSection>
+
+      <FormSection title="5. Problemi e ritardi">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label="Problemi riscontrati" htmlFor="r-problems">
+            <Textarea id="r-problems" rows={3} {...register("problems")} placeholder="Es. infiltrazione dal solaio del bagno" />
+          </Field>
+          <Field label="Ritardi e cause" htmlFor="r-delays">
+            <Textarea id="r-delays" rows={3} {...register("delays")} placeholder="Es. consegna blocchi rinviata di un giorno" />
+          </Field>
+        </div>
+      </FormSection>
+
+      <FormSection title="6. Infortuni o incidenti (riservato)" description="Visibile solo al titolare e all'autore. È una nota interna: non sostituisce le comunicazioni e le procedure previste dalla normativa.">
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <Controller
+            control={control}
+            name="incident.occurred"
+            render={({ field }) => <Checkbox checked={field.value} onCheckedChange={(c) => field.onChange(c === true)} />}
+          />
+          Si è verificato un infortunio o un incidente
+        </label>
+        {incidentOccurred && (
+          <Field label="Descrizione dell'accaduto" htmlFor="r-incident">
+            <Textarea id="r-incident" rows={3} {...register("incident.description")} />
+          </Field>
+        )}
+      </FormSection>
+
+      <FormSection title="7. Fotografie" description="Fino a 12 foto. Le immagini vengono ridimensionate e salvate solo in questo browser (IndexedDB).">
+        <PhotoPicker value={photos} onChange={setPhotos} max={12} disabled={busy} />
+      </FormSection>
+
+      <FormSection title="8. Note">
+        <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Altre informazioni utili per il titolare" />
+      </FormSection>
+
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+        <div className="flex gap-2 lg:justify-end">
+          <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
+          <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
+          <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy}><Send /> Invia rapportino</Button>
+        </div>
+      </div>
+    </form>
+  );
+}

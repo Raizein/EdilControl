@@ -1,0 +1,638 @@
+/**
+ * Modello dati di dominio di EDILCONTROL.
+ *
+ * I tipi rispecchiano le tabelle descritte in `supabase/migrations`. Nella demo
+ * vivono in un unico documento JSON (`DemoDatabase`) salvato in localStorage;
+ * nella versione reale ogni collezione corrisponde a una tabella PostgreSQL con
+ * `organization_id` e policy RLS.
+ *
+ * Convenzioni:
+ * - identificativi UUID (stringhe);
+ * - date "giorno" in formato `YYYY-MM-DD`, istanti in ISO 8601;
+ * - importi in euro e quantità come `number` (nel DB: `numeric`).
+ */
+
+export type ID = string;
+export type ISODate = string; // YYYY-MM-DD
+export type ISODateTime = string; // ISO 8601
+
+// ---------------------------------------------------------------------------
+// Organizzazione, utenti e ruoli
+// ---------------------------------------------------------------------------
+
+export type AppRole = "admin" | "capocantiere" | "operaio";
+
+export interface Organization {
+  id: ID;
+  name: string;
+  vatNumber: string; // fittizia
+  address: string;
+  city: string;
+  phone: string;
+  email: string;
+}
+
+/** Profilo utente simulato. Nella versione reale: `profiles` + `organization_members`. */
+export interface DemoUser {
+  id: ID;
+  fullName: string;
+  email: string;
+  role: AppRole;
+  /** Dipendente collegato (capocantiere / operaio). */
+  employeeId: ID | null;
+  title: string;
+}
+
+// ---------------------------------------------------------------------------
+// Personale
+// ---------------------------------------------------------------------------
+
+export type EmployeeStatus = "attivo" | "ferie" | "malattia" | "non_attivo";
+
+export interface Employee {
+  id: ID;
+  firstName: string;
+  lastName: string;
+  jobTitle: string;
+  phone: string;
+  email: string;
+  /** Cantiere attualmente assegnato (relazione site_workers attiva). */
+  siteId: ID | null;
+  status: EmployeeStatus;
+  hireDate: ISODate;
+  skills: string[];
+  /** Costo orario aziendale stimato, usato solo per stime di manodopera. */
+  hourlyCost: number;
+  notes: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export interface SiteAssignment {
+  id: ID;
+  employeeId: ID;
+  siteId: ID | null;
+  startDate: ISODate;
+  endDate: ISODate | null;
+  note: string;
+  createdBy: ID;
+}
+
+// ---------------------------------------------------------------------------
+// Cantieri
+// ---------------------------------------------------------------------------
+
+export type SiteStatus =
+  | "pianificazione"
+  | "attivo"
+  | "sospeso"
+  | "in_ritardo"
+  | "completato"
+  | "archiviato";
+
+export interface Site {
+  id: ID;
+  code: string;
+  name: string;
+  client: string;
+  address: string;
+  city: string;
+  description: string;
+  startDate: ISODate;
+  expectedEndDate: ISODate;
+  /** Budget di costo preventivato (interno). */
+  budget: number;
+  /** Importo contrattuale / ricavo atteso. `null` se non attendibile. */
+  contractValue: number | null;
+  foremanId: ID | null;
+  status: SiteStatus;
+  progress: number; // 0-100
+  notes: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+  deletedAt: ISODateTime | null;
+}
+
+export type IssueSeverity = "bassa" | "media" | "alta";
+export type IssueStatus = "aperta" | "risolta";
+
+/** Segnalazione / problema aperto in cantiere. */
+export interface SiteIssue {
+  id: ID;
+  siteId: ID;
+  title: string;
+  description: string;
+  severity: IssueSeverity;
+  status: IssueStatus;
+  reportedBy: ID; // user id
+  reportId: ID | null;
+  photoIds: ID[];
+  createdAt: ISODateTime;
+  resolvedAt: ISODateTime | null;
+  resolvedBy: ID | null;
+  resolutionNote: string;
+}
+
+// ---------------------------------------------------------------------------
+// Attività / lavorazioni
+// ---------------------------------------------------------------------------
+
+export type ActivityStatus = "da_iniziare" | "in_corso" | "bloccata" | "completata";
+export type Priority = "bassa" | "media" | "alta" | "urgente";
+
+export interface Activity {
+  id: ID;
+  siteId: ID;
+  title: string;
+  category: string;
+  description: string;
+  assigneeId: ID | null; // employee id
+  startDate: ISODate;
+  dueDate: ISODate;
+  status: ActivityStatus;
+  priority: Priority;
+  progress: number;
+  plannedHours: number;
+  actualHours: number;
+  notes: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Rapportini giornalieri
+// ---------------------------------------------------------------------------
+
+export type ReportStatus = "bozza" | "inviato" | "da_revisionare" | "approvato" | "respinto";
+export type Weather = "sereno" | "nuvoloso" | "pioggia" | "neve" | "vento" | "nebbia";
+
+export interface ReportWorker {
+  employeeId: ID;
+  hours: number;
+}
+
+export interface ReportWorkLine {
+  id: ID;
+  description: string;
+  activityId: ID | null;
+  quantity: number | null;
+  unit: string;
+}
+
+/**
+ * Materiale utilizzato nel rapportino.
+ * - `magazzino`: prelievo dal magazzino → all'invio genera uno "Scarico per cantiere".
+ * - `cantiere`: materiale già consegnato al cantiere → solo registrazione, nessun movimento.
+ */
+export type ReportMaterialSource = "magazzino" | "cantiere";
+
+export interface ReportMaterialLine {
+  id: ID;
+  productId: ID;
+  quantity: number;
+  source: ReportMaterialSource;
+  warehouseId: ID | null;
+  /** Movimento generato all'invio (garantisce l'idempotenza). */
+  movementId: ID | null;
+}
+
+export interface ReportIncident {
+  occurred: boolean;
+  description: string;
+}
+
+export interface DailyReport {
+  id: ID;
+  number: string;
+  siteId: ID;
+  date: ISODate;
+  authorId: ID; // user id
+  weather: Weather;
+  temperature: number | null;
+  workers: ReportWorker[];
+  works: ReportWorkLine[];
+  materials: ReportMaterialLine[];
+  problems: string;
+  delays: string;
+  /** Riservato: visibile solo a titolare e autore. */
+  incident: ReportIncident;
+  notes: string;
+  photoIds: ID[];
+  status: ReportStatus;
+  rejectionReason: string;
+  submittedAt: ISODateTime | null;
+  reviewedAt: ISODateTime | null;
+  reviewedBy: ID | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export type PhotoStorage = "indexeddb" | "placeholder";
+
+/** Metadati foto. Il file binario è in IndexedDB (demo) o Supabase Storage (reale). */
+export interface PhotoRecord {
+  id: ID;
+  siteId: ID;
+  reportId: ID | null;
+  issueId: ID | null;
+  caption: string;
+  fileName: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  storage: PhotoStorage;
+  uploadedBy: ID;
+  takenAt: ISODateTime;
+  createdAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Magazzino
+// ---------------------------------------------------------------------------
+
+export type ProductCategory =
+  | "cementi_leganti"
+  | "laterizi"
+  | "materiali_edili"
+  | "ferramenta"
+  | "impiantistica"
+  | "elettrico"
+  | "idraulica"
+  | "pitture"
+  | "attrezzature"
+  | "dpi"
+  | "varie";
+
+export type Unit =
+  | "pz"
+  | "sacchi"
+  | "kg"
+  | "t"
+  | "l"
+  | "m"
+  | "m2"
+  | "m3"
+  | "conf";
+
+export interface Warehouse {
+  id: ID;
+  name: string;
+  code: string;
+  address: string;
+  isMain: boolean;
+}
+
+/** Prodotto a catalogo. La giacenza NON è memorizzata: si deriva dai movimenti. */
+export interface Product {
+  id: ID;
+  sku: string;
+  name: string;
+  category: ProductCategory;
+  description: string;
+  unit: Unit;
+  minStock: number;
+  unitCost: number;
+  supplierId: ID | null;
+  location: string;
+  active: boolean;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export type MovementType =
+  | "carico_iniziale"
+  | "acquisto"
+  | "scarico_cantiere"
+  | "reso_cantiere"
+  | "trasferimento"
+  | "rettifica"
+  | "reso_fornitore";
+
+export type MovementSourceType =
+  | "seed"
+  | "manuale"
+  | "rapportino"
+  | "consumo"
+  | "richiesta"
+  | "ordine";
+
+/**
+ * Movimento di magazzino. La quantità è sempre positiva: il segno è dato da
+ * `fromWarehouseId` (uscita) e `toWarehouseId` (entrata).
+ */
+export interface StockMovement {
+  id: ID;
+  productId: ID;
+  quantity: number;
+  type: MovementType;
+  occurredAt: ISODateTime;
+  userId: ID;
+  fromWarehouseId: ID | null;
+  toWarehouseId: ID | null;
+  siteId: ID | null;
+  supplierId: ID | null;
+  reason: string;
+  documentRef: string;
+  unitCost: number;
+  sourceType: MovementSourceType;
+  sourceId: ID | null;
+  /** Chiave di idempotenza: due operazioni con la stessa chiave non vengono applicate due volte. */
+  operationKey: string;
+  createdAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Richieste materiali
+// ---------------------------------------------------------------------------
+
+export type RequestStatus =
+  | "in_attesa"
+  | "approvata"
+  | "rifiutata"
+  | "in_ordine"
+  | "parzialmente_consegnata"
+  | "consegnata"
+  | "annullata";
+
+export interface MaterialRequestItem {
+  id: ID;
+  productId: ID;
+  quantityRequested: number;
+  quantityApproved: number | null;
+  quantityDelivered: number;
+  note: string;
+}
+
+export interface RequestDelivery {
+  id: ID;
+  date: ISODateTime;
+  warehouseId: ID;
+  userId: ID;
+  note: string;
+  lines: { itemId: ID; quantity: number; movementId: ID }[];
+}
+
+export interface RequestEvent {
+  at: ISODateTime;
+  userId: ID;
+  label: string;
+}
+
+export interface MaterialRequest {
+  id: ID;
+  number: string;
+  siteId: ID;
+  requesterId: ID; // user id
+  requestDate: ISODate;
+  neededBy: ISODate;
+  priority: Priority;
+  status: RequestStatus;
+  items: MaterialRequestItem[];
+  notes: string;
+  rejectionReason: string;
+  purchaseOrderId: ID | null;
+  deliveries: RequestDelivery[];
+  history: RequestEvent[];
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Fornitori e ordini
+// ---------------------------------------------------------------------------
+
+export interface Supplier {
+  id: ID;
+  name: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  address: string;
+  city: string;
+  vatNumber: string; // fittizia
+  categories: ProductCategory[];
+  notes: string;
+  active: boolean;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export type OrderStatus =
+  | "bozza"
+  | "inviato"
+  | "confermato"
+  | "parzialmente_consegnato"
+  | "consegnato"
+  | "annullato";
+
+export interface PurchaseOrderItem {
+  id: ID;
+  productId: ID;
+  quantity: number;
+  unitPrice: number;
+  quantityReceived: number;
+}
+
+export interface OrderDelivery {
+  id: ID;
+  date: ISODateTime;
+  ddtNumber: string;
+  warehouseId: ID;
+  userId: ID;
+  note: string;
+  lines: { itemId: ID; quantity: number; movementId: ID }[];
+}
+
+export interface PurchaseOrder {
+  id: ID;
+  number: string;
+  supplierId: ID;
+  siteId: ID | null;
+  requestId: ID | null;
+  orderDate: ISODate;
+  expectedDate: ISODate;
+  status: OrderStatus;
+  items: PurchaseOrderItem[];
+  notes: string;
+  deliveries: OrderDelivery[];
+  history: RequestEvent[];
+  createdBy: ID;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Mezzi e attrezzature
+// ---------------------------------------------------------------------------
+
+export type EquipmentStatus = "disponibile" | "in_uso" | "manutenzione" | "fuori_servizio";
+export type EquipmentCategory =
+  | "mezzi_movimento_terra"
+  | "veicoli"
+  | "sollevamento"
+  | "opere_provvisionali"
+  | "macchinari"
+  | "utensili";
+
+export interface Equipment {
+  id: ID;
+  code: string;
+  name: string;
+  category: EquipmentCategory;
+  status: EquipmentStatus;
+  siteId: ID | null;
+  responsibleId: ID | null; // employee id
+  purchaseDate: ISODate;
+  nextMaintenance: ISODate | null;
+  dailyCost: number;
+  notes: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export interface EquipmentAssignment {
+  id: ID;
+  equipmentId: ID;
+  siteId: ID | null;
+  responsibleId: ID | null;
+  startDate: ISODate;
+  endDate: ISODate | null;
+  note: string;
+  createdBy: ID;
+}
+
+// ---------------------------------------------------------------------------
+// Documenti
+// ---------------------------------------------------------------------------
+
+export type DocumentCategory =
+  | "contratti"
+  | "preventivi"
+  | "ordini"
+  | "ddt"
+  | "rapportini"
+  | "fotografie"
+  | "tecnici"
+  | "sicurezza"
+  | "altro";
+
+export type DocumentStatus = "bozza" | "valido" | "archiviato";
+export type DocumentStorage = "demo" | "indexeddb";
+
+export interface DocumentRecord {
+  id: ID;
+  name: string;
+  category: DocumentCategory;
+  siteId: ID | null;
+  date: ISODate;
+  authorId: ID; // user id
+  status: DocumentStatus;
+  expiryDate: ISODate | null;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storage: DocumentStorage;
+  notes: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+  deletedAt: ISODateTime | null;
+}
+
+// ---------------------------------------------------------------------------
+// Costi
+// ---------------------------------------------------------------------------
+
+export type ExpenseCategory = "fornitori" | "mezzi" | "altri";
+/** `registrato`: costo con documento; `stimato`: stima interna non ancora documentata. */
+export type ExpenseNature = "registrato" | "stimato";
+
+export interface Expense {
+  id: ID;
+  siteId: ID;
+  category: ExpenseCategory;
+  nature: ExpenseNature;
+  description: string;
+  amount: number;
+  date: ISODate;
+  supplierId: ID | null;
+  documentRef: string;
+  createdBy: ID;
+  createdAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Notifiche e audit
+// ---------------------------------------------------------------------------
+
+export type NotificationType =
+  | "nuovo_rapportino"
+  | "rapportino_esito"
+  | "richiesta_materiali"
+  | "richiesta_approvata"
+  | "richiesta_rifiutata"
+  | "scorta_bassa"
+  | "attivita_ritardo"
+  | "consegna_prevista"
+  | "documento_scadenza"
+  | "segnalazione";
+
+export interface AppNotification {
+  id: ID;
+  type: NotificationType;
+  title: string;
+  message: string;
+  href: string;
+  createdAt: ISODateTime;
+  readBy: ID[]; // user ids
+  /** Ruoli destinatari. */
+  audience: AppRole[];
+  siteId: ID | null;
+  /** Evita duplicati per gli avvisi generati automaticamente. */
+  dedupeKey: string | null;
+}
+
+export interface AuditLog {
+  id: ID;
+  at: ISODateTime;
+  userId: ID;
+  action: string;
+  entityType: string;
+  entityId: ID;
+  summary: string;
+}
+
+// ---------------------------------------------------------------------------
+// Database demo
+// ---------------------------------------------------------------------------
+
+export interface DemoDatabase {
+  schemaVersion: number;
+  seededAt: ISODateTime;
+  organization: Organization;
+  users: DemoUser[];
+  employees: Employee[];
+  siteAssignments: SiteAssignment[];
+  sites: Site[];
+  issues: SiteIssue[];
+  activities: Activity[];
+  dailyReports: DailyReport[];
+  photos: PhotoRecord[];
+  warehouses: Warehouse[];
+  products: Product[];
+  movements: StockMovement[];
+  materialRequests: MaterialRequest[];
+  suppliers: Supplier[];
+  purchaseOrders: PurchaseOrder[];
+  equipment: Equipment[];
+  equipmentAssignments: EquipmentAssignment[];
+  documents: DocumentRecord[];
+  expenses: Expense[];
+  notifications: AppNotification[];
+  auditLogs: AuditLog[];
+  /** Contatori per la numerazione progressiva dei documenti. */
+  counters: Record<string, number>;
+}
+
+export type CollectionKey = {
+  [K in keyof DemoDatabase]: DemoDatabase[K] extends unknown[] ? K : never;
+}[keyof DemoDatabase];

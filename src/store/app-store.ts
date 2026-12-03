@@ -1,0 +1,154 @@
+import type { DemoDatabase, DemoUser, ID } from "@/types/domain";
+import type { Action, ActionResult } from "@/lib/domain/core";
+import { createDemoDatabase } from "@/lib/seed/demo-seed";
+import { syncAlerts } from "@/features/notifications/alerts";
+import { LocalStorageRepository, STORAGE_KEY } from "@/repositories/local/local-storage-repository";
+import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
+import { uuid } from "@/lib/utils/id";
+
+export type StoreStatus = "loading" | "ready" | "error";
+
+export interface AppState {
+  status: StoreStatus;
+  db: DemoDatabase | null;
+  currentUserId: ID | null;
+  /** Messaggio informativo mostrato una volta (es. dati ripristinati per incompatibilità). */
+  notice: string | null;
+  error: string | null;
+}
+
+const SESSION_KEY = "edilcontrol:session";
+
+const initialState: AppState = { status: "loading", db: null, currentUserId: null, notice: null, error: null };
+
+/**
+ * Store applicativo (pattern "external store" per useSyncExternalStore).
+ *
+ * Garanzie:
+ * - ATOMICITÀ: ogni azione è una funzione pura che restituisce un nuovo stato completo;
+ *   lo stato viene sostituito solo se l'azione riesce E il salvataggio va a buon fine.
+ * - SERIALIZZAZIONE: le azioni sono eseguite in modo sincrono una alla volta.
+ * - IDEMPOTENZA: le azioni critiche (movimenti, consegne) usano chiavi operazione.
+ * - MULTI-SCHEDA: le modifiche fatte in un'altra scheda vengono ricaricate (evento `storage`).
+ */
+class AppStore {
+  private state: AppState = initialState;
+  private listeners = new Set<() => void>();
+  private repo = new LocalStorageRepository();
+  private initialized = false;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getState = () => this.state;
+  getServerState = () => initialState;
+
+  private setState(patch: Partial<AppState>) {
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  private newId = () => uuid();
+
+  async init() {
+    if (this.initialized) return;
+    this.initialized = true;
+    try {
+      const res = await this.repo.load();
+      let db: DemoDatabase;
+      let notice: string | null = null;
+      if (res.status === "ok") {
+        db = res.db;
+        if (res.migratedFrom) notice = `Dati demo aggiornati dalla versione ${res.migratedFrom}.`;
+      } else {
+        db = createDemoDatabase(new Date());
+        if (res.status === "invalid") notice = `${res.reason} Sono stati caricati i dati dimostrativi iniziali.`;
+      }
+      db = syncAlerts(db, { now: new Date(), newId: this.newId });
+      this.repo.saveSync(db);
+      this.setState({ status: "ready", db, currentUserId: this.loadSession(db), notice });
+      window.addEventListener("storage", this.onStorage);
+    } catch (e) {
+      this.setState({ status: "error", error: e instanceof Error ? e.message : "Errore di inizializzazione" });
+    }
+  }
+
+  private onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY && e.newValue) {
+      void this.repo.load().then((res) => {
+        if (res.status === "ok") this.setState({ db: res.db });
+      });
+    }
+    if (e.key === SESSION_KEY && this.state.db) {
+      this.setState({ currentUserId: this.loadSession(this.state.db) });
+    }
+  };
+
+  private loadSession(db: DemoDatabase): ID {
+    try {
+      const raw = window.localStorage.getItem(SESSION_KEY);
+      const id = raw ? (JSON.parse(raw) as { userId?: string }).userId : undefined;
+      if (id && db.users.some((u) => u.id === id)) return id;
+    } catch {
+      /* sessione non valida: si usa il titolare */
+    }
+    return db.users.find((u) => u.role === "admin")?.id ?? db.users[0].id;
+  }
+
+  currentUser(): DemoUser | null {
+    const { db, currentUserId } = this.state;
+    return db?.users.find((u) => u.id === currentUserId) ?? null;
+  }
+
+  setCurrentUser(userId: ID) {
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ userId }));
+    this.setState({ currentUserId: userId });
+  }
+
+  dismissNotice() {
+    this.setState({ notice: null });
+  }
+
+  /** Esegue un'azione di dominio in modo atomico e persiste il risultato. */
+  dispatch<I, T>(action: Action<I, T>, input: I): ActionResult<T> {
+    const { db } = this.state;
+    const user = this.currentUser();
+    if (!db || !user) return { ok: false, error: "Dati non ancora caricati." };
+    const now = new Date();
+    let res: ActionResult<T>;
+    try {
+      res = action(db, input, { user, now, newId: this.newId });
+    } catch (e) {
+      console.error(e);
+      return { ok: false, error: "Errore imprevisto: l'operazione non è stata applicata." };
+    }
+    if (!res.ok || res.db === db) return res;
+    const next = syncAlerts(res.db, { now, newId: this.newId });
+    try {
+      this.repo.saveSync(next);
+    } catch {
+      // Stato invariato: l'operazione viene annullata se non può essere salvata
+      return { ok: false, error: "Spazio di archiviazione del browser esaurito: operazione annullata." };
+    }
+    this.setState({ db: next });
+    return { ...res, db: next };
+  }
+
+  /** Ripristina il dataset dimostrativo iniziale ed elimina i file caricati. */
+  async resetDemo(): Promise<void> {
+    const db = syncAlerts(createDemoDatabase(new Date()), { now: new Date(), newId: this.newId });
+    await blobRepository.clear().catch(() => undefined);
+    this.repo.saveSync(db);
+    const admin = db.users.find((u) => u.role === "admin")!.id;
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: admin }));
+    this.setState({ db, currentUserId: admin, notice: null });
+  }
+
+  storageUsage(): number | null {
+    return this.repo.usageBytes();
+  }
+}
+
+export const appStore = new AppStore();

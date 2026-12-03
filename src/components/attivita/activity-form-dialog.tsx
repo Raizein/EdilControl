@@ -1,0 +1,226 @@
+"use client";
+
+import { useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field } from "@/components/shared/form-field";
+import { ACTIVITY_CATEGORIES, ACTIVITY_STATUS, PRIORITY } from "@/config/labels";
+import { activitySchema, type ActivityInput } from "@/lib/validation/schemas";
+import { createActivity, deleteActivity, updateActivity } from "@/features/activities/service";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
+import { todayISO } from "@/lib/utils/dates";
+import type { Activity, ActivityStatus, Priority } from "@/types/domain";
+
+const NONE = "__none__";
+
+function toInput(a: Activity | undefined, defaultSiteId: string | null | undefined): ActivityInput {
+  if (a) {
+    return {
+      siteId: a.siteId,
+      title: a.title,
+      category: a.category,
+      description: a.description,
+      assigneeId: a.assigneeId,
+      startDate: a.startDate,
+      dueDate: a.dueDate,
+      status: a.status,
+      priority: a.priority,
+      progress: a.progress,
+      plannedHours: a.plannedHours,
+      actualHours: a.actualHours,
+      notes: a.notes,
+    };
+  }
+  return {
+    siteId: defaultSiteId ?? "",
+    title: "",
+    category: ACTIVITY_CATEGORIES[0],
+    description: "",
+    assigneeId: null,
+    startDate: todayISO(),
+    dueDate: "",
+    status: "da_iniziare",
+    priority: "media",
+    progress: 0,
+    plannedHours: Number.NaN,
+    actualHours: 0,
+    notes: "",
+  };
+}
+
+/** Creazione / modifica completa di un'attività (titolare e capocantiere). */
+export function ActivityFormDialog({
+  activity,
+  defaultSiteId,
+  trigger,
+}: {
+  activity?: Activity;
+  defaultSiteId?: string | null;
+  trigger: React.ReactNode;
+}) {
+  const db = useDb();
+  const visible = useVisibleSiteIds();
+  const { run } = useActions();
+  const [open, setOpen] = useState(false);
+
+  const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato" && (!visible || visible.has(s.id)));
+  const form = useForm<ActivityInput>({ resolver: zodResolver(activitySchema), defaultValues: toInput(activity, defaultSiteId) });
+  const { register, control, handleSubmit, formState, reset } = form;
+  const e = formState.errors;
+  const siteId = useWatch({ control, name: "siteId" });
+  const employees = db.employees
+    .filter((emp) => emp.status !== "non_attivo")
+    .sort((a, b) => Number(b.siteId === siteId) - Number(a.siteId === siteId) || a.lastName.localeCompare(b.lastName));
+
+  const onSubmit = handleSubmit((values) => {
+    const res = activity
+      ? run(updateActivity, { id: activity.id, values }, { success: "Attività aggiornata" })
+      : run(createActivity, values, { success: "Attività creata" });
+    if (res.ok) setOpen(false);
+  });
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) reset(toInput(activity, defaultSiteId));
+        setOpen(o);
+      }}
+    >
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{activity ? "Modifica attività" : "Nuova attività"}</DialogTitle>
+          <DialogDescription>Ogni attività è legata a un cantiere e, se possibile, a un responsabile.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4" id="activity-form">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Titolo" required error={e.title?.message} htmlFor="act-title" className="sm:col-span-2">
+              <Input id="act-title" {...register("title")} aria-invalid={Boolean(e.title)} placeholder="Es. Posa massetto primo piano" />
+            </Field>
+            <Field label="Cantiere" required error={e.siteId?.message}>
+              <Controller
+                control={control}
+                name="siteId"
+                render={({ field }) => (
+                  <Select value={field.value || undefined} onValueChange={field.onChange}>
+                    <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                    <SelectContent>
+                      {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Categoria" required error={e.category?.message}>
+              <Controller
+                control={control}
+                name="category"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {ACTIVITY_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Responsabile" error={e.assigneeId?.message}>
+              <Controller
+                control={control}
+                name="assigneeId"
+                render={({ field }) => (
+                  <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Non assegnata</SelectItem>
+                      {employees.map((emp) => (
+                        <SelectItem key={emp.id} value={emp.id}>
+                          {emp.firstName} {emp.lastName} · {emp.jobTitle}{emp.siteId === siteId ? "" : " (altro cantiere)"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Priorità">
+              <Controller
+                control={control}
+                name="priority"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={(v) => field.onChange(v as Priority)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(PRIORITY) as Priority[]).map((p) => <SelectItem key={p} value={p}>{PRIORITY[p].label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Data inizio" required error={e.startDate?.message} htmlFor="act-start">
+              <Input id="act-start" type="date" {...register("startDate")} aria-invalid={Boolean(e.startDate)} />
+            </Field>
+            <Field label="Scadenza" required error={e.dueDate?.message} htmlFor="act-due">
+              <Input id="act-due" type="date" {...register("dueDate")} aria-invalid={Boolean(e.dueDate)} />
+            </Field>
+            <Field label="Stato">
+              <Controller
+                control={control}
+                name="status"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={(v) => field.onChange(v as ActivityStatus)}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(ACTIVITY_STATUS) as ActivityStatus[]).map((s) => <SelectItem key={s} value={s}>{ACTIVITY_STATUS[s].label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+            </Field>
+            <Field label="Completamento (%)" error={e.progress?.message} htmlFor="act-progress">
+              <Input id="act-progress" type="number" min={0} max={100} {...register("progress", { valueAsNumber: true })} aria-invalid={Boolean(e.progress)} />
+            </Field>
+            <Field label="Ore previste" required error={e.plannedHours?.message} htmlFor="act-ph">
+              <Input id="act-ph" type="number" min={0} step="0.5" inputMode="decimal" {...register("plannedHours", { valueAsNumber: true })} aria-invalid={Boolean(e.plannedHours)} />
+            </Field>
+            <Field label="Ore effettive" error={e.actualHours?.message} htmlFor="act-ah">
+              <Input id="act-ah" type="number" min={0} step="0.5" inputMode="decimal" {...register("actualHours", { valueAsNumber: true })} aria-invalid={Boolean(e.actualHours)} />
+            </Field>
+          </div>
+          <Field label="Descrizione" htmlFor="act-desc">
+            <Textarea id="act-desc" rows={2} {...register("description")} />
+          </Field>
+          <Field label="Note" htmlFor="act-notes">
+            <Textarea id="act-notes" rows={2} {...register("notes")} />
+          </Field>
+        </form>
+        <DialogFooter>
+          {activity && (
+            <ConfirmDialog
+              trigger={<Button variant="ghost" type="button" className="text-danger hover:text-danger sm:mr-auto">Elimina</Button>}
+              title="Eliminare l'attività?"
+              description="Se l'attività è citata in un rapportino non può essere eliminata: impostala come completata."
+              confirmLabel="Elimina"
+              destructive
+              onConfirm={() => {
+                const res = run(deleteActivity, { id: activity.id }, { success: "Attività eliminata" });
+                if (res.ok) setOpen(false);
+                return res.ok;
+              }}
+            />
+          )}
+          <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
+          <Button type="submit" form="activity-form">{activity ? "Salva" : "Crea attività"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
