@@ -18,6 +18,7 @@ import { formatDate, formatDateLong, formatQty, formatRelative } from "@/lib/uti
 import { isPastDate } from "@/lib/utils/dates";
 import { employeeName } from "@/lib/domain/core";
 import { cn } from "@/lib/utils";
+import { isAuthEnabled } from "@/config/env";
 
 function QuickAction({ icon: Icon, label, description }: { icon: typeof Camera; label: string; description: string }) {
   return (
@@ -65,7 +66,7 @@ export function FieldDashboard() {
     <>
       <PageHeader
         title={`${greeting}, ${user.fullName.split(" ")[0]}`}
-        description={`${formatDateLong(now)} · ${ROLE_LABELS[user.role]} (simulato)`}
+        description={`${formatDateLong(now)} · ${ROLE_LABELS[user.role]}${isAuthEnabled ? "" : " (simulato)"}`}
       />
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">

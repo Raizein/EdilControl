@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Check, ChevronDown, Menu, Search, UserRound } from "lucide-react";
+import { Bell, Check, ChevronDown, KeyRound, LogOut, Menu, Search, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -18,6 +18,9 @@ import {
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { SEGMENT_LABELS } from "@/config/navigation";
 import { NOTIFICATION_TYPE, ROLE_LABELS } from "@/config/labels";
+import { isAuthEnabled } from "@/config/env";
+import { signOut } from "@/lib/auth/actions";
+import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { appStore } from "@/store/app-store";
 import { useActions, useAppState, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { visibleNotifications } from "@/lib/domain/metrics";
@@ -250,6 +253,58 @@ function NotificationBell() {
   );
 }
 
+/** Pulsante utente; inoltra props e ref del trigger Radix (usato con `asChild`). */
+function UserAvatarButton({ label, subtitle, ...props }: React.ComponentProps<typeof Button> & { label: string; subtitle: string }) {
+  const user = useCurrentUser();
+  return (
+    <Button variant="ghost" className="h-10 gap-2 px-1.5 md:px-2" aria-label={label} {...props}>
+      <span className="flex size-8 items-center justify-center rounded-md bg-navy text-xs font-semibold text-white">{initials(user.fullName)}</span>
+      <span className="hidden text-left leading-tight md:block">
+        <span className="block text-sm font-medium text-foreground">{user.fullName}</span>
+        <span className="block text-[0.7rem] text-muted-foreground">{subtitle}</span>
+      </span>
+      <ChevronDown className="hidden size-4 text-muted-foreground md:block" />
+    </Button>
+  );
+}
+
+/** Menu dell'utente autenticato (Supabase Auth): nessun cambio di ruolo dal browser. */
+function UserMenu() {
+  const user = useCurrentUser();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <UserAvatarButton label="Menu utente" subtitle={ROLE_LABELS[user.role]} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className="font-normal">
+          <span className="block text-sm font-medium text-foreground">{user.fullName}</span>
+          <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link href="/impostazioni" className="gap-2">
+            <UserRound className="size-4" /> Impostazioni
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href={UPDATE_PASSWORD_PATH} className="gap-2">
+            <KeyRound className="size-4" /> Cambia password
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <form action={signOut}>
+          <DropdownMenuItem asChild>
+            <button type="submit" className="w-full gap-2">
+              <LogOut className="size-4" /> Esci
+            </button>
+          </DropdownMenuItem>
+        </form>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function RoleSwitcher() {
   const { db } = useAppState();
   const user = useCurrentUser();
@@ -258,14 +313,7 @@ function RoleSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="h-10 gap-2 px-1.5 md:px-2" aria-label="Simulazione ruolo">
-          <span className="flex size-8 items-center justify-center rounded-md bg-navy text-xs font-semibold text-white">{initials(user.fullName)}</span>
-          <span className="hidden text-left leading-tight md:block">
-            <span className="block text-sm font-medium text-foreground">{user.fullName}</span>
-            <span className="block text-[0.7rem] text-muted-foreground">{ROLE_LABELS[user.role]} · simulato</span>
-          </span>
-          <ChevronDown className="hidden size-4 text-muted-foreground md:block" />
-        </Button>
+        <UserAvatarButton label="Simulazione ruolo" subtitle={`${ROLE_LABELS[user.role]} · simulato`} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
@@ -340,7 +388,7 @@ export function Header() {
       <div className="flex items-center gap-1">
         <GlobalSearch />
         <NotificationBell />
-        <RoleSwitcher />
+        {isAuthEnabled ? <UserMenu /> : <RoleSwitcher />}
       </div>
     </header>
   );

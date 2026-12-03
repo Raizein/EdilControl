@@ -51,9 +51,27 @@ Altre verifiche nel browser:
 - Documento del seed da 18,4 MB oltre il limite di 10 MB del bucket: ridotto.
 - Numerazione richieste/ordini in SQL non allineata alle chiavi dell'app: corretta.
 
+## Autenticazione (Supabase Auth)
+
+Build di produzione con `NEXT_PUBLIC_DEMO_MODE=false` contro un **finto** server Supabase
+locale (Auth + `profiles`), nel browser:
+
+- senza sessione ogni pagina porta a `/login?next=…`; dopo l'accesso si torna alla pagina
+  richiesta (anche con parametri); `/login` da autenticato porta alla dashboard;
+- password errata → "Email o password non corretti."; account senza profilo → rifiutato,
+  nessun cookie residuo; Supabase spento → "Servizio di accesso non raggiungibile";
+- titolare e operaio vedono le rispettive dashboard; uscita e nuovo accesso con un altro
+  utente nella stessa scheda aggiornano utente e permessi; "Esci" cancella il cookie;
+- cambio password (conferma diversa → errore; valida → dashboard); recupero password con
+  link verso `/auth/confirm?next=/aggiorna-password`; link email non valido → messaggio;
+  `next` esterni (`//host`, `https://…`) ignorati;
+- modalità demo invariata (selettore di ruolo, `/login` → dashboard, pagine statiche).
+
 ## Non verificato
 
-- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite.
+- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite;
+  il login è stato provato solo contro un server Supabase simulato (email reali di invito e
+  recupero non provate).
 - Nessun deploy su Vercel è stato eseguito.
 - Caricamento e download di **documenti** (IndexedDB) non provati nel browser; le foto sì.
 - Fotocamera reale di uno smartphone (`capture`) non provata.

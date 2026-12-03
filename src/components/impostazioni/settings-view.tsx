@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Building, Check, Database, Download, HardDrive, Mail, MessageSquare, PlugZap, RotateCcw, Sparkles, UserCog } from "lucide-react";
+import Link from "next/link";
+import { Building, Check, Database, Download, HardDrive, KeyRound, LogOut, Mail, MessageSquare, PlugZap, RotateCcw, Sparkles, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
@@ -13,7 +14,9 @@ import { appStore } from "@/store/app-store";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { visibleSiteIds } from "@/lib/permissions";
-import { env, isSupabaseConfigured } from "@/config/env";
+import { env, isAuthEnabled, isSupabaseConfigured } from "@/config/env";
+import { signOut } from "@/lib/auth/actions";
+import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { ROLE_LABELS, type Tone } from "@/config/labels";
 import { downloadBlob } from "@/lib/utils/csv";
 import { formatBytes, formatDateTime, initials } from "@/lib/utils/format";
@@ -89,16 +92,46 @@ export function SettingsView() {
   const reset = async () => {
     await appStore.resetDemo();
     setRefresh((r) => r + 1);
-    toast.success("Dati demo ripristinati: profilo attivo Titolare");
+    toast.success(isAuthEnabled ? "Dati di prova ripristinati" : "Dati demo ripristinati: profilo attivo Titolare");
   };
 
   const org = db.organization;
 
   return (
     <>
-      <PageHeader title="Impostazioni" description="Simulazione dei ruoli, gestione dei dati dimostrativi e stato delle integrazioni." />
+      <PageHeader
+        title="Impostazioni"
+        description={isAuthEnabled ? "Il tuo account, i dati di prova locali e lo stato delle integrazioni." : "Simulazione dei ruoli, gestione dei dati dimostrativi e stato delle integrazioni."}
+      />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        {isAuthEnabled ? (
+          <SectionCard
+            className="min-w-0 xl:col-span-2"
+            title={<span className="flex items-center gap-2"><UserCog className="size-4" /> Il tuo account</span>}
+            description="Accesso con Supabase Auth. Nome e ruolo arrivano dal profilo sul server e possono essere modificati solo dal titolare."
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <span className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-navy text-sm font-semibold text-white sm:flex">{initials(user.fullName)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{user.fullName}</p>
+                  <StatusBadge label={ROLE_LABELS[user.role]} tone={ROLE_TONE[user.role]} />
+                </div>
+                <p className="truncate text-xs text-muted-foreground">{user.email}{user.title ? ` · ${user.title}` : ""}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{ROLE_SCOPE[user.role]}</p>
+              </div>
+              <div className="flex flex-col gap-2 sm:w-44">
+                <Button asChild variant="outline">
+                  <Link href={UPDATE_PASSWORD_PATH}><KeyRound /> Cambia password</Link>
+                </Button>
+                <form action={signOut}>
+                  <Button type="submit" variant="outline" className="w-full"><LogOut /> Esci</Button>
+                </form>
+              </div>
+            </div>
+          </SectionCard>
+        ) : (
         <SectionCard
           className="min-w-0 xl:col-span-2"
           title={<span className="flex items-center gap-2"><UserCog className="size-4" /> Simulazione ruolo</span>}
@@ -136,6 +169,7 @@ export function SettingsView() {
             })}
           </ul>
         </SectionCard>
+        )}
 
         <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><Building className="size-4" /> Azienda</span>}>
           <dl className="grid grid-cols-1 gap-3">
@@ -153,7 +187,7 @@ export function SettingsView() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard id="dati-demo" className="min-w-0 scroll-mt-24" title={<span className="flex items-center gap-2"><Database className="size-4" /> Dati dimostrativi</span>} description="I dati sono salvati solo in questo browser (localStorage); foto e documenti in IndexedDB.">
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <InfoItem label="Modalità">{env.demoMode ? "Demo — dati dimostrativi" : "Demo (variabile NEXT_PUBLIC_DEMO_MODE disattivata, adapter reale non presente)"}</InfoItem>
+            <InfoItem label="Modalità">{env.demoMode ? "Demo — dati dimostrativi" : "Accesso reale (Supabase Auth) — dati ancora locali, adattatore Supabase non collegato"}</InfoItem>
             <InfoItem label="Versione schema dati">v{db.schemaVersion}</InfoItem>
             <InfoItem label="Dati generati il">{formatDateTime(db.seededAt)}</InfoItem>
             <InfoItem label="Record principali">
@@ -188,7 +222,11 @@ export function SettingsView() {
               onConfirm={reset}
             />
           </div>
-          {!canManage && <p className="mt-2 text-xs text-muted-foreground">Backup e ripristino sono riservati al titolare: passa al profilo Titolare per usarli.</p>}
+          {!canManage && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {isAuthEnabled ? "Backup e ripristino sono riservati al titolare." : "Backup e ripristino sono riservati al titolare: passa al profilo Titolare per usarli."}
+            </p>
+          )}
         </SectionCard>
 
         <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><PlugZap className="size-4" /> Integrazioni</span>} description="Nessun servizio esterno è attivo nella demo." contentClassName="p-0">
@@ -196,10 +234,18 @@ export function SettingsView() {
             <IntegrationRow
               icon={Database}
               name="Supabase (database, autenticazione, storage)"
-              status={isSupabaseConfigured ? "Variabili presenti — adapter non attivo nella demo" : "Non configurato"}
+              status={
+                isAuthEnabled && isSupabaseConfigured
+                  ? "Autenticazione attiva — dati e file ancora locali"
+                  : isSupabaseConfigured
+                    ? "Variabili presenti — adapter non attivo nella demo"
+                    : "Non configurato"
+              }
               tone={isSupabaseConfigured ? "warning" : "neutral"}
               detail={
-                isSupabaseConfigured
+                isAuthEnabled && isSupabaseConfigured
+                  ? "Accesso, sessione e ruolo arrivano da Supabase Auth e dalla tabella profiles. Dati strutturati e file restano in questo browser finché l'adattatore Supabase non è completato."
+                  : isSupabaseConfigured
                   ? "URL e chiave pubblica sono impostati, ma la demo continua a usare i dati locali. L'attivazione richiede migrazioni, policy RLS e l'adapter Supabase (vedi README)."
                   : "Imposta NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY e completa la configurazione descritta nel README. La chiave service role non va mai usata nel browser."
               }

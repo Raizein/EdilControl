@@ -3,6 +3,7 @@ import { Clock, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import type { Tone } from "@/config/labels";
+import { isAuthEnabled } from "@/config/env";
 
 const BAR_TONE: Record<Tone, string> = {
   neutral: "bg-slate-400",
@@ -39,7 +40,10 @@ export function AccessDenied({ message }: { message?: string }) {
       </span>
       <h1 className="mt-3 text-base font-semibold text-navy">Sezione non disponibile per questo ruolo</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        {message ?? "Il ruolo simulato non ha i permessi per accedere a questa sezione. Cambia ruolo dal selettore in alto per esplorarla."}
+        {message ??
+          (isAuthEnabled
+            ? "Il tuo ruolo non ha i permessi per accedere a questa sezione."
+            : "Il ruolo simulato non ha i permessi per accedere a questa sezione. Cambia ruolo dal selettore in alto per esplorarla.")}
       </p>
       <Button asChild variant="outline" className="mt-4">
         <Link href="/dashboard">Torna alla dashboard</Link>

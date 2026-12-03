@@ -36,6 +36,11 @@ class AppStore {
   private listeners = new Set<() => void>();
   private repo = new LocalStorageRepository();
   private initialized = false;
+  /**
+   * Utente autenticato (Supabase Auth), se l'autenticazione reale è attiva.
+   * In quel caso il selettore di ruolo simulato è disattivato.
+   */
+  private authUser: DemoUser | null = null;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -52,8 +57,17 @@ class AppStore {
 
   private newId = () => uuid();
 
-  async init() {
-    if (this.initialized) return;
+  /**
+   * Carica i dati. Con `authUser` l'utente corrente è quello autenticato sul server
+   * (ruolo letto da `profiles` via RLS) e non può essere cambiato dal browser.
+   */
+  async init(authUser: DemoUser | null = null) {
+    this.authUser = authUser;
+    if (this.initialized) {
+      // Nuovo accesso nella stessa scheda (es. uscita e accesso con un altro utente).
+      if (authUser && this.state.db) this.setState({ db: this.withAuthUser(this.state.db), currentUserId: authUser.id });
+      return;
+    }
     this.initialized = true;
     try {
       const res = await this.repo.load();
@@ -66,7 +80,7 @@ class AppStore {
         db = createDemoDatabase(new Date());
         if (res.status === "invalid") notice = `${res.reason} Sono stati caricati i dati dimostrativi iniziali.`;
       }
-      db = syncAlerts(db, { now: new Date(), newId: this.newId });
+      db = this.withAuthUser(syncAlerts(db, { now: new Date(), newId: this.newId }));
       this.repo.saveSync(db);
       this.setState({ status: "ready", db, currentUserId: this.loadSession(db), notice });
       window.addEventListener("storage", this.onStorage);
@@ -78,15 +92,33 @@ class AppStore {
   private onStorage = (e: StorageEvent) => {
     if (e.key === STORAGE_KEY && e.newValue) {
       void this.repo.load().then((res) => {
-        if (res.status === "ok") this.setState({ db: res.db });
+        if (res.status === "ok") this.setState({ db: this.withAuthUser(res.db) });
       });
     }
-    if (e.key === SESSION_KEY && this.state.db) {
+    if (e.key === SESSION_KEY && this.state.db && !this.authUser) {
       this.setState({ currentUserId: this.loadSession(this.state.db) });
     }
   };
 
+  /**
+   * Garantisce che l'utente autenticato sia presente tra gli utenti dei dati locali,
+   * con i valori del profilo sul server (autorevoli per nome e ruolo).
+   */
+  private withAuthUser(db: DemoDatabase): DemoDatabase {
+    const auth = this.authUser;
+    if (!auth) return db;
+    const existing = db.users.find((u) => u.id === auth.id);
+    if (existing && JSON.stringify(existing) === JSON.stringify(auth)) return db;
+    return { ...db, users: existing ? db.users.map((u) => (u.id === auth.id ? auth : u)) : [...db.users, auth] };
+  }
+
+  /** `true` se l'utente corrente viene dall'autenticazione reale (selettore disattivato). */
+  isAuthenticatedSession(): boolean {
+    return this.authUser !== null;
+  }
+
   private loadSession(db: DemoDatabase): ID {
+    if (this.authUser) return this.authUser.id;
     try {
       const raw = window.localStorage.getItem(SESSION_KEY);
       const id = raw ? (JSON.parse(raw) as { userId?: string }).userId : undefined;
@@ -103,6 +135,8 @@ class AppStore {
   }
 
   setCurrentUser(userId: ID) {
+    // Con l'autenticazione reale l'utente non si cambia dal browser.
+    if (this.authUser) return;
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({ userId }));
     this.setState({ currentUserId: userId });
   }
@@ -138,9 +172,13 @@ class AppStore {
 
   /** Ripristina il dataset dimostrativo iniziale ed elimina i file caricati. */
   async resetDemo(): Promise<void> {
-    const db = syncAlerts(createDemoDatabase(new Date()), { now: new Date(), newId: this.newId });
+    const db = this.withAuthUser(syncAlerts(createDemoDatabase(new Date()), { now: new Date(), newId: this.newId }));
     await blobRepository.clear().catch(() => undefined);
     this.repo.saveSync(db);
+    if (this.authUser) {
+      this.setState({ db, currentUserId: this.authUser.id, notice: null });
+      return;
+    }
     const admin = db.users.find((u) => u.role === "admin")!.id;
     window.localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: admin }));
     this.setState({ db, currentUserId: admin, notice: null });

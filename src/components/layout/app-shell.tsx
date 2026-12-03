@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { appStore } from "@/store/app-store";
 import { useAppState, useCurrentUser, usePermission } from "@/store/hooks";
 import { ROLE_LABELS } from "@/config/labels";
+import { isAuthEnabled } from "@/config/env";
+import type { DemoUser } from "@/types/domain";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Header } from "./header";
@@ -15,6 +17,16 @@ import { SidebarNav } from "./sidebar-nav";
 
 function DemoBanner() {
   const user = useCurrentUser();
+  if (isAuthEnabled) {
+    // Accesso reale, ma i dati non arrivano ancora da Supabase (adattatore non collegato).
+    return (
+      <div className="flex items-center justify-center gap-2 bg-amber px-3 py-1 text-center text-[0.7rem] font-semibold tracking-wide text-navy uppercase">
+        <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+        <span>Dati di prova locali</span>
+        <span className="hidden font-medium normal-case sm:inline">· archivio Supabase non ancora collegato: non inserire dati reali</span>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center justify-center gap-2 bg-amber px-3 py-1 text-center text-[0.7rem] font-semibold tracking-wide text-navy uppercase">
       <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
@@ -87,12 +99,26 @@ function LoadingShell() {
 /**
  * Struttura dell'applicazione. I dati sono caricati nel browser (modalità demo):
  * finché non sono pronti viene mostrato uno scheletro di caricamento.
+ *
+ * `authUser` è il profilo dell'utente autenticato, letto sul server dal layout
+ * quando l'autenticazione reale è attiva; nella demo è assente.
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, authUser = null }: { children: React.ReactNode; authUser?: DemoUser | null }) {
   const state = useAppState();
+  const authKey = authUser ? JSON.stringify(authUser) : null;
 
   useEffect(() => {
-    void appStore.init();
+    void appStore.init(authKey ? (JSON.parse(authKey) as DemoUser) : null);
+  }, [authKey]);
+
+  useEffect(() => {
+    // Esito del cambio password (redirect da /aggiorna-password).
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("password") === "aggiornata") {
+      toast.success("Password aggiornata.");
+      url.searchParams.delete("password");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    }
   }, []);
 
   useEffect(() => {

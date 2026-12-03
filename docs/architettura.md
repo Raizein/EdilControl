@@ -11,7 +11,7 @@ la versione reale su Supabase + Vercel.
 | Logica di dominio | `src/features/**`: funzioni pure `(db, input, ctx) => ActionResult` | stesse regole replicate nelle RPC PostgreSQL |
 | Dati strutturati | `LocalStorageRepository` (JSON versionato, chiave `edilcontrol:db`) | PostgreSQL Supabase, tabelle con `organization_id` e RLS |
 | File | `IndexedDbBlobRepository` | Supabase Storage, bucket privati |
-| Identità | selettore di ruolo **simulato** (`edilcontrol:session`) | Supabase Auth + `profiles.user_id` |
+| Identità | selettore di ruolo **simulato** (`edilcontrol:session`) | Supabase Auth + `profiles.user_id` (**attivo** con `NEXT_PUBLIC_DEMO_MODE=false`) |
 | Autorizzazione | matrice permessi nel browser (`src/lib/permissions`) | policy RLS + controlli nelle funzioni `SECURITY DEFINER` |
 
 Le pagine (`src/app/(app)/**/page.tsx`) sono Server Components minimi che esportano
@@ -142,6 +142,34 @@ reale resta necessario.
   `SupabaseDataRepository` (load/save non implementati, lanciano un errore esplicito),
   `supabaseCommands()` con le chiamate RPC tipizzate, `SupabaseBlobRepository` per Storage.
 
+## 6bis. Autenticazione (Supabase Auth)
+
+Attiva quando `NEXT_PUBLIC_DEMO_MODE=false`. Senza URL e chiave Supabase l'app resta
+bloccata sulla pagina di accesso: non ricade mai sul selettore simulato.
+
+| File | Ruolo |
+|---|---|
+| `src/proxy.ts` + `src/lib/supabase/proxy.ts` | rinnovo della sessione a ogni richiesta (`getClaims()`), redirect a `/login?next=…` senza sessione, da `/login` all'app con sessione |
+| `src/app/(app)/layout.tsx` + `src/lib/auth/session.ts` | seconda verifica sul server: utente + profilo attivo letto via RLS; account senza profilo → schermata "Account non abilitato" |
+| `src/lib/auth/actions.ts` | Server Action `signIn`, `signOut`, `requestPasswordReset`, `updatePassword` (ognuna verifica da sé) |
+| `src/app/(auth)/…` | pagine `/login`, `/password-dimenticata`, `/aggiorna-password` |
+| `src/app/auth/confirm/route.ts` | link email (invito, recupero): `token_hash`+`type` oppure `code` |
+| `src/lib/auth/paths.ts` | percorsi pubblici e `safeRedirectPath` contro gli open redirect (test in `tests/auth-paths.test.ts`) |
+
+- Il ruolo arriva da `profiles` (RLS), lo store usa quel profilo come utente corrente e il
+  selettore di ruolo è sostituito dal menu utente (Cambia password, Esci).
+- **Stato intermedio:** i dati restano ancora quelli locali del browser finché
+  l'adattatore Supabase (punto 2 del lavoro restante) non è completato; un banner lo dichiara.
+- Messaggi d'errore che non rivelano se un'email esiste.
+
+Configurazione Supabase (Authentication):
+1. **URL Configuration** → Site URL = dominio dell'app; Redirect URLs: `https://<dominio>/auth/confirm`
+   (e `http://localhost:3000/auth/confirm` per lo sviluppo).
+2. **Email Templates** → nei modelli *Invite user* e *Reset password* usare
+   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` (rispettivamente
+   `type=recovery`): il link porta a `/aggiorna-password`.
+3. Disattivare le registrazioni libere; invitare gli utenti e collegarli a `profiles.user_id`.
+
 ## 7. Messa in produzione
 
 ### GitHub
@@ -179,8 +207,7 @@ Repository privato. `.env.local` è ignorato; `.env.example` è versionato.
 
 ## 8. Lavoro restante per la versione reale
 
-1. Login con Supabase Auth (pagina di accesso, `proxy.ts` per il rinnovo della sessione,
-   logout), al posto del selettore di ruolo.
+1. ~~Login con Supabase Auth~~ — fatto (§ 6bis); da collaudare su un progetto reale.
 2. Completare `SupabaseDataRepository.load()` (lettura tabelle → modello di dominio) e
    sostituire nello store le azioni critiche con `supabaseCommands()`; le altre scritture
    via insert/update soggetti a RLS.

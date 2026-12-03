@@ -60,7 +60,7 @@ Per provare la versione ottimizzata di produzione: `npm run build` e poi `npm ru
 | Persistenza | Reale ma **locale**: localStorage versionato con migrazioni; foto e file in IndexedDB |
 | Calcolo giacenze | Reale: giacenza derivata dai movimenti, mai negativa, operazioni idempotenti |
 | Permessi per ruolo | Applicati nella UI e nei servizi di dominio **nel browser**: utili per la demo, **non** una protezione |
-| Autenticazione / multiutente | **Non presente.** Selettore di ruolo simulato |
+| Autenticazione / multiutente | Demo: selettore di ruolo simulato. Con `NEXT_PUBLIC_DEMO_MODE=false`: **login Supabase Auth** (dati ancora locali finché l'adattatore non è collegato) |
 | Invio ordini ai fornitori | **Non presente.** "Segna come inviato" cambia solo lo stato; nessuna email/PEC |
 | Presenze | Le ore sono quelle dichiarate nei rapportini: **non** sono rilevazioni certificate. Nessuna elaborazione paghe |
 | Costi | Stime gestionali su dati dimostrativi, **non** dati contabili certificati |
