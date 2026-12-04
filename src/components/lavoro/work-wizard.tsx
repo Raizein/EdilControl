@@ -370,7 +370,6 @@ export function WorkWizard() {
               className="mt-2 text-base md:text-sm"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "errore-passo" : undefined}
-              autoFocus
             />
             <p className="mt-1 text-right text-xs text-muted-foreground">{description.trim().length}/1000</p>
             <label htmlFor="note" className="mt-3 block text-sm font-medium">
@@ -599,7 +598,7 @@ export function WorkWizard() {
       </section>
 
       {/* Barra azioni: su smartphone resta sopra la navigazione, a portata di pollice. */}
-      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-white/95 px-3 py-3 lg:static lg:mt-4 lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 px-3 py-3 lg:static lg:mt-4 lg:border-0 lg:bg-transparent lg:p-0">
         <div className="mx-auto grid max-w-xl grid-cols-[auto_1fr] gap-2">
           <Button type="button" variant="outline" size="lg" onClick={back}>
             <ArrowLeft /> {step === 0 ? "Esci" : "Indietro"}

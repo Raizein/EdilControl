@@ -1,9 +1,28 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/store/hooks";
-import { AdminDashboard } from "./admin-dashboard";
-import { ForemanHome } from "./foreman-home";
-import { WorkerHome } from "./worker-home";
+
+function HomeLoading() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Caricamento della home">
+      <Skeleton className="h-8 w-60" />
+      <Skeleton className="h-4 w-72 max-w-full" />
+      <Skeleton className="h-32" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-24" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Ogni ruolo vede una sola home: le altre due (e i grafici del titolare) non vengono scaricate.
+const AdminDashboard = dynamic(() => import("./admin-dashboard").then((m) => m.AdminDashboard), { loading: HomeLoading });
+const ForemanHome = dynamic(() => import("./foreman-home").then((m) => m.ForemanHome), { loading: HomeLoading });
+const WorkerHome = dynamic(() => import("./worker-home").then((m) => m.WorkerHome), { loading: HomeLoading });
 
 /**
  * Tre esperienze distinte sullo stesso prodotto:

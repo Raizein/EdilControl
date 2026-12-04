@@ -203,7 +203,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
 // ---------------------------------------------------------------------------
 
 const BAR_BY_STATUS: Record<Activity["status"], string> = {
-  da_iniziare: "bg-slate-300",
+  da_iniziare: "bg-neutral-ink/35",
   in_corso: "bg-navy-2",
   bloccata: "bg-danger",
   completata: "bg-success",
@@ -224,7 +224,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[640px]">
-        <div className="mb-1 flex justify-between pl-[34%] text-[0.68rem] text-muted-foreground tabular">
+        <div className="mb-1 flex justify-between pl-[34%] text-xs text-muted-foreground tabular">
           <span>{formatDate(start)}</span>
           <span>{formatDate(end)}</span>
         </div>
@@ -232,7 +232,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
           {todayPct >= 0 && todayPct <= 100 && (
             <div className="pointer-events-none absolute inset-y-0 left-[34%] right-0">
               <div className="absolute inset-y-0 w-px bg-amber" style={{ left: `${todayPct}%` }}>
-                <span className="absolute -top-0.5 left-1 rounded-sm bg-amber px-1 text-[0.6rem] font-semibold text-white">Oggi</span>
+                <span className="absolute -top-0.5 left-1 rounded-sm bg-amber px-1 text-xs leading-4 font-semibold text-navy">Oggi</span>
               </div>
             </div>
           )}
@@ -243,7 +243,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
                 <li key={a.id} className="flex items-center gap-2">
                   <div className="w-[34%] min-w-0 pr-2">
                     <p className="truncate text-xs font-medium">{a.title}</p>
-                    <p className="truncate text-[0.68rem] text-muted-foreground">{formatDate(a.startDate, "dd/MM")} – {formatDate(a.dueDate, "dd/MM")}</p>
+                    <p className="truncate text-xs text-muted-foreground">{formatDate(a.startDate, "dd/MM")} – {formatDate(a.dueDate, "dd/MM")}</p>
                   </div>
                   <div className="relative h-5 flex-1 rounded-sm bg-muted/60">
                     <div
@@ -260,7 +260,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
             })}
           </ul>
         </div>
-        <div className="mt-3 flex flex-wrap gap-3 pl-[34%] text-[0.68rem] text-muted-foreground">
+        <div className="mt-3 flex flex-wrap gap-3 pl-[34%] text-xs text-muted-foreground">
           {(Object.keys(BAR_BY_STATUS) as Activity["status"][]).map((s) => (
             <span key={s} className="flex items-center gap-1"><span className={cn("size-2.5 rounded-sm", BAR_BY_STATUS[s])} />{ACTIVITY_STATUS[s].label}</span>
           ))}
@@ -701,7 +701,7 @@ export function CostsPanel({ site, now }: { site: Site; now: Date }) {
           <div key={t.label} className="rounded-lg border bg-card p-3">
             <p className="text-xs text-muted-foreground">{t.label}</p>
             <p className={cn("mt-1 text-lg font-semibold text-navy tabular", t.tone)}>{t.value}</p>
-            {t.hint && <p className="mt-0.5 text-[0.7rem] text-muted-foreground">{t.hint}</p>}
+            {t.hint && <p className="mt-0.5 text-xs text-muted-foreground">{t.hint}</p>}
           </div>
         ))}
       </div>

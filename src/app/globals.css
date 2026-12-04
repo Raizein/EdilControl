@@ -21,6 +21,11 @@
   --color-navy-2: var(--navy-2);
   --color-amber: var(--amber);
   --color-amber-soft: var(--amber-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-navy-soft: var(--navy-soft);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-ink: var(--neutral-ink);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -76,6 +81,13 @@
   --navy-2: #24384d;
   --amber: #d99a36;
   --amber-soft: #fbf1e1;
+  /* Ambra scurito per testo e icone su bianco/amber-soft (≥ 4.7:1): l'ambra pura non regge come testo. */
+  --amber-ink: #94600f;
+  /* Superfici tenui: badge navy, intestazioni di tabella, toni neutri. */
+  --navy-soft: #e6eaf0;
+  --surface-subtle: #f8f9fb;
+  --neutral-soft: #eef1f4;
+  --neutral-ink: #4b5768;
   --success: #276b4d;
   --success-soft: #e6f2ec;
   --warning: #9a4e12;
@@ -103,7 +115,8 @@
   --accent-foreground: #172638;
   --destructive: #b4413a;
   --border: #e1e5ea;
-  --input: #a3adb9;
+  /* Bordo dei controlli (campi, select, checkbox): ≥ 3:1 su bianco e su #F5F6F8 (WCAG 1.4.11). */
+  --input: #848e9c;
   --ring: #94600f;
   --chart-1: #172638;
   --chart-2: #d99a36;
@@ -141,9 +154,17 @@
   html {
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
-    /* Gli elementi messi a fuoco non finiscono sotto header o bottom nav. */
-    scroll-padding-top: 6rem;
-    scroll-padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 1rem);
+    /*
+     * Gli elementi messi a fuoco non finiscono sotto la testata sticky, la bottom nav
+     * o la barra azioni fissa dei moduli (WCAG 2.4.11).
+     */
+    scroll-padding-top: calc(5rem + env(safe-area-inset-top));
+    scroll-padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 5.5rem);
+  }
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-bottom: 1.5rem;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -200,4 +221,20 @@
 
 @utility scrollbar-thin {
   scrollbar-width: thin;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Numero grande di indicatori e riepiloghi: cifre tabellari, peso 600, interlinea compatta. */
+@utility text-kpi {
+  font-size: 1.625rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
 }

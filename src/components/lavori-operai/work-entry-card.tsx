@@ -54,7 +54,7 @@ export function WorkEntryCard({ db, entry, perspective }: { db: DemoDatabase; en
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {perspective === "staff" ? <StatusBadge def={WORK_ENTRY_STATUS[entry.status]} /> : <StatusBadge def={WORKER_ENTRY_STATE[workerState]} />}
-          {unseen && <span className="text-[0.6875rem] font-semibold tracking-wide text-[#94600f] uppercase">Nuova</span>}
+          {unseen && <span className="text-xs font-semibold tracking-wide text-amber-ink uppercase">Nuova</span>}
         </div>
       </div>
 

@@ -55,8 +55,8 @@ export function PhotoThumb({ photo, className, onClick }: { photo: PhotoLike; cl
         <img src={url} alt={photo.caption || "Fotografia di cantiere"} className="size-full object-cover" />
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-1 bg-[repeating-linear-gradient(135deg,#eef1f4_0,#eef1f4_10px,#e6eaee_10px,#e6eaee_20px)] p-2 text-center">
-          <ImageIcon className="size-5 text-slate-400" aria-hidden />
-          <span className="text-[0.6875rem] font-medium tracking-wide text-slate-600 uppercase">
+          <ImageIcon className="size-5 text-muted-foreground" aria-hidden />
+          <span className="text-xs font-medium tracking-wide text-neutral-ink uppercase">
             {isPlaceholder ? "Foto dimostrativa" : missing ? "File non disponibile" : "Caricamento…"}
           </span>
         </div>

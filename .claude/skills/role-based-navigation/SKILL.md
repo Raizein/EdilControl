@@ -15,25 +15,34 @@ Ogni ruolo vede solo ciò che gli serve, raggruppato in modo stabile: direzione 
 - Home per ruolo: `src/components/dashboard/dashboard-switch.tsx`.
 
 ## Struttura dei gruppi
+Menu raggruppato per flusso di lavoro (titolare e capocantiere vedono le voci consentite dai permessi):
+
 | Gruppo | Voci |
 |---|---|
-| Direzione | Panoramica, Cantieri, Report e statistiche, Costi e contabilità |
-| Operatività | Rapportini, Attività, Richieste materiali |
-| Risorse | Magazzino, Acquisti e ordini, Fornitori, Personale, Mezzi e attrezzature |
-| Documenti | Archivio documentale, Scadenze |
-| Azienda | Notifiche, Impostazioni, Gestione utenti, Assistente (pianificato) |
+| Operatività | Panoramica (capocantiere: Home), Cantieri (capocantiere: I miei cantieri), Attività, Rapportini, Lavori degli operai (contatore da verificare), Segnalazioni |
+| Materiali | Richieste materiali, Magazzino, Acquisti e ordini, Fornitori |
+| Risorse | Personale, Mezzi e attrezzature, Archivio documentale, Scadenze |
+| Direzione (capocantiere: Strumenti) | Report e statistiche, Costi e contabilità, Assistente digitale |
+| Azienda (capocantiere: Account) | Notifiche (contatore non lette), Profilo (solo capocantiere), Impostazioni, Gestione utenti |
+| Il mio lavoro (operaio) | Home, Le mie attività, I miei lavori (contatore da correggere), Il mio cantiere, Segnalazioni, Assistente digitale |
+| Account (operaio) | Notifiche, Profilo |
 
-Bottom nav mobile (max 5, con etichetta):
-- Titolare: Home, Cantieri, Richieste, Magazzino, Altro (apre il menu).
-- Capocantiere: Home, Cantiere, Rapportini, Richieste, Altro.
-- Operaio: Home, Cantiere, Attività, Segnalazioni, Profilo.
+L'operaio ha anche il pulsante "Registra lavoro" in cima al menu.
+
+Bottom nav mobile (max 5, sempre con etichetta, scelte per frequenza d'uso):
+- Titolare: Home, Cantieri, Richieste, Lavori (contatore), Altro (apre il menu completo).
+- Capocantiere: Home, Attività, Lavori (contatore), Rapportini, Altro.
+- Operaio: Home, Attività, Registra (al centro, in evidenza), I miei lavori (contatore), Altro.
+
+Breadcrumb: `SEGMENT_LABELS` più `SEGMENT_LABELS_BY_ROLE` (le stesse parole del menu di quel ruolo).
 
 ## Regole operative
 1. Un gruppo senza voci visibili non si mostra.
 2. Una voce visibile deve portare a una pagina che il ruolo può usare (niente "Accesso negato" dal menu).
 3. Etichette brevi, sostantivi, in italiano; titolo del gruppo in maiuscoletto.
 4. La voce attiva è indicata con colore + barra ambra + `aria-current="page"`.
-5. Nuove pagine: aggiungi l'etichetta in `SEGMENT_LABELS` per il breadcrumb.
+5. Nuove pagine: aggiungi l'etichetta in `SEGMENT_LABELS` (e in `SEGMENT_LABELS_BY_ROLE` se il menu del ruolo usa parole diverse).
+6. Le home iniziano con la coda "Da gestire" (`AttentionList`): ogni voce porta all'elenco già filtrato.
 
 ## Checklist
 - [ ] Per ciascun ruolo demo (Simulazione ruolo) ogni voce apre una pagina utilizzabile.

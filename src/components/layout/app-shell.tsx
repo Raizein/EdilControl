@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import { FlaskConical, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { appStore } from "@/store/app-store";
 import { useAppState, useCurrentUser } from "@/store/hooks";
@@ -16,23 +16,29 @@ import { Header } from "./header";
 import { SidebarNav, isActivePath, useMobileNav, useNavCounters } from "./sidebar-nav";
 import { DemoTour } from "./demo-tour";
 
+/**
+ * Striscia informativa sopra la testata: dichiara che i dati sono dimostrativi (o locali)
+ * senza occupare la parte fissa dello schermo. Tono tenue, testo ambra scuro (4,8:1).
+ */
 function DemoBanner() {
   const user = useCurrentUser();
+  const base = "flex min-h-8 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border-b border-amber/30 bg-amber-soft px-3 py-1 text-center text-xs font-medium text-amber-ink";
   if (isAuthEnabled) {
     // Accesso reale, ma i dati non arrivano ancora da Supabase (adattatore non collegato).
     return (
-      <div className="flex items-center justify-center gap-2 bg-amber px-3 py-1 text-center text-xs font-semibold tracking-wide text-navy uppercase">
-        <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-        <span>Dati di prova locali</span>
-        <span className="hidden font-medium normal-case sm:inline">· archivio Supabase non ancora collegato: non inserire dati reali</span>
+      <div className={base} role="note">
+        <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+        <span className="font-semibold">Dati di prova locali</span>
+        <span className="hidden sm:inline">· archivio Supabase non ancora collegato: non inserire dati reali</span>
       </div>
     );
   }
   return (
-    <div className="flex items-center justify-center gap-2 bg-amber px-3 py-1 text-center text-xs font-semibold tracking-wide text-navy uppercase">
-      <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-      <span>Modalità demo — dati dimostrativi</span>
-      <span className="hidden font-medium normal-case sm:inline">· Ruolo simulato: {ROLE_LABELS[user.role]}</span>
+    <div className={base} role="note">
+      <FlaskConical className="size-3.5 shrink-0" aria-hidden />
+      <span className="font-semibold">Demo · dati dimostrativi</span>
+      <span className="hidden sm:inline">· ruolo simulato: {ROLE_LABELS[user.role]}</span>
+      <span aria-hidden className="hidden sm:inline">·</span>
       <DemoTour />
     </div>
   );
@@ -40,7 +46,8 @@ function DemoBanner() {
 
 /**
  * Bottom navigation per ruolo (mobile e app installata): massimo cinque voci con etichetta,
- * altezza 64px, rispetta la safe area inferiore. "Altro" apre il menu completo.
+ * altezza 64px, safe area inferiore. "Altro" apre il menu completo. La voce `accent`
+ * (es. "Registra" per l'operaio) è resa come pulsante principale.
  */
 function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
@@ -49,37 +56,63 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const matches = items.flatMap((i) => (i.kind === "link" ? [i.match] : []));
 
   return (
-    <nav className="pb-safe px-safe fixed inset-x-0 bottom-0 z-30 border-t bg-white lg:hidden" aria-label="Navigazione rapida">
+    <nav className="pb-safe px-safe fixed inset-x-0 bottom-0 z-30 border-t bg-card lg:hidden" aria-label="Navigazione rapida">
       <ul className="grid h-[var(--mobile-nav-h)]" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((i) => {
           const Icon = i.icon;
           const base =
-            "relative flex h-full w-full flex-col items-center justify-center gap-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+            "relative flex h-full w-full flex-col items-center justify-center gap-1 text-xs leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
           if (i.kind === "menu") {
             return (
               <li key="menu">
-                <button type="button" onClick={onOpenMenu} className={cn(base, "font-medium text-muted-foreground")} aria-haspopup="dialog">
-                  <Icon className="size-5" aria-hidden />
+                <button type="button" onClick={onOpenMenu} className={cn(base, "font-medium text-muted-foreground active:bg-muted/60")} aria-haspopup="dialog">
+                  <Icon className="size-[1.375rem]" aria-hidden />
                   {i.label}
                 </button>
               </li>
             );
           }
           const active = isActivePath(pathname, i.match, matches);
+          const count = i.counter ? counters[i.counter] : 0;
+          if (i.accent) {
+            return (
+              <li key={i.href}>
+                <Link href={i.href} className={cn(base, "font-semibold text-navy")} aria-current={active ? "page" : undefined}>
+                  <span
+                    className={cn(
+                      "flex h-9 w-14 items-center justify-center rounded-lg bg-navy text-amber shadow-xs transition-colors active:bg-navy-2",
+                      active && "ring-2 ring-amber ring-offset-2 ring-offset-card",
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden strokeWidth={2.25} />
+                  </span>
+                  {i.label}
+                </Link>
+              </li>
+            );
+          }
           return (
             <li key={i.href}>
-              <Link href={i.href} className={cn(base, active ? "font-semibold text-navy" : "font-medium text-muted-foreground")} aria-current={active ? "page" : undefined}>
-                {active && <span className="absolute inset-x-5 top-0 h-[3px] rounded-b bg-amber" aria-hidden />}
+              <Link
+                href={i.href}
+                className={cn(base, active ? "font-semibold text-navy" : "font-medium text-muted-foreground active:bg-muted/60")}
+                aria-current={active ? "page" : undefined}
+              >
+                {active && <span className="absolute inset-x-4 top-0 h-[3px] rounded-b bg-amber" aria-hidden />}
                 <span className="relative">
-                  <Icon className="size-5" aria-hidden strokeWidth={active ? 2.25 : 2} />
-                  {i.counter && counters[i.counter] > 0 && (
-                    <span className="tabular absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-amber px-1 text-center text-[0.6875rem] leading-4 font-semibold text-navy">
-                      {counters[i.counter]}
+                  <Icon className="size-[1.375rem]" aria-hidden strokeWidth={active ? 2.25 : 2} />
+                  {count > 0 && (
+                    <span className="tabular absolute -top-2 -right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-xs leading-none font-semibold text-navy ring-2 ring-card">
+                      {count > 99 ? "99+" : count}
                     </span>
                   )}
                 </span>
-                {i.label}
-                {i.counter && counters[i.counter] > 0 && <span className="sr-only">: {counters[i.counter]} {i.counter === "work-pending" ? "da verificare" : "da correggere"}</span>}
+                <span className="max-w-full truncate px-0.5">{i.label}</span>
+                {count > 0 && (
+                  <span className="sr-only">
+                    : {count} {i.counter === "work-pending" ? "da verificare" : i.counter === "work-to-fix" ? "da correggere" : "non lette"}
+                  </span>
+                )}
               </Link>
             </li>
           );
@@ -89,23 +122,29 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   );
 }
 
+/**
+ * Scheletro di caricamento con le stesse misure del layout reale (sidebar, banner, testata,
+ * contenuto, bottom nav): nessun salto quando i dati locali sono pronti.
+ */
 function LoadingShell() {
   return (
     <div className="flex min-h-dvh">
       <div className="hidden w-64 shrink-0 bg-sidebar lg:block" />
-      <div className="flex-1">
-        <div className="h-6 bg-amber" />
-        <div className="h-16 border-b bg-white" />
-        <div className="space-y-4 p-6" aria-busy="true" aria-label="Caricamento dati">
-          <Skeleton className="h-8 w-64" />
+      <div className="min-w-0 flex-1">
+        <div className="h-14 border-b bg-card md:h-16" />
+        <div className="h-8 border-b border-amber/30 bg-amber-soft" />
+        <div className="mx-auto w-full max-w-[1440px] space-y-4 px-3 pt-4 md:px-6 md:pt-6" aria-busy="true" aria-label="Caricamento dati">
+          <Skeleton className="h-7 w-56 md:h-8" />
+          <Skeleton className="h-4 w-72 max-w-full" />
+          <Skeleton className="h-36" />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-28" />
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-24" />
             ))}
           </div>
-          <Skeleton className="h-72" />
         </div>
       </div>
+      <div className="pb-safe fixed inset-x-0 bottom-0 h-[var(--mobile-nav-h)] border-t bg-card lg:hidden" />
     </div>
   );
 }
@@ -145,7 +184,7 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
 
   if (state.status === "error") {
     return (
-      <div className="mx-auto mt-20 max-w-md rounded-lg border bg-card p-6 text-center">
+      <div role="alert" className="mx-auto mt-20 max-w-md rounded-lg border border-danger/30 bg-card p-6 text-center">
         <h1 className="text-base font-semibold text-navy">Impossibile avviare la demo</h1>
         <p className="mt-2 text-sm text-muted-foreground">{state.error}. Verifica che il browser consenta l&apos;archiviazione locale (localStorage).</p>
       </div>
@@ -157,28 +196,31 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
     <div className="flex min-h-dvh">
       <a
         href="#contenuto"
-        className="sr-only z-50 rounded-md bg-navy px-4 py-2 text-sm font-medium text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:outline-2 focus:outline-amber"
+        className="sr-only z-50 rounded-md bg-navy px-4 py-2 text-sm font-medium text-white focus:not-sr-only focus:fixed focus:top-[calc(0.75rem+env(safe-area-inset-top))] focus:left-3 focus:outline-2 focus:outline-amber"
       >
         Vai al contenuto
       </a>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">
+      <div className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">
         <SidebarNav />
-      </aside>
+      </div>
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        {/* Banner demo e testata restano visibili anche nell'app installata (safe area superiore). */}
-        <div className="pt-safe px-safe sticky top-0 z-30 bg-white">
-          <DemoBanner />
+        {/* Testata fissa (safe area superiore nell'app installata); la striscia demo sotto scorre via. */}
+        <div className="pt-safe px-safe sticky top-0 z-30 bg-card">
           <Header menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
+        </div>
+        <div className="px-safe bg-amber-soft">
+          <DemoBanner />
         </div>
         <main
           id="contenuto"
           tabIndex={-1}
-          className="pb-mobile-nav mx-auto w-full max-w-[1440px] flex-1 px-3 pt-4 outline-none md:px-6 md:pt-6 lg:pb-10"
+          className="pb-mobile-nav px-safe mx-auto w-full max-w-[1440px] flex-1 outline-none lg:pb-12"
         >
-          {children}
+          <div className="px-3 pt-4 md:px-6 md:pt-6">{children}</div>
         </main>
       </div>
       <MobileNav onOpenMenu={() => setMenuOpen(true)} />
     </div>
   );
 }
+

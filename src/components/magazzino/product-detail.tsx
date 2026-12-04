@@ -205,7 +205,7 @@ export function ProductDetail({ id }: { id: string }) {
                         <span className="shrink-0 font-medium tabular">{formatQty(r.net, product.unit)}</span>
                       </div>
                       <ProgressBar value={(Math.max(0, r.net) / maxNet) * 100} className="mt-1.5" />
-                      <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         Scaricati {formatQty(r.issued, product.unit)}{r.returned ? ` · resi ${formatQty(r.returned, product.unit)}` : ""}
                         {showMoney ? ` · ${formatCurrency(r.value)}` : ""}
                       </p>

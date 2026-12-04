@@ -67,7 +67,7 @@ export function EquipmentDetail({ id }: { id: string }) {
               {can("costs.view") && (
                 <InfoItem label="Costo giornaliero indicativo">
                   {formatCurrency(eq.dailyCost)}
-                  <span className="block text-[0.7rem] font-normal text-muted-foreground">Stima interna per il controllo costi</span>
+                  <span className="block text-xs font-normal text-muted-foreground">Stima interna per il controllo costi</span>
                 </InfoItem>
               )}
             </dl>
@@ -97,7 +97,7 @@ export function EquipmentDetail({ id }: { id: string }) {
                       </div>
                       <div className="text-right">
                         <p className="text-xs tabular">{formatDate(h.startDate)} → {h.endDate ? formatDate(h.endDate) : "oggi"}</p>
-                        <p className="text-[0.7rem] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {days} {days === 1 ? "giorno" : "giorni"}
                           {can("costs.view") ? ` · stima ${formatCurrency(days * eq.dailyCost)}` : ""}
                         </p>

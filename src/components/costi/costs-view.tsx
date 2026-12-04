@@ -293,7 +293,7 @@ export function CostsView() {
               <dd className="mt-0.5 text-muted-foreground">Previsto = importo contrattuale − budget. Proiettato = importo contrattuale − costi totali ÷ avanzamento dichiarato: proiezione lineare, calcolata solo su “Tutto il periodo”.</dd>
             </div>
           </dl>
-          <p className="mt-3 rounded-md bg-amber-soft px-3 py-2 text-xs text-[#7a4f0e]">
+          <p className="mt-3 rounded-md bg-amber-soft px-3 py-2 text-xs text-amber-ink">
             Dati dimostrativi a fini gestionali: non sono dati contabili certificati e non sostituiscono la contabilità aziendale o la consulenza del commercialista.
           </p>
         </SectionCard>

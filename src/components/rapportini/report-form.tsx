@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Lock, Plus, Send, Trash2, Users } from "lucide-react";
+import { Lock, Plus, Send, Trash2, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,13 +18,21 @@ import { postedLines, saveReportDraft, submitReport, type PostedLine, submittedM
 import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
 import { WorkEntriesImport } from "@/components/rapportini/work-entries-import";
 import { importableWorkEntries } from "@/features/worker/service";
-import { userName } from "@/lib/domain/core";
+import {
+  applyImportPlan,
+  applyRemovalPlan,
+  planWorkEntryImport,
+  planWorkEntryRemoval,
+  type ImportedLines,
+  type ImportFormAdapter,
+} from "@/features/reports/work-entry-import";
+import { directUnloadOverlaps } from "@/features/reports/direct-unload-check";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
 import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
 import { todayISO } from "@/lib/utils/dates";
-import { formatQty } from "@/lib/utils/format";
+import { formatDate, formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -70,16 +78,6 @@ function initialValues(report: DailyReport | undefined, siteId: string | null): 
  * "Salva bozza" accetta dati incompleti; "Invia" applica la validazione completa
  * e, nella stessa operazione, scarica dal magazzino i materiali "da magazzino".
  */
-/** Righe inserite nel form da una registrazione dell'operaio (per poterle togliere insieme). */
-interface ImportedLines {
-  workLineIds: string[];
-  materialLineIds: string[];
-  photoIds: string[];
-  employeeId: string;
-  hours: number;
-  problems: string;
-}
-
 export function ReportForm({ report, defaultSiteId, importIds }: { report?: DailyReport; defaultSiteId?: string | null; importIds?: string[] }) {
   const db = useDb();
   const router = useRouter();
@@ -133,6 +131,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const watchedWorkers = useWatch({ control, name: "workers" });
   const watchedMaterials = useWatch({ control, name: "materials" });
   const incidentOccurred = useWatch({ control, name: "incident.occurred" });
+  const reportDate = useWatch({ control, name: "date" });
 
   const stock = useMemo(() => buildStockIndex(db.movements), [db.movements]);
   const activeEmployees = db.employees.filter((e) => e.status !== "non_attivo");
@@ -143,114 +142,77 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const totalHours = (watchedWorkers ?? []).reduce((s, w) => s + (Number.isFinite(w.hours) ? w.hours : 0), 0);
   const posted = useMemo(() => (reportId ? postedLines(db, reportId) : new Map<string, PostedLine>()), [db, reportId]);
   const postedIds = new Set((report?.materials ?? []).filter((m) => m.movementId).map((m) => m.id));
+  // Possibile doppio scarico con «Materiale usato» (solo avviso: nessuna modifica automatica)
+  const unloadOverlaps = useMemo(
+    () => directUnloadOverlaps(db, { siteId, date: reportDate, materials: watchedMaterials ?? [] }),
+    [db, siteId, reportDate, watchedMaterials],
+  );
   const siteLocked = postedIds.size > 0;
 
   const linkedOnSite = (site: string) => linkedIds.filter((id) => db.workEntries.find((w) => w.id === id)?.siteId === site);
 
+  /** Operazioni di react-hook-form usate per applicare i piani di importazione/rimozione. */
+  const formAdapter: ImportFormAdapter = {
+    removeWorks: (idx) => works.remove(idx),
+    appendWork: (line) => works.append(line, { shouldFocus: false }),
+    appendMaterial: (line) => materials.append(line, { shouldFocus: false }),
+    removeMaterials: (idx) => materials.remove(idx),
+    setWorkerHours: (index, hours) => setValue(`workers.${index}.hours`, hours, { shouldDirty: true }),
+    appendWorker: (worker) => workers.append(worker),
+    removeWorker: (index) => workers.remove(index),
+    setProblems: (text) => setValue("problems", text, { shouldDirty: true }),
+  };
+
   /**
-   * Inserisce nel form una registrazione confermata: lavorazione, ore dell'operaio, materiali
+   * Inserisce nel form registrazioni confermate: lavorazione, ore dell'operaio, materiali
    * (da magazzino: lo scarico avverrà solo all'invio del rapportino), note e foto.
    * La registrazione resta collegata al rapportino: non può essere importata due volte.
+   * La logica è in `planWorkEntryImport` (verificata dai test).
    */
   const importEntries = (entries: WorkEntry[]) => {
-    const relink = entries.filter((e) => !linkedIds.includes(e.id) && detached.includes(e.id));
-    const fresh = entries.filter((e) => !linkedIds.includes(e.id) && !detached.includes(e.id));
-    if (relink.length) {
-      setLinkedIds((prev) => [...prev, ...relink.map((e) => e.id)]);
-      setDetached((prev) => prev.filter((x) => !relink.some((e) => e.id === x)));
-      if (!fresh.length) {
-        setImportNotice(
-          `${relink.map((e) => e.number).join(", ")} di nuovo collegat${relink.length === 1 ? "a" : "e"}: le righe erano già nel rapportino, non sono state aggiunte di nuovo.`,
-        );
-        return;
-      }
-    }
-    if (!fresh.length) return;
-    // La riga vuota iniziale del nuovo rapportino viene sostituita dalle lavorazioni importate
-    const empty = getValues("works").map((w, i) => (!w.description.trim() && !w.activityId ? i : -1)).filter((i) => i >= 0);
-    if (empty.length) works.remove(empty);
-    const notes: string[] = [];
-    const nextImported: Record<string, ImportedLines> = {};
-    let photoList = photos;
-    for (const e of fresh) {
-      const activity = db.activities.find((a) => a.id === e.activityId);
-      const author = userName(db, e.authorId);
-      const workLineId = uuid();
-      works.append({ id: workLineId, description: `${activity?.title ?? "Lavorazione"}: ${e.description}`.slice(0, 500), activityId: activity?.id ?? null, quantity: null, unit: "" }, { shouldFocus: false });
-      const materialLineIds = e.materials.map((m) => {
-        const id = uuid();
-        materials.append({ id, productId: m.productId, quantity: m.quantity, source: "magazzino", warehouseId: e.warehouseId, movementId: null }, { shouldFocus: false });
-        return id;
+    const plan = planWorkEntryImport(
+      db,
+      entries,
+      { works: getValues("works"), workers: getValues("workers"), problems: getValues("problems"), photoIds: photos.map((p) => p.id) },
+      { linkedIds, detached },
+      uuid,
+    );
+    if (plan.noop) return;
+    applyImportPlan(plan, formAdapter);
+    setLinkedIds(plan.linkedIds);
+    setDetached(plan.detached);
+    if (plan.freshIds.length) {
+      const added = plan.addPhotoIds.flatMap((pid) => {
+        const p = db.photos.find((x) => x.id === pid);
+        return p ? [{ id: p.id, fileName: p.fileName, sizeBytes: p.sizeBytes, width: p.width, height: p.height, caption: p.caption, takenAt: p.takenAt, storage: p.storage, isNew: false }] : [];
       });
-      let hours = 0;
-      if (e.hours > 0) {
-        const rows = getValues("workers");
-        const idx = rows.findIndex((w) => w.employeeId === e.employeeId);
-        if (idx >= 0) {
-          const before = rows[idx].hours;
-          const after = Math.min(16, Math.round((before + e.hours) * 10) / 10);
-          hours = after - before;
-          setValue(`workers.${idx}.hours`, after, { shouldDirty: true });
-          notes.push(`${author}: ${before.toLocaleString("it-IT")} h + ${e.hours.toLocaleString("it-IT")} h = ${after.toLocaleString("it-IT")} h. Controlla le ore se avevi già inserito la squadra.`);
-        } else {
-          hours = Math.min(16, e.hours);
-          workers.append({ employeeId: e.employeeId, hours });
-        }
-      }
-      const problemsText = e.notes ? `${e.number} · ${author}: ${e.notes}` : "";
-      if (problemsText) {
-        const cur = getValues("problems");
-        setValue("problems", cur ? `${cur}
-${problemsText}` : problemsText, { shouldDirty: true });
-      }
-      const room = 12 - photoList.length;
-      const addPhotos = e.photoIds
-        .filter((pid) => !photoList.some((p) => p.id === pid))
-        .slice(0, Math.max(0, room))
-        .flatMap((pid) => {
-          const p = db.photos.find((x) => x.id === pid);
-          return p ? [{ id: p.id, fileName: p.fileName, sizeBytes: p.sizeBytes, width: p.width, height: p.height, caption: p.caption, takenAt: p.takenAt, storage: p.storage, isNew: false }] : [];
-        });
-      if (addPhotos.length < e.photoIds.length) notes.push(`${e.number}: non tutte le foto sono state allegate (massimo 12 per rapportino); restano visibili nella registrazione.`);
-      photoList = [...photoList, ...addPhotos];
-      nextImported[e.id] = { workLineIds: [workLineId], materialLineIds, photoIds: addPhotos.map((p) => p.id), employeeId: e.employeeId, hours, problems: problemsText };
+      setPhotos([...photos, ...added]);
+      setImported((prev) => ({ ...prev, ...plan.imported }));
+      clearErrors(["workers", "works"]);
     }
-    setPhotos(photoList);
-    setImported((prev) => ({ ...prev, ...nextImported }));
-    setLinkedIds((prev) => [...prev, ...fresh.map((e) => e.id)]);
-    clearErrors(["workers", "works"]);
-    setImportNotice(notes.length ? notes.join(" ") : null);
+    if (plan.notice !== undefined) setImportNotice(plan.notice);
   };
 
   /** Toglie la registrazione dal rapportino e, se inserite ora, anche le righe che aveva aggiunto. */
   const removeEntry = (id: string) => {
-    const lines = imported[id];
-    if (lines) {
-      const wIdx = getValues("works").map((w, i) => (lines.workLineIds.includes(w.id) ? i : -1)).filter((i) => i >= 0);
-      if (wIdx.length) works.remove(wIdx);
-      const mIdx = getValues("materials").map((m, i) => (lines.materialLineIds.includes(m.id) ? i : -1)).filter((i) => i >= 0);
-      if (mIdx.length) materials.remove(mIdx);
-      if (lines.hours > 0) {
-        const rows = getValues("workers");
-        const idx = rows.findIndex((w) => w.employeeId === lines.employeeId);
-        if (idx >= 0) {
-          const left = Math.round((rows[idx].hours - lines.hours) * 10) / 10;
-          if (left > 0) setValue(`workers.${idx}.hours`, left, { shouldDirty: true });
-          else workers.remove(idx);
-        }
-      }
-      if (lines.problems) setValue("problems", getValues("problems").split("\n").filter((l) => l !== lines.problems).join("\n"), { shouldDirty: true });
-      if (lines.photoIds.length) setPhotos((prev) => prev.filter((p) => !lines.photoIds.includes(p.id)));
+    const plan = planWorkEntryRemoval(
+      id,
+      imported,
+      { works: getValues("works"), materials: getValues("materials"), workers: getValues("workers"), problems: getValues("problems") },
+      linkedIds,
+    );
+    applyRemovalPlan(plan, formAdapter);
+    if (plan.detach) {
+      setDetached((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    } else {
+      if (plan.removePhotoIds.length) setPhotos((prev) => prev.filter((p) => !plan.removePhotoIds.includes(p.id)));
       setImported((prev) => {
         const next = { ...prev };
         delete next[id];
         return next;
       });
-      setImportNotice(null);
-    } else {
-      setDetached((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      setImportNotice("Registrazione tolta. Le righe inserite in precedenza restano nel rapportino: toglile a mano se non servono.");
     }
+    setImportNotice(plan.notice);
     setLinkedIds((prev) => prev.filter((x) => x !== id));
   };
 
@@ -426,11 +388,11 @@ ${problemsText}` : problemsText, { shouldDirty: true });
                     </Select>
                   )}
                 />
-                {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
+                {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
                 </div>
                 <div>
                   <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`workers.${i}.hours`))} />
-                  {rowError(`workers.${i}.hours`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`workers.${i}.hours`)}</p>}
+                  {rowError(`workers.${i}.hours`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.hours`)}</p>}
                 </div>
                 <Button type="button" variant="ghost" size="icon" onClick={() => workers.remove(i)} aria-label="Rimuovi persona"><Trash2 className="text-muted-foreground" /></Button>
               </li>
@@ -520,7 +482,7 @@ ${problemsText}` : problemsText, { shouldDirty: true });
                       <Input type="number" inputMode="decimal" step="any" min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
-                    {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`materials.${i}.quantity`)}</p>}
+                    {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-xs text-danger">{rowError(`materials.${i}.quantity`)}</p>}
                   </div>
                   <Controller
                     control={control}
@@ -563,6 +525,26 @@ ${problemsText}` : problemsText, { shouldDirty: true });
                     <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">Nessun movimento di magazzino</p>
                   )}
                 </div>
+                {!locked && line?.source === "magazzino" && product && unloadOverlaps.has(line.id) && (
+                  <div role="status" className="flex flex-col gap-2 rounded-md border border-l-[3px] border-l-amber bg-white px-3 py-2 text-xs sm:flex-row sm:items-center">
+                    <p className="flex min-w-0 flex-1 gap-1.5">
+                      <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
+                      <span>
+                        <span className="font-medium">Possibile doppio scarico.</span> Il {formatDate(reportDate)} su questo cantiere risultano già scaricati{" "}
+                        {formatQty(unloadOverlaps.get(line.id)!.quantity, product.unit)} di {product.name} con «Materiale usato». Se è lo stesso materiale, indicalo come già presente in cantiere; altrimenti lascia la riga così.
+                      </span>
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => setValue(`materials.${i}.source`, "cantiere", { shouldDirty: true, shouldTouch: true })}
+                    >
+                      Segna «{MATERIAL_SOURCE.cantiere}»
+                    </Button>
+                  </div>
+                )}
                 {line?.source === "magazzino" && product && available !== null && (
                   <p className={cn("text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
                     Disponibile in magazzino: {formatQty(available, product.unit)}
@@ -620,7 +602,7 @@ ${problemsText}` : problemsText, { shouldDirty: true });
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Altre informazioni utili per il titolare" />
       </FormSection>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
         <div className="flex gap-2 lg:justify-end">
           <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
           <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
