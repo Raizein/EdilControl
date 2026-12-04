@@ -6,8 +6,8 @@ import type { AssistantAiRequest, AssistantAiResponse, AssistantAiStatus } from 
  */
 
 const ENDPOINT = "/api/assistant";
-/** Margine oltre il timeout del server (20 s). */
-const CLIENT_TIMEOUT_MS = 30_000;
+/** Margine oltre il timeout complessivo del server (45 s), entro la durata massima della funzione (60 s). */
+const CLIENT_TIMEOUT_MS = 60_000;
 
 /** Stato della configurazione AI: non chiama il modello e non consuma quota. */
 export async function fetchAiStatus(signal?: AbortSignal): Promise<AssistantAiStatus | null> {

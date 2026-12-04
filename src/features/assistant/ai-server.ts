@@ -13,7 +13,8 @@ import {
  *
  * SOLO SERVER: legge `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN`, che non hanno il
  * prefisso NEXT_PUBLIC_ e non vengono mai restituiti al browser, scritti nei log o inseriti
- * nei prompt. Nessun SDK: una sola chiamata `fetch` all'endpoint documentato.
+ * nei prompt. Nessun SDK: una sola chiamata `fetch` all'endpoint documentato, in streaming
+ * (SSE) tra server e Cloudflare; al browser arriva un'unica risposta JSON.
  *
  * Il modello non ha strumenti (nessun function calling): riceve testo e restituisce testo.
  */
@@ -22,7 +23,10 @@ if (typeof window !== "undefined") {
   throw new Error("ai-server è un modulo solo server");
 }
 
-export const AI_TIMEOUT_MS = 20_000;
+/** Attesa massima del primo contenuto generato (misurato: circa 1 s). */
+export const AI_FIRST_CONTENT_TIMEOUT_MS = 15_000;
+/** Durata massima complessiva della generazione (misurato: circa 9 s per 400 token). */
+export const AI_TOTAL_TIMEOUT_MS = 45_000;
 const RATE_PER_MINUTE_IP = 6;
 const RATE_PER_MINUTE_INSTANCE = 30;
 /** Codici Cloudflare per quota gratuita giornaliera esaurita (3036 attuale, 4006 storico). */
@@ -32,7 +36,7 @@ export interface AiServerDeps {
   env: Record<string, string | undefined>;
   fetch: typeof fetch;
   now: () => Date;
-  timeoutMs: number;
+  timeouts: { firstContentMs: number; totalMs: number };
   log: (message: string) => void;
 }
 
@@ -40,8 +44,8 @@ export const defaultDeps = (): AiServerDeps => ({
   env: process.env,
   fetch: (...args) => fetch(...args),
   now: () => new Date(),
-  timeoutMs: AI_TIMEOUT_MS,
-  // Solo codici e stati, mai credenziali o contenuti delle domande.
+  timeouts: { firstContentMs: AI_FIRST_CONTENT_TIMEOUT_MS, totalMs: AI_TOTAL_TIMEOUT_MS },
+  // Solo codici, stati, fasi e durate: mai credenziali o contenuti delle domande.
   log: (message) => console.warn(`[assistente-ai] ${message}`),
 });
 
@@ -155,63 +159,186 @@ function buildMessages(req: AssistantAiRequest) {
 // Chiamata a Cloudflare Workers AI
 // ---------------------------------------------------------------------------
 
-export type WorkersAiResult = { ok: true; text: string; truncated: boolean } | { ok: false; reason: AiUnavailableReason; status?: number; code?: number };
+/** Fase in cui la chiamata si è fermata (solo per i log). */
+export type AiCallPhase = "connessione" | "primo_contenuto" | "generazione" | "fine_stream";
+
+export type WorkersAiResult =
+  | { ok: true; text: string; truncated: boolean; elapsedMs: number }
+  | { ok: false; reason: AiUnavailableReason; status?: number; code?: number; phase: AiCallPhase; detail: string; elapsedMs: number };
 
 interface CfError {
   code?: number;
   message?: string;
 }
 
-function extractText(result: unknown): { text: string; truncated: boolean } | null {
-  if (!result || typeof result !== "object") return null;
-  const r = result as Record<string, unknown>;
-  // Formato nativo Workers AI: { response: "..." }
-  if (typeof r.response === "string") return { text: r.response, truncated: false };
-  // Formato chat completion (schema di output del modello): choices[0].message.content
-  const choice = Array.isArray(r.choices) ? (r.choices[0] as Record<string, unknown> | undefined) : undefined;
-  const message = choice?.message as Record<string, unknown> | undefined;
-  if (typeof message?.content === "string") return { text: message.content, truncated: choice?.finish_reason === "length" };
-  return null;
+function mapCfError(status: number, errors: CfError[]): { reason: AiUnavailableReason; code?: number } {
+  const code = errors.find((e) => typeof e?.code === "number")?.code;
+  const quota = QUOTA_CODES.has(code ?? -1) || errors.some((e) => /daily free allocation/i.test(e?.message ?? ""));
+  if (quota) return { reason: "quota", code };
+  if (status === 429 || code === 3040) return { reason: "busy", code };
+  if (status === 401 || status === 403) return { reason: "auth", code };
+  if (status === 408 || code === 3007) return { reason: "timeout", code };
+  return { reason: "unavailable", code };
 }
 
+/** Errori di Cloudflare: oggetto `errors: [{ code, message }]` oppure `error` (anche dentro lo stream). */
+function errorsOf(body: unknown): CfError[] {
+  if (!body || typeof body !== "object") return [];
+  const b = body as { errors?: unknown; error?: unknown };
+  if (Array.isArray(b.errors)) return b.errors as CfError[];
+  if (b.error && typeof b.error === "object") return [b.error as CfError];
+  if (typeof b.error === "string") return [{ message: b.error }];
+  return [];
+}
+
+/**
+ * Chiamata in streaming. Formato osservato in produzione (misura reale):
+ * `Content-Type: text/event-stream`, eventi `data: {"object":"chat.completion.chunk",
+ * "choices":[{"delta":{"content":"..."},"finish_reason":null}]}` e chiusura `data: [DONE]`.
+ *
+ * - Nessun contenuto entro `firstContentMs` → timeout (fase "primo_contenuto").
+ * - Generazione oltre `totalMs` → timeout (fase "generazione"): la risposta parziale non si usa.
+ * - Stream chiuso senza `[DONE]`, evento non valido o errore nello stream → fallback.
+ * - `finish_reason: "length"` → risposta restituita come troncata (non completa).
+ */
 export async function callWorkersAi(req: AssistantAiRequest, config: AiConfig, deps: AiServerDeps): Promise<WorkersAiResult> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/${AI_MODEL_ID}`;
+  const started = Date.now();
+  const elapsed = () => Date.now() - started;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deps.timeoutMs);
+  let phase: AiCallPhase = "connessione";
+  let timedOut: AiCallPhase | null = null;
+  // La fase registrata è quella in corso quando scatta il timer.
+  const onTimeout = () => {
+    timedOut = phase;
+    controller.abort();
+  };
+  const totalTimer = setTimeout(onTimeout, deps.timeouts.totalMs);
+  let firstTimer: ReturnType<typeof setTimeout> | null = setTimeout(onTimeout, deps.timeouts.firstContentMs);
+  const clearFirst = () => {
+    if (firstTimer) clearTimeout(firstTimer);
+    firstTimer = null;
+  };
+  const stop = (reason: AiUnavailableReason, detail: string, extra: { status?: number; code?: number } = {}): WorkersAiResult => ({
+    ok: false,
+    reason,
+    phase: timedOut ?? phase,
+    detail,
+    elapsedMs: elapsed(),
+    ...extra,
+  });
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
   try {
     const res = await deps.fetch(url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify({
         messages: buildMessages(req),
         max_completion_tokens: AI_LIMITS.maxOutputTokens,
         temperature: 0.2,
         // Niente ragionamento esteso: meno token generati e quindi meno Neurons consumati.
         chat_template_kwargs: { enable_thinking: false },
+        stream: true,
       }),
       signal: controller.signal,
       cache: "no-store",
     });
-    const body = (await res.json().catch(() => null)) as { success?: boolean; result?: unknown; errors?: CfError[] } | null;
-    const errors = Array.isArray(body?.errors) ? body.errors : [];
-    const code = errors.find((e) => typeof e?.code === "number")?.code;
-    if (!res.ok || body?.success === false) {
-      const quota = QUOTA_CODES.has(code ?? -1) || errors.some((e) => /daily free allocation/i.test(e?.message ?? ""));
-      let reason: AiUnavailableReason = "unavailable";
-      if (quota) reason = "quota";
-      else if (res.status === 429) reason = "busy";
-      else if (res.status === 401 || res.status === 403) reason = "auth";
-      else if (res.status === 408) reason = "timeout";
-      return { ok: false, reason, status: res.status, code };
+    phase = "primo_contenuto";
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      const mapped = mapCfError(res.status, errorsOf(body));
+      return stop(mapped.reason, "errore HTTP", { status: res.status, code: mapped.code });
     }
-    const parsed = extractText(body?.result);
-    if (!parsed || !parsed.text.trim()) return { ok: false, reason: "unavailable", status: res.status };
-    return { ok: true, text: parsed.text.trim(), truncated: parsed.truncated };
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.includes("text/event-stream") || !res.body) {
+      // Formato diverso da quello osservato: si controlla solo se è un errore dichiarato.
+      const body = await res.json().catch(() => null);
+      const errors = errorsOf(body);
+      if (errors.length) {
+        const mapped = mapCfError(res.status, errors);
+        return stop(mapped.reason, "errore nel corpo", { status: res.status, code: mapped.code });
+      }
+      return stop("unavailable", "content-type inatteso", { status: res.status });
+    }
+
+    reader = res.body.getReader();
+    // Interrompe anche una lettura in attesa (utile se il runtime non propaga il segnale al corpo).
+    const activeReader = reader;
+    controller.signal.addEventListener("abort", () => void activeReader.cancel().catch(() => undefined), { once: true });
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let text = "";
+    let finishReason: string | null = null;
+    let done = false;
+
+    const handleEvent = (data: string): WorkersAiResult | null => {
+      if (data === "[DONE]") {
+        done = true;
+        return null;
+      }
+      let chunk: unknown;
+      try {
+        chunk = JSON.parse(data);
+      } catch {
+        return stop("unavailable", "evento SSE non valido", { status: res.status });
+      }
+      const errors = errorsOf(chunk);
+      if (errors.length) {
+        const mapped = mapCfError(res.status, errors);
+        return stop(mapped.reason, "errore nello stream", { status: res.status, code: mapped.code });
+      }
+      const choice = (chunk as { choices?: { delta?: { content?: unknown }; finish_reason?: unknown }[] }).choices?.[0];
+      if (!choice) return null; // es. evento finale con soli `usage`
+      const piece = choice.delta?.content;
+      if (typeof piece === "string" && piece.length) {
+        if (!text) {
+          clearFirst();
+          phase = "generazione";
+        }
+        text += piece;
+      }
+      if (typeof choice.finish_reason === "string" && choice.finish_reason) finishReason = choice.finish_reason;
+      return null;
+    };
+
+    while (!done) {
+      const { value, done: ended } = await reader.read();
+      if (timedOut) return stop("timeout", "tempo scaduto", { status: res.status });
+      if (ended) break;
+      buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while (!done && (nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).replace(/\r$/, "");
+        buffer = buffer.slice(nl + 1);
+        // Righe vuote (separatori), commenti ":" e campi "event:"/"id:" non portano contenuto.
+        if (!line.startsWith("data:")) continue;
+        const failure = handleEvent(line.slice(5).trim());
+        if (failure) return failure;
+      }
+    }
+    if (!done) {
+      // Ultima riga senza "a capo" finale
+      const last = (buffer + decoder.decode()).trim();
+      if (last.startsWith("data:")) {
+        const failure = handleEvent(last.slice(5).trim());
+        if (failure) return failure;
+      }
+    }
+    if (timedOut) return stop("timeout", "tempo scaduto", { status: res.status });
+    phase = "fine_stream";
+    if (!done) return stop("unavailable", "stream interrotto senza [DONE]", { status: res.status });
+    if (!text.trim()) return stop("unavailable", "nessun contenuto generato", { status: res.status });
+    return { ok: true, text: text.trim(), truncated: finishReason === "length", elapsedMs: elapsed() };
   } catch (err) {
-    if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return { ok: false, reason: "timeout" };
-    return { ok: false, reason: "unavailable" };
+    if (timedOut || controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return stop("timeout", "tempo scaduto");
+    return stop("unavailable", "errore di rete");
   } finally {
-    clearTimeout(timer);
+    clearTimeout(totalTimer);
+    clearFirst();
+    if (reader) void reader.cancel().catch(() => undefined);
   }
 }
 
@@ -296,7 +423,9 @@ export async function handleAssistantPost(request: Request, deps: AiServerDeps =
 
   const result = await callWorkersAi(input, config, deps);
   if (!result.ok) {
-    deps.log(`chiamata non riuscita: motivo=${result.reason} stato=${result.status ?? "-"} codice=${result.code ?? "-"}`);
+    deps.log(
+      `chiamata non riuscita: motivo=${result.reason} fase=${result.phase} dettaglio=${result.detail} durata=${result.elapsedMs}ms stato=${result.status ?? "-"} codice=${result.code ?? "-"}`,
+    );
     // Quota esaurita: niente altri tentativi su questa istanza fino alla mezzanotte UTC.
     if (result.reason === "quota") state.quotaBlockedUntil = nextUtcMidnight(now);
     return fail(result.reason, result.reason === "busy" ? 429 : 503);

@@ -23,8 +23,13 @@ motore a regole (`src/features/assistant/engine.ts`).
 | `src/features/assistant/ai-server.ts` | Solo server. Validazione, limiti, chiamata REST, gestione errori, fallback, blocco quota fino alle 00:00 UTC. |
 | `src/features/assistant/ai-protocol.ts` | Tipi, limiti e messaggi condivisi (nessun segreto). |
 
-Parametri inviati: `messages`, `max_completion_tokens: 400`, `temperature: 0.2`,
-`chat_template_kwargs.enable_thinking: false` (niente ragionamento esteso, meno token generati).
+Parametri inviati: `messages`, `max_completion_tokens: 500`, `temperature: 0.2`,
+`chat_template_kwargs.enable_thinking: false` (niente ragionamento esteso, meno token generati),
+`stream: true`. Il server legge lo stream SSE (`chat.completion.chunk`, testo in
+`choices[0].delta.content`, chiusura `data: [DONE]`) e restituisce al browser un'unica risposta JSON.
+Limiti: 15 s per il primo contenuto, 45 s complessivi; `maxDuration` della route 60 s; timeout
+del browser 60 s. Misura reale (04/12/2026, contesto di circa 4.000 caratteri): primo contenuto
+in circa 1 s, risposta completa (400 token) in circa 9 s, circa 28 Neurons.
 Nessuno strumento (`tools`) e nessun function calling: il modello riceve testo e restituisce testo.
 
 ## Configurazione (da fare una volta)
@@ -48,7 +53,9 @@ Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabi
 | 429 con codice 3036 (quota giornaliera) | Messaggio «disponibilità gratuita di oggi terminata», niente altri tentativi fino alle 00:00 UTC (per istanza) e per il resto della sessione nel browser. |
 | 429 senza codice quota | «Servizio occupato», risposta del motore a regole. |
 | 401 / 403 | «Credenziali non valide o senza permessi», nessun nuovo tentativo nella sessione. |
-| Timeout (20 s) o errore di rete | Risposta del motore a regole. |
+| Nessun contenuto entro 15 s, oltre 45 s complessivi, o errore di rete | Risposta del motore a regole; nel log fase e durata. |
+| Stream senza `[DONE]`, evento non valido o errore nello stream | Risposta del motore a regole (mai una risposta parziale). |
+| `finish_reason: length` | Risposta mostrata con la nota «Risposta interrotta per il limite di lunghezza». |
 
 ## Limiti noti
 

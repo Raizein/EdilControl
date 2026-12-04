@@ -17,7 +17,7 @@ export const AI_LIMITS = {
   historyMessages: 4,
   historyMessageChars: 800,
   /** Token massimi generati per risposta. */
-  maxOutputTokens: 400,
+  maxOutputTokens: 500,
   /** Dimensione massima del corpo della richiesta, in byte. */
   bodyBytes: 24_000,
 } as const;

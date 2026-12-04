@@ -7,7 +7,7 @@ import { handleAssistantPost, handleAssistantStatus } from "@/features/assistant
  * Le credenziali restano sul server: vedi src/features/assistant/ai-server.ts.
  */
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export function GET() {
   return handleAssistantStatus();

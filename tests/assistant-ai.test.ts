@@ -39,19 +39,52 @@ function deepFreeze<T>(o: T): T {
   return o;
 }
 
-const chatCompletion = (content: string, finish = "stop") => ({
-  success: true,
-  errors: [],
-  messages: [],
-  result: {
-    id: "chatcmpl-test",
-    object: "chat.completion",
-    created: 0,
-    model: AI_MODEL_ID,
-    choices: [{ index: 0, message: { role: "assistant", content, refusal: null }, finish_reason: finish, logprobs: null }],
-    usage: { prompt_tokens: 1500, completion_tokens: 120, total_tokens: 1620 },
-  },
-});
+// ---------------------------------------------------------------- streaming SSE simulato
+// Formato osservato nella misura reale: Content-Type text/event-stream, eventi
+// `data: {"object":"chat.completion.chunk","choices":[{"delta":{"content":"..."}}]}` e `data: [DONE]`.
+
+const enc = new TextEncoder();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+const chunkEvent = (delta: Record<string, unknown>, finish: string | null = null) =>
+  `data: ${JSON.stringify({ id: "chatcmpl-test", object: "chat.completion.chunk", created: 0, model: AI_MODEL_ID, choices: [{ index: 0, delta, finish_reason: finish, logprobs: null }] })}\n\n`;
+
+/** Eventi di uno stream completo: ruolo, frammenti di testo, chiusura con finish_reason, usage, [DONE]. */
+function sseEvents(pieces: string[], finish = "stop"): string[] {
+  return [
+    chunkEvent({ role: "assistant", content: "" }),
+    ...pieces.map((p) => chunkEvent({ content: p })),
+    chunkEvent({}, finish),
+    `data: ${JSON.stringify({ id: "chatcmpl-test", object: "chat.completion.chunk", choices: [], usage: { prompt_tokens: 1900, completion_tokens: 380, total_tokens: 2280 } })}\n\n`,
+    "data: [DONE]\n\n",
+  ];
+}
+
+/**
+ * Risposta HTTP in streaming. `parts` sono i blocchi di byte consegnati uno alla volta
+ * (anche a metà di una riga), con una pausa facoltativa tra un blocco e l'altro.
+ * `hangAfter`: dopo quel numero di blocchi lo stream resta aperto senza dati.
+ */
+function sseResponse(parts: string[], opts: { delayMs?: number; hangAfter?: number; contentType?: string; status?: number } = {}): Response {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    async start(c) {
+      for (let i = 0; i < parts.length; i++) {
+        if (opts.hangAfter !== undefined && i >= opts.hangAfter) return;
+        if (opts.delayMs) await sleep(opts.delayMs);
+        if (cancelled) return;
+        c.enqueue(enc.encode(parts[i]));
+      }
+      if (opts.hangAfter === undefined) c.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return new Response(body, { status: opts.status ?? 200, headers: { "content-type": opts.contentType ?? "text/event-stream" } });
+}
+
+const streamOf = (pieces: string[], finish = "stop") => sseResponse(sseEvents(pieces, finish));
 
 const cfError = (status: number, code: number, message: string) => new Response(JSON.stringify({ success: false, errors: [{ code, message }], messages: [], result: null }), { status });
 
@@ -59,13 +92,13 @@ function deps(over: Partial<AiServerDeps> & { reply?: () => Response | Promise<R
   const logs: string[] = [];
   // Firma di fetch (url, init): serve per leggere gli argomenti in `fetchMock.mock.calls`.
   const fetchMock = vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>(async () =>
-    over.reply ? over.reply() : new Response(JSON.stringify(chatCompletion("Risposta di prova")), { status: 200 }),
+    over.reply ? over.reply() : streamOf(["Risposta ", "di prova"]),
   );
   const d: AiServerDeps = {
     env: over.env ?? CONFIGURED,
     fetch: fetchMock as unknown as typeof fetch,
     now: over.now ?? (() => NOW),
-    timeoutMs: over.timeoutMs ?? 2_000,
+    timeouts: over.timeouts ?? { firstContentMs: 2_000, totalMs: 4_000 },
     log: (m) => logs.push(m),
   };
   return { d, fetchMock, logs };
@@ -97,18 +130,21 @@ describe("Assistente digitale — AI Cloud", () => {
   // ---------------------------------------------------------------- 1-4 risposte e contenuti
 
   it("1. domanda libera: una sola chiamata al modello documentato, risposta restituita al browser", async () => {
-    const { d, fetchMock } = deps({ reply: () => new Response(JSON.stringify(chatCompletion("**Priorità:**\n- Approvare le richieste urgenti")), { status: 200 }) });
+    const { d, fetchMock } = deps({ reply: () => streamOf(["**Priorità:**", "\n- Approvare ", "le richieste ", "urgenti"]) });
     const res = await handleAssistantPost(post(request(USER.admin, "Su cosa dovrei concentrarmi questa settimana?")), d);
     const body = await read(res);
     expect(res.status).toBe(200);
     expect(body).toMatchObject({ ok: true, model: AI_MODEL_ID, truncated: false });
-    if (body.ok) expect(body.text).toContain("Approvare le richieste urgenti");
+    if (body.ok) expect(body.text).toBe("**Priorità:**\n- Approvare le richieste urgenti");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe(`https://api.cloudflare.com/client/v4/accounts/${TEST_ACCOUNT}/ai/run/@cf/google/gemma-4-26b-a4b-it`);
     expect((init!.headers as Record<string, string>).Authorization).toBe(`Bearer ${TEST_TOKEN}`);
+    expect((init!.headers as Record<string, string>).Accept).toBe("text/event-stream");
     const sent = JSON.parse(String(init!.body));
-    expect(sent.max_completion_tokens).toBe(400);
+    expect(sent.stream).toBe(true);
+    expect(sent.max_completion_tokens).toBe(500);
+    expect(sent.temperature).toBe(0.2);
     expect(sent.chat_template_kwargs).toEqual({ enable_thinking: false });
     // Nessuno strumento: il modello non può eseguire operazioni
     expect(sent.tools).toBeUndefined();
@@ -117,11 +153,71 @@ describe("Assistente digitale — AI Cloud", () => {
     expect(sent.messages.at(-1).content).toContain("Su cosa dovrei concentrarmi questa settimana?");
   });
 
-  it("accetta anche il formato nativo { response } e segnala le risposte troncate", async () => {
-    const native = deps({ reply: () => new Response(JSON.stringify({ success: true, errors: [], messages: [], result: { response: "Testo nativo" } }), { status: 200 }) });
-    expect(await read(await handleAssistantPost(post(request(USER.admin, "Come va?")), native.d))).toMatchObject({ ok: true, text: "Testo nativo" });
-    const cut = deps({ reply: () => new Response(JSON.stringify(chatCompletion("Testo lungo", "length")), { status: 200 }) });
-    expect(await read(await handleAssistantPost(post(request(USER.admin, "Come va?")), cut.d))).toMatchObject({ ok: true, truncated: true });
+  // ---------------------------------------------------------------- streaming (formato osservato)
+
+  const ask = (d: AiServerDeps) => handleAssistantPost(post(request(USER.admin, "Come va?")), d).then(read);
+
+  it("streaming: ricompone i frammenti anche spezzati a metà riga, con CRLF, commenti e campi event:", async () => {
+    const events = sseEvents(["Tre ", "priorità: ", "richieste urgenti, ", "rapportini, ", "attività in ritardo."]);
+    // Stesso flusso consegnato in blocchi arbitrari (a metà JSON), con CRLF e righe da ignorare
+    const raw = [": keepalive\r\n\r\n", "event: message\r\n", ...events.map((e) => e.replace(/\n/g, "\r\n"))].join("");
+    const parts = [raw.slice(0, 7), raw.slice(7, 120), raw.slice(120, 121), raw.slice(121, 400), raw.slice(400)];
+    const { d } = deps({ reply: () => sseResponse(parts, { delayMs: 2 }) });
+    expect(await ask(d)).toMatchObject({ ok: true, text: "Tre priorità: richieste urgenti, rapportini, attività in ritardo.", truncated: false });
+    // Testo con caratteri multibyte spezzati tra due blocchi di byte
+    const bytes = enc.encode(sseEvents(["Già è così"]).join(""));
+    const cut = bytes.indexOf(0xc3) + 1; // a metà di "à"
+    const split = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(bytes.slice(0, cut));
+        c.enqueue(bytes.slice(cut));
+        c.close();
+      },
+    });
+    const multi = deps({ reply: () => new Response(split, { headers: { "content-type": "text/event-stream" } }) });
+    expect(await ask(multi.d)).toMatchObject({ ok: true, text: "Già è così" });
+  });
+
+  it("streaming: [DONE] chiude la lettura e ciò che segue viene ignorato", async () => {
+    const parts = [...sseEvents(["Risposta completa."]), chunkEvent({ content: " TESTO DOPO DONE" })];
+    const { d } = deps({ reply: () => sseResponse(parts) });
+    expect(await ask(d)).toMatchObject({ ok: true, text: "Risposta completa." });
+  });
+
+  it("streaming: finish_reason «length» restituisce la risposta come troncata", async () => {
+    const { d } = deps({ reply: () => streamOf(["Prima parte della risposta ", "interrotta"], "length") });
+    expect(await ask(d)).toMatchObject({ ok: true, text: "Prima parte della risposta interrotta", truncated: true });
+  });
+
+  it("streaming interrotto o malformato: fallback, mai una risposta parziale", async () => {
+    const events = sseEvents(["Frase ", "a metà"]);
+    const cases: [string, () => Response][] = [
+      ["senza [DONE]", () => sseResponse(events.slice(0, -1))],
+      ["JSON non valido", () => sseResponse([events[0], "data: {non è json\n\n", ...events.slice(1)])],
+      ["nessun contenuto", () => sseResponse(sseEvents([]))],
+      ["stream vuoto", () => sseResponse([])],
+      ["content-type inatteso", () => new Response(JSON.stringify({ success: true, result: { response: "testo" } }), { headers: { "content-type": "application/json" } })],
+    ];
+    for (const [name, reply] of cases) {
+      resetAiServerState();
+      const { d, logs } = deps({ reply });
+      expect(await ask(d), name).toEqual({ ok: false, reason: "unavailable" });
+      expect(logs.join("\n"), name).toMatch(/fase=\w+ dettaglio=.+ durata=\d+ms/);
+    }
+  });
+
+  it("errori dentro lo stream: quota, capacità e generici", async () => {
+    const errorEvent = (code: number, message: string) => `data: ${JSON.stringify({ errors: [{ code, message }] })}\n\n`;
+    const cases: [string, AssistantAiResponse][] = [
+      [errorEvent(3036, "You have used up your daily free allocation of 10,000 neurons."), { ok: false, reason: "quota" }],
+      [errorEvent(3040, "Capacity temporarily exceeded, please try again."), { ok: false, reason: "busy" }],
+      [`data: ${JSON.stringify({ error: "Internal error" })}\n\n`, { ok: false, reason: "unavailable" }],
+    ];
+    for (const [event, expected] of cases) {
+      resetAiServerState();
+      const { d } = deps({ reply: () => sseResponse([chunkEvent({ content: "Inizio" }), event]) });
+      expect(await ask(d)).toEqual(expected);
+    }
   });
 
   it("2. il contesto contiene i dati calcolati dal motore, non il database", () => {
@@ -149,7 +245,7 @@ describe("Assistente digitale — AI Cloud", () => {
     const req = request(USER.admin, "Quali sono le prossime scadenze?");
     const realDate = /\b\d{2}\/\d{2}\/\d{4}\b/.exec(req.context)![0];
     const invented = `La scadenza è il ${realDate}; il margine stimato è € 48.500 e il collaudo è il 31/01/2031.`;
-    const { d } = deps({ reply: () => new Response(JSON.stringify(chatCompletion(invented)), { status: 200 }) });
+    const { d } = deps({ reply: () => streamOf(invented.match(/.{1,12}/g)!) });
     const body = await read(await handleAssistantPost(post(req), d));
     expect(body.ok && body.unverified).toEqual(["31/01/2031", "€ 48.500"]);
     // Valori presenti nei dati: nessun avviso
@@ -253,29 +349,72 @@ describe("Assistente digitale — AI Cloud", () => {
     }
   });
 
-  it("10. timeout: la chiamata viene interrotta e si usa il fallback", async () => {
-    const { d } = deps({
-      timeoutMs: 30,
-      reply: () => new Promise<Response>(() => undefined),
-    });
+  it("10a. timeout prima della risposta: nessuna intestazione entro il limite del primo contenuto", async () => {
+    const { d, logs } = deps({ timeouts: { firstContentMs: 40, totalMs: 1_000 } });
     // fetch che rispetta il segnale di interruzione, come quello reale
     d.fetch = ((_: string, init?: RequestInit) =>
       new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }))))) as typeof fetch;
     const started = Date.now();
-    expect(await read(await handleAssistantPost(post(request(USER.admin, "Come va?")), d))).toEqual({ ok: false, reason: "timeout" });
-    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(await ask(d)).toEqual({ ok: false, reason: "timeout" });
+    expect(Date.now() - started).toBeLessThan(800);
+    expect(logs.join("\n")).toMatch(/motivo=timeout fase=connessione dettaglio=tempo scaduto durata=\d+ms stato=-/);
   });
 
-  it("errori di rete, risposte vuote e 5xx: fallback senza eccezioni", async () => {
-    const cases: (() => Response | Promise<Response>)[] = [
-      () => Promise.reject(new TypeError("fetch failed")),
-      () => new Response(JSON.stringify({ success: true, errors: [], messages: [], result: {} }), { status: 200 }),
-      () => new Response("Bad gateway", { status: 502 }),
-    ];
+  it("10b. timeout prima del primo contenuto: stream aperto ma senza testo", async () => {
+    // Arriva solo l'evento con il ruolo (contenuto vuoto), poi lo stream resta fermo
+    const { d, logs } = deps({ timeouts: { firstContentMs: 40, totalMs: 1_000 }, reply: () => sseResponse(sseEvents(["mai"]), { hangAfter: 1 }) });
+    const started = Date.now();
+    expect(await ask(d)).toEqual({ ok: false, reason: "timeout" });
+    expect(Date.now() - started).toBeLessThan(800);
+    expect(logs.join("\n")).toMatch(/motivo=timeout fase=primo_contenuto .* stato=200/);
+  });
+
+  it("10c. timeout durante lo streaming: oltre il limite complessivo la risposta parziale non si usa", async () => {
+    // Il primo contenuto arriva subito (il limite del primo contenuto non scatta), poi si ferma
+    const { d, logs } = deps({ timeouts: { firstContentMs: 40, totalMs: 150 }, reply: () => sseResponse(sseEvents(["Parziale ", "mai finita"]), { hangAfter: 2 }) });
+    const started = Date.now();
+    const body = await ask(d);
+    expect(body).toEqual({ ok: false, reason: "timeout" });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(140);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(logs.join("\n")).toMatch(/motivo=timeout fase=generazione .* stato=200/);
+  });
+
+  it("10d. generazione lenta ma entro i limiti: la risposta completa arriva", async () => {
+    // 6 eventi a 30 ms: oltre il limite del primo contenuto (40 ms) in totale, ma il primo contenuto arriva prima
+    const { d } = deps({ timeouts: { firstContentMs: 80, totalMs: 1_000 }, reply: () => sseResponse(sseEvents(["a", "b", "c"]), { delayMs: 30 }) });
+    expect(await ask(d)).toMatchObject({ ok: true, text: "abc" });
+  });
+
+  it("errori di rete e 5xx: fallback senza eccezioni", async () => {
+    const cases: (() => Response | Promise<Response>)[] = [() => Promise.reject(new TypeError("fetch failed")), () => new Response("Bad gateway", { status: 502 })];
     for (const reply of cases) {
       const { d } = deps({ reply });
-      expect(await read(await handleAssistantPost(post(request(USER.admin, "Come va?")), d))).toEqual({ ok: false, reason: "unavailable" });
+      expect(await ask(d)).toEqual({ ok: false, reason: "unavailable" });
     }
+  });
+
+  it("fallback deterministico: ogni errore arriva al browser come ok:false e la UI usa il motore a regole", async () => {
+    // Il client converte qualsiasi problema in { ok: false } senza ritentare
+    const { askAi } = await import("@/features/assistant/ai-client");
+    const req = request(USER.admin, "Come va?");
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      calls.push(url);
+      throw new TypeError("rete assente");
+    });
+    expect(await askAi(req)).toEqual({ ok: false, reason: "network" });
+    vi.stubGlobal("fetch", async () => new Response("<html>errore</html>", { status: 502 }));
+    expect(await askAi(req)).toEqual({ ok: false, reason: "unavailable" });
+    vi.stubGlobal("fetch", async () => Response.json({ ok: true, text: "Risposta", model: AI_MODEL_ID, truncated: true, unverified: [] }));
+    expect(await askAi(req)).toEqual({ ok: true, text: "Risposta", model: AI_MODEL_ID, truncated: true, unverified: [] });
+    vi.unstubAllGlobals();
+    expect(calls).toHaveLength(1);
+    // La UI mostra il motore a regole per ogni risposta non riuscita e la nota per le risposte troncate
+    const view = readFileSync(fileURLToPath(new URL("../src/components/assistente/assistant-view.tsx", import.meta.url)), "utf8");
+    expect(view).toContain('update(id, { state: "fallback", reason: res.reason })');
+    expect(view).toMatch(/m\.ai\.state === "fallback"[\s\S]*<AnswerCard answer=\{m\.answer\}/);
+    expect(view).toContain("Risposta interrotta per il limite di lunghezza.");
   });
 
   it("valida richieste, dimensioni, origine e frequenza prima di chiamare Cloudflare", async () => {
