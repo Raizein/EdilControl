@@ -13,7 +13,7 @@ const KIND: Record<TimelineKind, { label: string; icon: typeof Building2; classN
   cantiere: { label: "Cantiere", icon: Building2, className: "bg-navy text-white" },
   rapportino: { label: "Rapportini", icon: ClipboardList, className: "bg-info-soft text-info" },
   attivita: { label: "Attività", icon: ListChecks, className: "bg-success-soft text-success" },
-  materiale: { label: "Materiali", icon: Package, className: "bg-amber-soft text-[#8a5a12]" },
+  materiale: { label: "Materiali", icon: Package, className: "bg-amber-soft text-amber-ink" },
   segnalazione: { label: "Segnalazioni", icon: AlertTriangle, className: "bg-danger-soft text-danger" },
   richiesta: { label: "Richieste", icon: PackagePlus, className: "bg-muted text-foreground" },
   documento: { label: "Documenti", icon: FileText, className: "bg-muted text-foreground" },

@@ -219,7 +219,7 @@ export function SiteForm({ site }: { site?: Site }) {
         </Field>
       </FormSection>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 flex gap-2 border-t bg-white/95 p-3 backdrop-blur md:static md:justify-end md:border-0 md:bg-transparent md:p-0">
+      <div className="bottom-mobile-nav fixed inset-x-0 z-20 flex gap-2 border-t bg-card/95 p-3 backdrop-blur md:static md:justify-end md:border-0 md:bg-transparent md:p-0">
         <Button type="button" variant="outline" className="flex-1 md:flex-none" onClick={() => router.back()}>Annulla</Button>
         <Button type="submit" className="flex-1 md:flex-none" disabled={formState.isSubmitting}>
           {site ? "Salva modifiche" : "Crea cantiere"}

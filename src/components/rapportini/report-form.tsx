@@ -388,11 +388,11 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                     </Select>
                   )}
                 />
-                {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
+                {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
                 </div>
                 <div>
                   <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`workers.${i}.hours`))} />
-                  {rowError(`workers.${i}.hours`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`workers.${i}.hours`)}</p>}
+                  {rowError(`workers.${i}.hours`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.hours`)}</p>}
                 </div>
                 <Button type="button" variant="ghost" size="icon" onClick={() => workers.remove(i)} aria-label="Rimuovi persona"><Trash2 className="text-muted-foreground" /></Button>
               </li>
@@ -482,7 +482,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                       <Input type="number" inputMode="decimal" step="any" min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
-                    {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-[0.7rem] text-danger">{rowError(`materials.${i}.quantity`)}</p>}
+                    {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-xs text-danger">{rowError(`materials.${i}.quantity`)}</p>}
                   </div>
                   <Controller
                     control={control}
@@ -602,7 +602,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Altre informazioni utili per il titolare" />
       </FormSection>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
         <div className="flex gap-2 lg:justify-end">
           <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
           <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>

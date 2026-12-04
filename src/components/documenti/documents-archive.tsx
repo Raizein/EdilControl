@@ -68,7 +68,7 @@ function DocumentActions({ doc, onDeleted }: { doc: DocumentRecord; onDeleted?: 
       {doc.storage === "indexeddb" ? (
         <Button variant="outline" size="sm" onClick={() => void downloadDocument(doc)}><Download /> Scarica</Button>
       ) : (
-        <span className="px-1 text-[0.7rem] leading-tight text-muted-foreground">Documento dimostrativo: file non disponibile</span>
+        <span className="px-1 text-xs leading-tight text-muted-foreground">Documento dimostrativo: file non disponibile</span>
       )}
       {manage && (
         <>

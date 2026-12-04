@@ -129,13 +129,13 @@ export function ActivitiesBoard() {
   return (
     <>
       <PageHeader
-        title="Attività e lavorazioni"
+        title={isWorker ? "Le mie attività" : "Attività"}
         description={`${rows.length} attività${isWorker ? " · vista operaio: puoi aggiornare solo quelle assegnate a te" : ""}`}
         actions={
           <div className="flex gap-2">
-            <div className="flex rounded-md border bg-white p-0.5" role="tablist" aria-label="Vista">
-              <Button role="tab" aria-selected={view === "elenco"} size="sm" variant={view === "elenco" ? "default" : "ghost"} onClick={() => setView("elenco")}><List /> Elenco</Button>
-              <Button role="tab" aria-selected={view === "kanban"} size="sm" variant={view === "kanban" ? "default" : "ghost"} onClick={() => setView("kanban")}><Columns3 /> Kanban</Button>
+            <div className="flex rounded-md border bg-card p-0.5" role="group" aria-label="Vista">
+              <Button aria-pressed={view === "elenco"} size="sm" variant={view === "elenco" ? "default" : "ghost"} onClick={() => setView("elenco")}><List /> Elenco</Button>
+              <Button aria-pressed={view === "kanban"} size="sm" variant={view === "kanban" ? "default" : "ghost"} onClick={() => setView("kanban")}><Columns3 /> Kanban</Button>
             </div>
             {can("activities.manage") && (
               <ActivityFormDialog defaultSiteId={site !== ALL ? site : null} trigger={<Button><Plus /> Nuova attività</Button>} />

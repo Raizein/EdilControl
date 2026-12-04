@@ -150,7 +150,7 @@ export function SettingsView() {
           description="Cambia profilo per provare le schermate di titolare, capocantiere e operaio."
           contentClassName="p-0"
         >
-          <div className="border-b bg-amber-soft/60 px-4 py-2.5 text-xs text-[#7a4f0e]">
+          <div className="border-b bg-amber-soft/60 px-4 py-2.5 text-xs text-amber-ink">
             Simulazione: nella versione reale l&apos;accesso avverrà con Supabase Auth e i permessi saranno verificati lato server e con policy RLS.
             Il ruolo scelto qui è salvato solo in questo browser e non è una garanzia di sicurezza.
           </div>

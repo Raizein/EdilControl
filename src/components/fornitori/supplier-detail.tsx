@@ -129,7 +129,7 @@ export function SupplierDetail({ id }: { id: string }) {
           <div key={t.label} className="rounded-lg border bg-card p-3">
             <p className="text-xs text-muted-foreground">{t.label}</p>
             <p className="mt-1 text-lg font-semibold text-navy tabular">{t.value}</p>
-            {t.hint && <p className="text-[0.7rem] text-muted-foreground">{t.hint}</p>}
+            {t.hint && <p className="text-xs text-muted-foreground">{t.hint}</p>}
           </div>
         ))}
       </div>

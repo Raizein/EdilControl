@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { SEGMENT_LABELS } from "@/config/navigation";
+import { SEGMENT_LABELS, SEGMENT_LABELS_BY_ROLE } from "@/config/navigation";
 import { NOTIFICATION_TYPE, ROLE_LABELS } from "@/config/labels";
 import { isAuthEnabled } from "@/config/env";
 import { signOut } from "@/lib/auth/actions";
@@ -37,11 +37,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function useBreadcrumb() {
   const pathname = usePathname();
   const db = useDb();
+  const { role } = useCurrentUser();
   return useMemo(() => {
     const parts = pathname.split("/").filter(Boolean);
+    const byRole = SEGMENT_LABELS_BY_ROLE[role] ?? {};
     return parts.map((seg, i) => {
       const href = "/" + parts.slice(0, i + 1).join("/");
-      let label = SEGMENT_LABELS[seg] ?? seg;
+      let label = byRole[seg] ?? SEGMENT_LABELS[seg] ?? seg;
       if (UUID.test(seg)) {
         const parent = parts[i - 1];
         label =
@@ -59,7 +61,7 @@ function useBreadcrumb() {
       }
       return { href, label, last: i === parts.length - 1 };
     });
-  }, [pathname, db]);
+  }, [pathname, db, role]);
 }
 
 function GlobalSearch() {
@@ -84,24 +86,26 @@ function GlobalSearch() {
     setOpen(false);
     router.push(href);
   };
-  const sites = db.sites.filter((s) => !s.deletedAt && (siteIds === null || siteIds.has(s.id)));
+  const sites = open ? db.sites.filter((s) => !s.deletedAt && (siteIds === null || siteIds.has(s.id))) : [];
+  const siteName = (id: string) => db.sites.find((s) => s.id === id)?.name ?? "";
 
   return (
     <>
       <Button
         variant="outline"
         onClick={() => setOpen(true)}
-        className="hidden h-9 w-56 justify-start gap-2 bg-white px-2.5 font-normal text-muted-foreground lg:flex"
+        className="hidden h-9 w-64 justify-start gap-2 bg-surface-subtle px-2.5 font-normal text-muted-foreground shadow-none hover:bg-card lg:flex xl:w-72"
       >
-        <Search className="size-4" />
-        <span className="flex-1 text-left">Cerca…</span>
-        <kbd className="rounded border bg-muted px-1.5 font-mono text-[0.6875rem]">Ctrl K</kbd>
+        <Search className="size-4" aria-hidden />
+        <span className="flex-1 text-left">Cerca cantieri, rapportini…</span>
+        <kbd className="rounded border bg-card px-1.5 font-mono text-xs text-muted-foreground-strong">Ctrl K</kbd>
       </Button>
       <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={() => setOpen(true)} aria-label="Cerca">
         <Search />
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} filter={matchAllWords} title="Ricerca globale" description="Cerca cantieri, prodotti, persone e documenti">
         <CommandInput placeholder="Cerca cantieri, prodotti, persone, rapportini…" />
+        {open && (
         <CommandList>
           <CommandEmpty>Nessun risultato.</CommandEmpty>
           <CommandGroup heading="Cantieri">
@@ -137,9 +141,9 @@ function GlobalSearch() {
               {db.dailyReports
                 .filter((r) => siteIds === null || siteIds.has(r.siteId))
                 .map((r) => (
-                  <CommandItem key={r.id} value={`${r.number} ${db.sites.find((s) => s.id === r.siteId)?.name ?? ""}`} onSelect={() => go(`/rapportini/${r.id}`)}>
+                  <CommandItem key={r.id} value={`${r.number} ${siteName(r.siteId)}`} onSelect={() => go(`/rapportini/${r.id}`)}>
                     {r.number}
-                    <span className="ml-auto text-xs text-muted-foreground">{db.sites.find((s) => s.id === r.siteId)?.name}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{siteName(r.siteId)}</span>
                   </CommandItem>
                 ))}
             </CommandGroup>
@@ -151,7 +155,7 @@ function GlobalSearch() {
                 .map((r) => (
                   <CommandItem key={r.id} value={`${r.number} richiesta`} onSelect={() => go(`/richieste/${r.id}`)}>
                     {r.number}
-                    <span className="ml-auto text-xs text-muted-foreground">{db.sites.find((s) => s.id === r.siteId)?.name}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">{siteName(r.siteId)}</span>
                   </CommandItem>
                 ))}
             </CommandGroup>
@@ -172,6 +176,7 @@ function GlobalSearch() {
             </CommandGroup>
           )}
         </CommandList>
+        )}
       </CommandDialog>
     </>
   );
@@ -190,10 +195,10 @@ function NotificationBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative size-11 md:size-9" aria-label={`Notifiche${unread ? `, ${unread} non lette` : ""}`}>
+        <Button variant="ghost" size="icon" className="relative" aria-label={`Notifiche${unread ? `, ${unread} non lette` : ""}`}>
           <Bell />
           {unread > 0 && (
-            <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber px-1 text-[0.6rem] font-bold text-navy">
+            <span className="tabular absolute top-0.5 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-xs leading-none font-semibold text-navy ring-2 ring-card md:-top-0.5 md:-right-0.5">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -222,7 +227,7 @@ function NotificationBell() {
                 <li key={n.id}>
                   <button
                     type="button"
-                    className="flex w-full gap-2.5 px-3 py-2.5 text-left hover:bg-muted/50"
+                    className="flex w-full gap-2.5 px-3 py-3 text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/60"
                     onClick={() => {
                       // Un eventuale errore nel segnarla come letta è mostrato dal toast; la destinazione resta comunque raggiungibile.
                       if (isUnread) run(markNotificationsRead, { ids: [n.id] }, { silent: true });
@@ -260,7 +265,7 @@ function NotificationBell() {
 function UserAvatarButton({ label, subtitle, ...props }: React.ComponentProps<typeof Button> & { label: string; subtitle: string }) {
   const user = useCurrentUser();
   return (
-    <Button variant="ghost" className="h-10 gap-2 px-1.5 md:px-2" aria-label={label} {...props}>
+    <Button variant="ghost" className="h-11 gap-2 px-1.5 md:h-10 md:px-2" aria-label={label} {...props}>
       <span className="flex size-8 items-center justify-center rounded-md bg-navy text-xs font-semibold text-white">{initials(user.fullName)}</span>
       <span className="hidden text-left leading-tight md:block">
         <span className="block text-sm font-medium text-foreground">{user.fullName}</span>
@@ -341,14 +346,19 @@ function RoleSwitcher() {
             }}
             className="gap-2.5 py-2"
           >
-            <span className={cn("flex size-7 items-center justify-center rounded text-[0.7rem] font-semibold", u.id === user.id ? "bg-navy text-white" : "bg-muted text-foreground")}>
+            <span className={cn("flex size-7 items-center justify-center rounded text-xs font-semibold", u.id === user.id ? "bg-navy text-white" : "bg-muted text-foreground")}>
               {initials(u.fullName)}
             </span>
             <span className="flex-1 leading-tight">
               <span className="block text-sm">{u.fullName}</span>
               <span className="block text-xs text-muted-foreground">{ROLE_LABELS[u.role]}</span>
             </span>
-            {u.id === user.id && <Check className="size-4 text-amber" />}
+            {u.id === user.id && (
+              <>
+                <Check className="size-4 text-navy" aria-hidden />
+                <span className="sr-only">Profilo attivo</span>
+              </>
+            )}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
@@ -412,12 +422,12 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
   const { role } = useCurrentUser();
 
   return (
-    <header className="flex h-14 items-center gap-1.5 border-b bg-white px-2 md:h-16 md:gap-2 md:px-6">
+    <header className="flex h-14 items-center gap-1 border-b bg-card px-1.5 md:h-16 md:gap-2 md:px-6">
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Apri menu">
           <Menu />
         </Button>
-        <SheetContent side="left" className="w-72 border-none p-0" showCloseButton={false}>
+        <SheetContent side="left" className="w-[min(20rem,85vw)] border-none p-0 [&>[data-slot=sheet-close]]:top-[calc(0.5rem+env(safe-area-inset-top))] [&>[data-slot=sheet-close]]:right-2 [&>[data-slot=sheet-close]]:text-sidebar-foreground [&>[data-slot=sheet-close]]:hover:bg-sidebar-accent [&>[data-slot=sheet-close]]:hover:text-white" aria-describedby={undefined}>
           <SheetTitle className="sr-only">Menu di navigazione</SheetTitle>
           <SidebarNav onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
@@ -426,7 +436,7 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
         <BrandMark className="size-7" />
       </Link>
       <MobileContext />
-      <nav aria-label="Percorso" className="hidden min-w-0 flex-1 md:block">
+      <nav aria-label="Percorso" className={cn("hidden min-w-0 flex-1 md:block", crumbs.length < 2 && "md:invisible")}>
         <ol className="flex items-center gap-1.5 text-sm">
           {crumbs.map((c, i) => (
             <Fragment key={c.href}>
@@ -435,7 +445,7 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
                 {c.last ? (
                   <span className="font-medium text-foreground" aria-current="page">{c.label}</span>
                 ) : (
-                  <Link href={c.href} className="text-muted-foreground hover:text-foreground">{c.label}</Link>
+                  <Link href={c.href} className="rounded text-muted-foreground outline-none hover:text-navy focus-visible:ring-2 focus-visible:ring-ring">{c.label}</Link>
                 )}
               </li>
             </Fragment>

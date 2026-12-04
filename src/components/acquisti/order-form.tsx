@@ -146,7 +146,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
                         />
                       )}
                     />
-                    {e.items?.[i]?.productId && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.productId?.message}</p>}
+                    {e.items?.[i]?.productId && <p className="mt-1 text-xs text-danger">{e.items[i]?.productId?.message}</p>}
                   </div>
                   <Button type="button" variant="ghost" size="icon" onClick={() => items.remove(i)} disabled={items.fields.length === 1} aria-label="Rimuovi riga">
                     <Trash2 className="text-muted-foreground" />
@@ -158,14 +158,14 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
                       <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantity)} />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
-                    {e.items?.[i]?.quantity && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.quantity?.message}</p>}
+                    {e.items?.[i]?.quantity && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantity?.message}</p>}
                   </div>
                   <div>
                     <div className="relative">
                       <Input type="number" inputMode="decimal" min={0} step="0.01" aria-label="Prezzo unitario" className="pr-8" {...register(`items.${i}.unitPrice`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.unitPrice)} />
                       <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">€</span>
                     </div>
-                    {e.items?.[i]?.unitPrice && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.unitPrice?.message}</p>}
+                    {e.items?.[i]?.unitPrice && <p className="mt-1 text-xs text-danger">{e.items[i]?.unitPrice?.message}</p>}
                   </div>
                   <p className="col-span-2 self-center text-right text-sm font-medium tabular sm:col-span-1">{formatCurrency(amount)}</p>
                 </div>
@@ -183,7 +183,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Es. consegna con gru, scarico a cura del fornitore" />
       </FormSection>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
         <div className="flex gap-2 lg:justify-end">
           <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
           <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting}>{order ? "Salva modifiche" : "Crea ordine (bozza)"}</Button>

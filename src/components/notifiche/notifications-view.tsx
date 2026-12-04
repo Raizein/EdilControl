@@ -56,9 +56,9 @@ export function NotificationsView() {
         }
       />
       <FilterBar>
-        <div className="flex rounded-md border bg-white p-0.5" role="tablist" aria-label="Mostra">
-          <Button role="tab" aria-selected={show === "all"} size="sm" variant={show === "all" ? "default" : "ghost"} onClick={() => setShow("all")}>Tutte</Button>
-          <Button role="tab" aria-selected={show === "unread"} size="sm" variant={show === "unread" ? "default" : "ghost"} onClick={() => setShow("unread")}>
+        <div className="flex rounded-md border bg-card p-0.5 self-start" role="group" aria-label="Mostra">
+          <Button aria-pressed={show === "all"} size="sm" variant={show === "all" ? "default" : "ghost"} onClick={() => setShow("all")}>Tutte</Button>
+          <Button aria-pressed={show === "unread"} size="sm" variant={show === "unread" ? "default" : "ghost"} onClick={() => setShow("unread")}>
             Da leggere{unread.length ? ` (${unread.length})` : ""}
           </Button>
         </div>
@@ -79,7 +79,7 @@ export function NotificationsView() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge def={NOTIFICATION_TYPE[n.type as NotificationType]} />
-                      {unreadItem && <span className="text-[0.7rem] font-semibold text-info uppercase">Nuova</span>}
+                      {unreadItem && <span className="text-xs font-semibold text-info uppercase">Nuova</span>}
                       <span className="text-xs text-muted-foreground" title={formatDateTime(n.createdAt)}>{formatRelative(n.createdAt, now)}</span>
                     </div>
                     <p className={cn("mt-1 text-sm", unreadItem ? "font-semibold" : "font-medium")}>{n.title}</p>

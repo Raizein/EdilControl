@@ -2,12 +2,13 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, Camera, ClipboardCheck, ClipboardPen, Clock, HardHat, TriangleAlert } from "lucide-react";
+import { Camera, ChevronRight, ClipboardPen, Clock, HardHat, PencilLine, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ProgressBar } from "@/components/shared/misc";
+import { InlineNote } from "@/components/shared/inline-note";
 import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { SitePhotosDialog } from "@/components/quick-actions/site-photos-dialog";
 import { ActivityProgressDialog } from "@/components/attivita/activity-progress-dialog";
@@ -20,17 +21,27 @@ import { cn } from "@/lib/utils";
 
 /** Pulsante principale della home operaio: grande, leggibile al sole, utilizzabile con i guanti. */
 function BigAction({ icon: Icon, label, hint, primary }: { icon: typeof Camera; label: string; hint: string; primary?: boolean }) {
+  if (primary) {
+    // Azione principale: a tutta larghezza, la prima cosa che si vede e si tocca.
+    return (
+      <span className="flex min-h-20 items-center gap-4 rounded-lg bg-navy px-4 py-4 text-left text-white shadow-sm transition-colors active:bg-navy-2 sm:min-h-24 sm:px-5">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-amber text-navy">
+          <Icon className="size-6" aria-hidden strokeWidth={2} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg leading-tight font-semibold">{label}</span>
+          <span className="mt-0.5 block text-sm text-white/80">{hint}</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-white/70" aria-hidden />
+      </span>
+    );
+  }
   return (
-    <span
-      className={cn(
-        "flex h-full min-h-24 flex-col justify-between gap-3 rounded-lg border p-4 text-left transition-colors sm:min-h-28",
-        primary ? "border-navy bg-navy text-white active:bg-navy-2" : "bg-card text-navy hover:border-navy/30 active:bg-muted/60",
-      )}
-    >
-      <Icon className={cn("size-7", primary ? "text-amber" : "text-navy")} aria-hidden strokeWidth={1.75} />
+    <span className="flex h-full min-h-24 flex-col justify-between gap-3 rounded-lg border bg-card p-4 text-left text-navy transition-colors hover:border-navy/30 active:bg-muted/60">
+      <Icon className="size-6 text-navy" aria-hidden strokeWidth={1.75} />
       <span>
-        <span className="block text-base leading-tight font-semibold tracking-tight uppercase">{label}</span>
-        <span className={cn("mt-0.5 block text-xs", primary ? "text-white/80" : "text-muted-foreground")}>{hint}</span>
+        <span className="block text-[0.9375rem] leading-tight font-semibold">{label}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
       </span>
     </span>
   );
@@ -88,7 +99,7 @@ export function WorkerHome() {
                   {site.address}, {site.city}
                 </span>
               </span>
-              <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           ) : (
             <p className="text-sm text-muted-foreground">Non hai ancora un cantiere assegnato. Chiedi al capocantiere.</p>
@@ -106,20 +117,29 @@ export function WorkerHome() {
         </div>
       </section>
 
-      {/* Quattro azioni */}
+      {toFix > 0 && (
+        <InlineNote
+          tone="danger"
+          icon={PencilLine}
+          className="mb-4"
+          title={toFix === 1 ? "Un lavoro da correggere" : `${toFix} lavori da correggere`}
+          action={
+            <Button asChild size="sm" variant="outline" className="bg-card">
+              <Link href="/lavori-operai?stato=da_correggere">Vedi cosa correggere</Link>
+            </Button>
+          }
+        >
+          Il capocantiere ti ha chiesto di sistemare qualcosa prima di approvarlo.
+        </InlineNote>
+      )}
+
+      {/* Azioni: registrare il lavoro è la principale */}
       <h2 className="sr-only">Cosa vuoi fare</h2>
-      <div className="grid grid-cols-2 gap-3">
-        <Link href={main ? `/lavoro?attivita=${main.id}` : "/lavoro"} className={tile}>
-          <BigAction icon={ClipboardPen} label="Registra lavoro" hint="Cosa hai fatto oggi" primary />
-        </Link>
-        {/* I materiali si dichiarano solo dentro "Registra lavoro": nessuno scarico diretto dall'operaio */}
-        <Link href="/lavori-operai" className={tile}>
-          <BigAction
-            icon={ClipboardCheck}
-            label="I miei lavori"
-            hint={toFix ? (toFix === 1 ? "1 da correggere" : `${toFix} da correggere`) : "Controllati dal capocantiere"}
-          />
-        </Link>
+      <Link href={main ? `/lavoro?attivita=${main.id}` : "/lavoro"} className={tile}>
+        <BigAction icon={ClipboardPen} label="Registra lavoro" hint={main ? `Ore, materiali e foto · ${main.title}` : "Ore, materiali e foto di oggi"} primary />
+      </Link>
+      {/* I materiali si dichiarano solo dentro "Registra lavoro": nessuno scarico diretto dall'operaio */}
+      <div className="mt-3 grid grid-cols-2 gap-3">
         {can("photos.upload") && (
           <SitePhotosDialog
             defaultSiteId={site?.id}
@@ -142,95 +162,22 @@ export function WorkerHome() {
         )}
       </div>
 
-      {/* Ore dichiarate */}
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <div className="rounded-lg border bg-card p-4">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
-            <Clock className="size-3.5" aria-hidden /> Ore dichiarate oggi
-          </p>
-          <p className="tabular mt-1 text-[1.625rem] leading-8 font-semibold text-navy">{todayHours.toLocaleString("it-IT")}</p>
-        </div>
-        <div className="rounded-lg border bg-card p-4">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
-            <Clock className="size-3.5" aria-hidden /> Ultimi 7 giorni
-          </p>
-          <p className="tabular mt-1 text-[1.625rem] leading-8 font-semibold text-navy">{weekHours.toLocaleString("it-IT")}</p>
-        </div>
-      </div>
-
-      {/* Registrazioni inviate e loro stato */}
-      <SectionCard
-        className="mt-4"
-        title="I miei lavori registrati"
-        description={
-          entries.length === 0 ? "Ancora nessuno" : toFix ? `${toFix === 1 ? "1 da correggere" : `${toFix} da correggere`}` : "Stato della verifica del capocantiere"
-        }
-        action={
-          entries.length > 0 && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/lavori-operai">
-                Tutti <ArrowRight />
-              </Link>
-            </Button>
-          )
-        }
-        contentClassName="p-0"
-      >
-        {entries.length === 0 ? (
-          <EmptyState compact title="Nessun lavoro inviato" description="Dopo «Registra lavoro» qui vedi se il capocantiere l'ha controllato." />
-        ) : (
-          <ul className="divide-y">
-            {entries.slice(0, 4).map((w) => {
-              const a = db.activities.find((x) => x.id === w.activityId);
-              const state = workerEntryState(w);
-              return (
-                <li key={w.id} className="px-4 py-3">
-                  <div className="flex items-start gap-3">
-                    <Link href={`/lavori-operai/${w.id}`} className="min-w-0 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <span className="block truncate text-sm font-medium">{a?.title ?? "Lavoro"}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {formatRelative(w.createdAt, now)} · {w.hours.toLocaleString("it-IT")} h · {w.description}
-                      </span>
-                    </Link>
-                    <StatusBadge def={WORKER_ENTRY_STATE[state]} className="shrink-0" />
-                  </div>
-                  {state === "da_correggere" && (
-                    <div className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-sm">
-                      <p className="text-danger">{w.correctionReason}</p>
-                      <Button asChild size="sm" className="mt-2">
-                        <Link href={`/lavoro?modifica=${w.id}`}>Correggi</Link>
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </SectionCard>
-
       {/* Lavori assegnati */}
       <SectionCard
         className="mt-4"
-        title="I tuoi lavori"
+        title="Le tue attività"
         description={open.length ? `${open.length} da completare` : "Niente da completare"}
-        action={
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/attivita">
-              Tutti <ArrowRight />
-            </Link>
-          </Button>
-        }
+        viewAll={{ href: "/attivita", label: "Tutte" }}
         contentClassName="p-0"
       >
         {mine.length === 0 ? (
           <EmptyState compact title="Nessun lavoro assegnato" description="Quando il capocantiere ti assegna un lavoro lo trovi qui." />
         ) : (
           <ul className="divide-y">
-            {mine.slice(0, 6).map((a) => {
+            {mine.slice(0, 4).map((a) => {
               const overdue = a.status !== "completata" && isPastDate(a.dueDate, now);
               return (
-                <li key={a.id} className="px-4 py-3">
+                <li key={a.id} className="px-4 py-3 md:px-5">
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">{a.title}</p>
@@ -259,6 +206,65 @@ export function WorkerHome() {
         )}
       </SectionCard>
 
+      {/* Registrazioni inviate e loro stato */}
+      <SectionCard
+        className="mt-4"
+        title="I miei lavori registrati"
+        description={
+          entries.length === 0 ? "Ancora nessuno" : toFix ? `${toFix === 1 ? "1 da correggere" : `${toFix} da correggere`}` : "Stato della verifica del capocantiere"
+        }
+        viewAll={entries.length > 0 ? { href: "/lavori-operai", label: "Tutti" } : undefined}
+        contentClassName="p-0"
+      >
+        {entries.length === 0 ? (
+          <EmptyState compact title="Nessun lavoro inviato" description="Dopo «Registra lavoro» qui vedi se il capocantiere l'ha controllato." />
+        ) : (
+          <ul className="divide-y">
+            {entries.slice(0, 4).map((w) => {
+              const a = db.activities.find((x) => x.id === w.activityId);
+              const state = workerEntryState(w);
+              return (
+                <li key={w.id} className="px-4 py-3 md:px-5">
+                  <div className="flex items-start gap-3">
+                    <Link href={`/lavori-operai/${w.id}`} className="min-w-0 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <span className="block truncate text-sm font-medium">{a?.title ?? "Lavoro"}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {formatRelative(w.createdAt, now)} · {w.hours.toLocaleString("it-IT")} h · {w.description}
+                      </span>
+                    </Link>
+                    <StatusBadge def={WORKER_ENTRY_STATE[state]} className="shrink-0" />
+                  </div>
+                  {state === "da_correggere" && (
+                    <div role="alert" className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-sm">
+                      <p className="text-danger">{w.correctionReason}</p>
+                      <Button asChild size="sm" className="mt-2">
+                        <Link href={`/lavoro?modifica=${w.id}`}>Correggi</Link>
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SectionCard>
+
+      {/* Ore dichiarate */}
+      <section aria-label="Ore dichiarate" className="mt-4 grid grid-cols-2 divide-x rounded-lg border bg-card">
+        <div className="p-4">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
+            <Clock className="size-3.5" aria-hidden /> Ore oggi
+          </p>
+          <p className="text-kpi mt-1 text-navy">{todayHours.toLocaleString("it-IT")}</p>
+        </div>
+        <div className="p-4">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
+            <Clock className="size-3.5" aria-hidden /> Ultimi 7 giorni
+          </p>
+          <p className="text-kpi mt-1 text-navy">{weekHours.toLocaleString("it-IT")}</p>
+        </div>
+      </section>
+
       {/* Ultime operazioni */}
       <SectionCard className="mt-4" title="Le tue ultime operazioni" contentClassName="p-0">
         {recent.length === 0 ? (
@@ -266,7 +272,7 @@ export function WorkerHome() {
         ) : (
           <ul className="divide-y">
             {recent.map((a) => (
-              <li key={a.id} className="flex items-start gap-3 px-4 py-3">
+              <li key={a.id} className="flex items-start gap-3 px-4 py-3 md:px-5">
                 <p className="min-w-0 flex-1 text-sm">{a.summary.replace(/ \[lavoro:[^\]]*\]$/, "")}</p>
                 <time className="shrink-0 text-xs text-muted-foreground" dateTime={a.at}>
                   {formatRelative(a.at, now)}

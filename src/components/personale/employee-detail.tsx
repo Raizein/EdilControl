@@ -110,7 +110,7 @@ export function EmployeeDetail({ id }: { id: string }) {
               {can("costs.view") && (
                 <InfoItem label="Costo orario indicativo">
                   {formatCurrency(employee.hourlyCost)}
-                  <span className="block text-[0.7rem] font-normal text-muted-foreground">Stima interna per i costi di cantiere, non un dato retributivo</span>
+                  <span className="block text-xs font-normal text-muted-foreground">Stima interna per i costi di cantiere, non un dato retributivo</span>
                 </InfoItem>
               )}
             </dl>

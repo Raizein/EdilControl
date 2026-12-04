@@ -297,7 +297,7 @@ export function ReportDetail({ id }: { id: string }) {
                 ))}
               </ul>
             )}
-            <p className="border-t px-4 py-2 text-[0.7rem] text-muted-foreground">Ore dichiarate nel rapportino: non costituiscono rilevazione presenze certificata.</p>
+            <p className="border-t px-4 py-2 text-xs text-muted-foreground">Ore dichiarate nel rapportino: non costituiscono rilevazione presenze certificata.</p>
           </SectionCard>
           <SectionCard title="Storico" contentClassName="p-0">
             {history.length === 0 ? (

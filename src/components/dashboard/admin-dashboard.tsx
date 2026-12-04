@@ -11,13 +11,15 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
-  ListChecks,
   PackagePlus,
   Plus,
   TrendingDown,
-  Users,
   ClipboardCheck,
+  Ban,
+  CalendarX2,
 } from "lucide-react";
+import { AttentionList, type AttentionItem } from "@/components/shared/attention-list";
+import { ListGroup, ListRow } from "@/components/shared/list-row";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { KpiCard } from "@/components/shared/kpi-card";
@@ -51,9 +53,14 @@ export function AdminDashboard() {
   const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
   const low = useMemo(() => lowStockProducts(db, index), [db, index]);
 
-  const liveSites = db.sites
-    .filter((s) => !s.deletedAt && s.status !== "archiviato")
-    .sort((a, b) => Number(isSiteLate(b, now)) - Number(isSiteLate(a, now)) || b.progress - a.progress);
+  const liveSites = useMemo(
+    () =>
+      db.sites
+        .filter((s) => !s.deletedAt && s.status !== "archiviato")
+        .sort((a, b) => Number(isSiteLate(b, now)) - Number(isSiteLate(a, now)) || b.progress - a.progress)
+        .map((site) => ({ site, costs: siteCosts(db, site.id, "tutto", now) })),
+    [db, now],
+  );
 
   const costParts = useMemo(() => {
     const totals = { materials: 0, labor: 0, suppliers: 0, equipment: 0, others: 0 };
@@ -108,6 +115,74 @@ export function AdminDashboard() {
   const recentMovements = [...db.movements].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 6);
   const siteName = (id: string | null) => db.sites.find((s) => s.id === id)?.name ?? "—";
 
+  const urgentPending = pending.filter((r) => r.priority === "urgente" || isPastDate(r.neededBy, now)).length;
+  const blocked = critical.filter((c) => c.activity.status === "bloccata").length;
+  const overdue = critical.filter((c) => c.reason === "Scaduta").length;
+  const attention: AttentionItem[] = [
+    {
+      key: "lavori",
+      count: workPending,
+      label: workPending === 1 ? "lavoro degli operai da verificare" : "lavori degli operai da verificare",
+      hint: "Registrazioni dal cantiere: ore e materiali da confermare",
+      href: "/lavori-operai",
+      icon: ClipboardCheck,
+      tone: "amber",
+    },
+    {
+      key: "richieste",
+      count: pending.length,
+      label: pending.length === 1 ? "richiesta di materiali da approvare" : "richieste di materiali da approvare",
+      hint: urgentPending ? (urgentPending === 1 ? "1 urgente o già in ritardo" : `${urgentPending} urgenti o già in ritardo`) : "Nessuna urgente",
+      href: "/richieste?stato=in_attesa",
+      icon: PackagePlus,
+      tone: urgentPending ? "danger" : "amber",
+    },
+    {
+      key: "bloccate",
+      count: blocked,
+      label: blocked === 1 ? "attività bloccata" : "attività bloccate",
+      hint: "Serve una decisione per ripartire",
+      href: "/attivita?stato=bloccata",
+      icon: Ban,
+      tone: "danger",
+    },
+    {
+      key: "ritardo",
+      count: kpi.lateSites,
+      label: kpi.lateSites === 1 ? "cantiere in ritardo" : "cantieri in ritardo",
+      hint: "Oltre la data di fine prevista",
+      href: "/cantieri?stato=in_ritardo",
+      icon: AlertOctagon,
+      tone: "danger",
+    },
+    {
+      key: "scadute",
+      count: overdue,
+      label: overdue === 1 ? "attività scaduta" : "attività scadute",
+      hint: "Data prevista superata, non completate",
+      href: "/attivita?scadute=1",
+      icon: CalendarX2,
+      tone: "warning",
+    },
+    {
+      key: "rapportini",
+      count: kpi.reportsToReview,
+      label: kpi.reportsToReview === 1 ? "rapportino da revisionare" : "rapportini da revisionare",
+      href: "/rapportini?stato=inviato",
+      icon: ClipboardList,
+      tone: "info",
+    },
+    {
+      key: "scorte",
+      count: kpi.lowStock,
+      label: kpi.lowStock === 1 ? "materiale sotto scorta" : "materiali sotto scorta",
+      hint: "Da riordinare",
+      href: "/magazzino?scorta=bassa",
+      icon: Boxes,
+      tone: "warning",
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -115,20 +190,11 @@ export function AdminDashboard() {
         description={
           <>
             <span className="capitalize">{new Intl.DateTimeFormat("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now)}</span>
-            {` · situazione di ${db.organization.name}. Tutti i valori sono calcolati dai dati registrati.`}
+            {` · ${db.organization.name}`}
           </>
         }
         actions={
           <>
-            <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
-              <SelectTrigger className="w-full sm:w-48" aria-label="Periodo">
-                <Clock className="size-4 text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {PERIODS.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
-              </SelectContent>
-            </Select>
             <Button asChild variant="outline">
               <Link href="/assistente"><Bot /> Assistente digitale</Link>
             </Button>
@@ -139,88 +205,74 @@ export function AdminDashboard() {
         }
       />
 
+      {/* 1. Da gestire: ciò che richiede una decisione oggi, per gravità. */}
+      <section aria-labelledby="da-gestire">
+        <h2 id="da-gestire" className="eyebrow mb-2 text-muted-foreground-strong">Da gestire oggi</h2>
+        <AttentionList
+          items={attention}
+          columns={2}
+          emptyTitle="Niente da gestire in questo momento"
+          emptyHint="Richieste, verifiche e cantieri sono in regola."
+        />
+      </section>
+
       <h2 className="sr-only">Indicatori principali</h2>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Cantieri attivi" value={kpi.activeSites} hint={`${kpi.planningSites} in pianificazione · ${kpi.completedSites} completati`} icon={Building2} href="/cantieri?stato=operativi" />
-        <KpiCard label="Cantieri in ritardo" value={kpi.lateSites} hint="Stato o data di fine superata" icon={AlertOctagon} tone={kpi.lateSites ? "danger" : "success"} href="/cantieri?stato=in_ritardo" />
-        <KpiCard label="Dipendenti attivi" value={kpi.activeEmployees} hint={`su ${kpi.totalEmployees} in organico`} icon={Users} href="/personale" />
-        <KpiCard label="Richieste in attesa" value={kpi.pendingRequests} hint={`${kpi.reportsToReview} rapportini da revisionare`} icon={PackagePlus} tone={kpi.pendingRequests ? "amber" : "neutral"} href="/richieste?stato=in_attesa" emphasis={kpi.pendingRequests > 0} />
+        <KpiCard label="Cantieri in ritardo" value={kpi.lateSites} hint="Oltre la data di fine prevista" icon={AlertOctagon} tone={kpi.lateSites ? "danger" : "success"} href="/cantieri?stato=in_ritardo" />
         <KpiCard label="Valore magazzino" value={formatCurrency(kpi.inventoryValue, { compact: true })} hint={`${kpi.lowStock} prodotti sotto scorta`} icon={Boxes} tone={kpi.lowStock ? "warning" : "neutral"} href="/magazzino" />
-        <KpiCard label="Consumi mensili" value={formatCurrency(monthConsumption, { compact: true })} hint="Materiali scaricati ai cantieri · 30 giorni" icon={TrendingDown} href="/report" />
+        <KpiCard label="Consumi ultimi 30 giorni" value={formatCurrency(monthConsumption, { compact: true })} hint={`${kpi.activeEmployees} dipendenti attivi su ${kpi.totalEmployees}`} icon={TrendingDown} href="/report" />
       </div>
 
-      {/* 1. Da gestire: ciò che richiede una decisione oggi. */}
-      <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Da gestire</h2>
-      {workPending > 0 && (
-        <Link
-          href="/lavori-operai"
-          className="mb-4 flex items-center gap-3 rounded-lg border border-amber/50 bg-amber-soft px-4 py-3 text-sm outline-none hover:border-amber focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ClipboardCheck className="size-5 shrink-0 text-navy" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="font-semibold text-navy">
-              {workPending === 1 ? "1 lavoro degli operai da verificare" : `${workPending} lavori degli operai da verificare`}
-            </span>
-            <span className="block text-xs text-muted-foreground-strong">Registrazioni inviate dal cantiere, in attesa del capocantiere o del titolare.</span>
-          </span>
-          <ArrowRight className="size-4 shrink-0 text-navy" aria-hidden />
-        </Link>
-      )}
+      <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Dettaglio</h2>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <SectionCard
           title="Richieste da approvare"
-          description={pending.length ? "In ordine di urgenza: priorità e data di necessità" : undefined}
-          action={<Button asChild variant="ghost" size="sm"><Link href="/richieste?stato=in_attesa">Tutte <ArrowRight /></Link></Button>}
+          description={pending.length ? "Per priorità e data di necessità" : undefined}
+          viewAll={{ href: "/richieste?stato=in_attesa", label: "Tutte" }}
           contentClassName="p-0"
         >
           {pending.length === 0 ? (
             <EmptyState compact icon={CheckCircle2} title="Nessuna richiesta in attesa" />
           ) : (
-            <ul className="divide-y">
+            <ListGroup>
               {pending.slice(0, 5).map((r) => {
                 const late = isPastDate(r.neededBy, now);
                 return (
-                  <li key={r.id}>
-                    <Link href={`/richieste/${r.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
-                      <PackagePlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{r.number} · {siteName(r.siteId)}</span>
-                        <span className={cn("block truncate text-xs", late ? "font-medium text-danger" : "text-muted-foreground")}>
-                          {userName(db, r.requesterId)} · {r.items.length} {r.items.length === 1 ? "prodotto" : "prodotti"} · {late ? "serviva entro" : "entro"} {formatDate(r.neededBy)}
-                        </span>
-                      </span>
-                      <StatusBadge def={PRIORITY[r.priority]} />
-                    </Link>
-                  </li>
+                  <ListRow
+                    key={r.id}
+                    href={`/richieste/${r.id}`}
+                    title={<>{r.number} · {siteName(r.siteId)}</>}
+                    meta={<>{userName(db, r.requesterId)} · {r.items.length} {r.items.length === 1 ? "prodotto" : "prodotti"} · {late ? "serviva entro" : "entro"} {formatDate(r.neededBy)}</>}
+                    metaClassName={late ? "font-medium text-danger" : undefined}
+                    trailing={<StatusBadge def={PRIORITY[r.priority]} />}
+                  />
                 );
               })}
-            </ul>
+            </ListGroup>
           )}
         </SectionCard>
 
         <SectionCard
           title="Attività critiche"
           description="Bloccate, scadute o urgenti non completate"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/attivita">Attività <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/attivita", label: "Attività" }}
           contentClassName="p-0"
         >
           {critical.length === 0 ? (
             <EmptyState compact icon={CheckCircle2} title="Nessuna attività critica" />
           ) : (
-            <ul className="divide-y">
+            <ListGroup>
               {critical.slice(0, 5).map(({ activity: a, reason }) => (
-                <li key={a.id}>
-                  <Link href={`/attivita?cantiere=${a.siteId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
-                    <ListChecks className={cn("size-4 shrink-0", a.status === "bloccata" ? "text-danger" : "text-warning")} aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{a.title}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{siteName(a.siteId)} · {employeeName(db, a.assigneeId)} · {a.progress}%</span>
-                    </span>
-                    <StatusBadge label={reason} tone={a.status === "bloccata" ? "danger" : "warning"} />
-                  </Link>
-                </li>
+                <ListRow
+                  key={a.id}
+                  href={`/attivita?attivita=${a.id}`}
+                  title={a.title}
+                  meta={<>{siteName(a.siteId)} · {employeeName(db, a.assigneeId)} · {a.progress}%</>}
+                  trailing={<StatusBadge label={reason} tone={a.status === "bloccata" ? "danger" : "warning"} />}
+                />
               ))}
-            </ul>
+            </ListGroup>
           )}
         </SectionCard>
 
@@ -228,22 +280,18 @@ export function AdminDashboard() {
           {alerts.length === 0 ? (
             <EmptyState compact icon={CheckCircle2} title="Nessuna criticità" description="Tutti i cantieri sono nei parametri." />
           ) : (
-            <ul className="divide-y">
+            <ListGroup>
               {alerts.map((a) => (
-                <li key={a.site.id}>
-                  <Link href={`/cantieri/${a.site.id}`} className="flex gap-3 px-4 py-3 hover:bg-muted/40">
-                    <AlertOctagon className={cn("mt-0.5 size-4 shrink-0", a.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">
-                        {a.site.name}
-                        <span className="sr-only">: criticità {a.severity}</span>
-                      </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{a.reasons.join(" · ")}</span>
-                    </span>
-                  </Link>
-                </li>
+                <ListRow
+                  key={a.site.id}
+                  href={`/cantieri/${a.site.id}`}
+                  leading={<AlertOctagon className={cn("size-4", a.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />}
+                  title={<>{a.site.name}<span className="sr-only">: criticità {a.severity}</span></>}
+                  meta={a.reasons.join(" · ")}
+                  metaClassName="whitespace-normal"
+                />
               ))}
-            </ul>
+            </ListGroup>
           )}
         </SectionCard>
       </div>
@@ -255,16 +303,15 @@ export function AdminDashboard() {
           className="xl:col-span-2"
           title="Avanzamento cantieri"
           description="Percentuale dichiarata e utilizzo del budget (costi registrati e stimati)"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/cantieri">Tutti <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/cantieri", label: "Tutti" }}
           contentClassName="p-0"
         >
           <ul className="divide-y">
-            {liveSites.map((s) => {
-              const c = siteCosts(db, s.id, "tutto", now);
+            {liveSites.map(({ site: s, costs: c }) => {
               const late = isSiteLate(s, now);
               return (
                 <li key={s.id}>
-                  <Link href={`/cantieri/${s.id}`} className="grid grid-cols-1 gap-2 px-4 py-3 hover:bg-muted/40 sm:grid-cols-[1fr_160px_130px] sm:items-center sm:gap-4">
+                  <Link href={`/cantieri/${s.id}`} className="grid grid-cols-1 gap-2 px-4 py-3 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:grid-cols-[1fr_160px_130px] sm:items-center sm:gap-4 md:px-5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="truncate text-sm font-medium text-foreground">{s.name}</p>
@@ -292,28 +339,28 @@ export function AdminDashboard() {
         <SectionCard
           title="Materiali sotto scorta"
           description="Giacenza totale inferiore alla scorta minima"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/magazzino?scorta=bassa">Magazzino <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/magazzino?scorta=bassa", label: "Magazzino" }}
           contentClassName="p-0"
         >
           {low.length === 0 ? (
             <EmptyState compact icon={CheckCircle2} title="Scorte regolari" />
           ) : (
-            <ul className="divide-y">
+            <ListGroup>
               {low.map(({ product, stock }) => (
-                <li key={product.id}>
-                  <Link href={`/magazzino/${product.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{product.name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{product.sku}</span>
-                    </span>
+                <ListRow
+                  key={product.id}
+                  href={`/magazzino/${product.id}`}
+                  title={product.name}
+                  meta={<span className="font-mono">{product.sku}</span>}
+                  trailing={
                     <span className="text-right">
                       <span className="block text-sm font-semibold text-danger tabular">{formatQty(stock, product.unit)}</span>
                       <span className="block text-xs text-muted-foreground">min {formatQty(product.minStock, product.unit)}</span>
                     </span>
-                  </Link>
-                </li>
+                  }
+                />
               ))}
-            </ul>
+            </ListGroup>
           )}
         </SectionCard>
       </div>
@@ -325,27 +372,24 @@ export function AdminDashboard() {
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard
           title="Ultimi rapportini"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/rapportini">Tutti <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/rapportini", label: "Tutti" }}
           contentClassName="p-0"
         >
-          <ul className="divide-y">
+          <ListGroup>
             {recentReports.map((r) => (
-              <li key={r.id}>
-                <Link href={`/rapportini/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
-                  <ClipboardList className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{r.number} · {siteName(r.siteId)}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{formatDate(r.date)} · {userName(db, r.authorId)} · {r.workers.length} persone</span>
-                  </span>
-                  <StatusBadge def={REPORT_STATUS[r.status]} />
-                </Link>
-              </li>
+              <ListRow
+                key={r.id}
+                href={`/rapportini/${r.id}`}
+                title={<>{r.number} · {siteName(r.siteId)}</>}
+                meta={<>{formatDate(r.date)} · {userName(db, r.authorId)} · {r.workers.length} persone</>}
+                trailing={<StatusBadge def={REPORT_STATUS[r.status]} />}
+              />
             ))}
-          </ul>
+          </ListGroup>
         </SectionCard>
         <SectionCard
           title="Movimenti recenti di magazzino"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/magazzino?tab=movimenti">Storico <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/magazzino?tab=movimenti", label: "Storico" }}
           contentClassName="p-0"
         >
           <ul className="divide-y">
@@ -354,7 +398,7 @@ export function AdminDashboard() {
               const sign = movementSign(m);
               return (
                 <li key={m.id}>
-                  <Link href={`/magazzino/${m.productId}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50">
+                  <Link href={`/magazzino/${m.productId}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
                     <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">{p?.name}</span>
@@ -372,7 +416,18 @@ export function AdminDashboard() {
       </div>
 
       {/* 3. Analisi: grafici secondari. */}
-      <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Costi e consumi · {periodLabel}</h2>
+      <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="eyebrow text-muted-foreground-strong">Costi e consumi · {periodLabel}</h2>
+        <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
+          <SelectTrigger className="w-full bg-card sm:w-52" aria-label="Periodo di costi e consumi">
+            <Clock className="size-4 text-muted-foreground" aria-hidden />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="end">
+            {PERIODS.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <SectionCard className="xl:col-span-2" title="Andamento mensile dei costi" description="Ultimi 6 mesi · materiali da movimenti, manodopera stimata da rapportini, spese registrate">
           <ColumnChart
@@ -397,13 +452,13 @@ export function AdminDashboard() {
         </SectionCard>
         <SectionCard title="Costi registrati" description={`${formatCurrency(kpi.registeredCosts)} tra materiali e spese · ${periodLabel}`}>
           <dl className="grid grid-cols-2 gap-3">
-            <div className="rounded-md border bg-muted/30 p-3">
+            <div className="rounded-md border bg-surface-subtle p-3">
               <dt className="text-xs text-muted-foreground-strong">Costi registrati</dt>
-              <dd className="tabular text-xl font-semibold text-navy">{formatCurrency(kpi.registeredCosts, { compact: true })}</dd>
+              <dd className="text-kpi text-navy">{formatCurrency(kpi.registeredCosts, { compact: true })}</dd>
             </div>
-            <div className="rounded-md border bg-muted/30 p-3">
+            <div className="rounded-md border bg-surface-subtle p-3">
               <dt className="text-xs text-muted-foreground-strong">Consumi materiali</dt>
-              <dd className="tabular text-xl font-semibold text-navy">{formatCurrency(kpi.consumption, { compact: true })}</dd>
+              <dd className="text-kpi text-navy">{formatCurrency(kpi.consumption, { compact: true })}</dd>
             </div>
           </dl>
           <Button asChild variant="outline" className="mt-3 w-full sm:w-auto">
@@ -415,7 +470,7 @@ export function AdminDashboard() {
       <SectionCard className="mt-4" title="Registro operazioni" description="Ultime operazioni salvate (audit log)" contentClassName="p-0">
         <ul className="divide-y">
           {db.auditLogs.slice(0, 8).map((l) => (
-            <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+            <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm md:px-5">
               <span className="w-24 shrink-0 text-xs text-muted-foreground">{formatRelative(l.at, now)}</span>
               <span className="min-w-0 flex-1 truncate">{l.summary}</span>
               <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">{userName(db, l.userId)}</span>

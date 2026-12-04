@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, ClipboardCheck, ClipboardPlus, MapPin, PackageMinus, PackagePlus, TriangleAlert, Users } from "lucide-react";
+import { Bot, CalendarX2, ClipboardCheck, ClipboardPlus, FilePen, MapPin, PackageMinus, PackagePlus, TriangleAlert, Users } from "lucide-react";
+import { AttentionList, type AttentionItem } from "@/components/shared/attention-list";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
@@ -26,15 +27,15 @@ export function ActionTile({ icon: Icon, label, description, primary }: { icon: 
   return (
     <span
       className={cn(
-        "flex h-full min-h-16 items-center gap-3 rounded-lg border p-3 text-left transition-colors",
+        "flex h-full min-h-24 flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors sm:min-h-16 sm:flex-row sm:items-center sm:gap-3",
         primary ? "border-navy bg-navy text-white hover:bg-navy-2" : "bg-card hover:border-navy/30 active:bg-muted/50",
       )}
     >
-      <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-md", primary ? "bg-white/10 text-amber" : "bg-muted text-navy")}>
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-md sm:size-11", primary ? "bg-white/10 text-amber" : "bg-navy-soft text-navy")}>
         <Icon className="size-5" aria-hidden />
       </span>
       <span className="min-w-0">
-        <span className={cn("block text-sm font-semibold", primary ? "text-white" : "text-navy")}>{label}</span>
+        <span className={cn("block text-sm leading-snug font-semibold", primary ? "text-white" : "text-navy")}>{label}</span>
         <span className={cn("block text-xs", primary ? "text-white/80" : "text-muted-foreground")}>{description}</span>
       </span>
     </span>
@@ -89,6 +90,46 @@ export function ForemanHome() {
     );
   const openIssues = db.issues.filter((i) => i.siteId === site.id && i.status === "aperta");
   const productOf = (id: string) => db.products.find((p) => p.id === id);
+  const overdueActivities = siteActivities.filter((a) => isPastDate(a.dueDate, now)).length;
+  const highIssues = openIssues.filter((i) => i.severity === "alta").length;
+  const attention: AttentionItem[] = [
+    {
+      key: "lavori",
+      count: workPending,
+      label: workPending === 1 ? "lavoro degli operai da verificare" : "lavori degli operai da verificare",
+      hint: "Conferma ore e materiali oppure chiedi una correzione",
+      href: "/lavori-operai",
+      icon: ClipboardCheck,
+      tone: "amber",
+    },
+    {
+      key: "rapportini",
+      count: toFix.length,
+      label: toFix.length === 1 ? "rapportino da completare o correggere" : "rapportini da completare o correggere",
+      hint: "Bozze e rapportini respinti",
+      href: "/rapportini",
+      icon: FilePen,
+      tone: "warning",
+    },
+    {
+      key: "problemi",
+      count: openIssues.length,
+      label: openIssues.length === 1 ? "problema aperto" : "problemi aperti",
+      hint: highIssues ? `${highIssues} di gravità alta` : "Segnalati in cantiere",
+      href: "/segnalazioni",
+      icon: TriangleAlert,
+      tone: highIssues ? "danger" : "warning",
+    },
+    {
+      key: "scadute",
+      count: overdueActivities,
+      label: overdueActivities === 1 ? "attività scaduta" : "attività scadute",
+      hint: "Data prevista superata",
+      href: `/attivita?cantiere=${site.id}&scadute=1`,
+      icon: CalendarX2,
+      tone: "danger",
+    },
+  ];
   const q = `?cantiere=${site.id}`;
 
   return (
@@ -105,7 +146,7 @@ export function ForemanHome() {
       />
 
       {mySites.length > 1 && (
-        <div className="-mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" role="group" aria-label="Cantiere visualizzato">
+        <div className="scrollbar-none -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Cantiere visualizzato">
           {mySites.map((s) => (
             <Button key={s.id} variant={s.id === site.id ? "default" : "outline"} aria-pressed={s.id === site.id} onClick={() => setSelected(s.id)} className="shrink-0">
               {s.name}
@@ -113,6 +154,11 @@ export function ForemanHome() {
           ))}
         </div>
       )}
+
+      <section aria-labelledby="da-gestire" className="mb-4">
+        <h2 id="da-gestire" className="eyebrow mb-2 text-muted-foreground-strong">Da gestire</h2>
+        <AttentionList items={attention} columns={2} emptyTitle="Tutto in ordine" emptyHint="Nessun lavoro da verificare né problemi aperti." />
+      </section>
 
       {/* Il mio cantiere + rapportino di oggi */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -172,14 +218,14 @@ export function ForemanHome() {
       </div>
 
       {/* Azioni rapide */}
-      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <h2 className="sr-only">Azioni rapide</h2>
+      <div className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-4">
         {can("reports.create") && (
           <Link href="/lavori-operai" className={tileButton}>
             <ActionTile
               icon={ClipboardCheck}
               label="Lavori degli operai"
               description={workPending === 0 ? "Nessuno da verificare" : workPending === 1 ? "1 da verificare" : `${workPending} da verificare`}
-              primary={workPending > 0}
             />
           </Link>
         )}
@@ -214,7 +260,7 @@ export function ForemanHome() {
         <SectionCard
           title="Lavori di oggi"
           description={todayWork.length ? `${todayWork.length} lavorazioni in corso o in programma` : undefined}
-          action={<Button asChild variant="ghost" size="sm"><Link href={`/attivita${q}`}>Attività <ArrowRight /></Link></Button>}
+          viewAll={{ href: `/attivita${q}`, label: "Attività" }}
           contentClassName="p-0"
         >
           {todayWork.length === 0 ? (
@@ -222,7 +268,7 @@ export function ForemanHome() {
           ) : (
             <ul className="divide-y">
               {todayWork.slice(0, 6).map((a) => (
-                <li key={a.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={a.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{a.title}</span>
                     <span className="block truncate text-xs text-muted-foreground">
@@ -248,7 +294,7 @@ export function ForemanHome() {
               {crew.map((e) => {
                 const present = presentToday.has(e.id);
                 return (
-                  <li key={e.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <li key={e.id} className="flex items-center gap-3 px-4 py-2.5 md:px-5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">
                         {e.firstName} {e.lastName}
@@ -271,7 +317,7 @@ export function ForemanHome() {
 
         <SectionCard
           title="Avanzamento attività"
-          action={<Button asChild variant="ghost" size="sm"><Link href={`/attivita${q}`}>Tutte <ArrowRight /></Link></Button>}
+          viewAll={{ href: `/attivita${q}`, label: "Tutte" }}
           contentClassName="p-0"
         >
           {siteActivities.length === 0 ? (
@@ -281,7 +327,7 @@ export function ForemanHome() {
               {siteActivities.slice(0, 6).map((a) => {
                 const overdue = isPastDate(a.dueDate, now);
                 return (
-                  <li key={a.id} className="flex items-center gap-3 px-4 py-3">
+                  <li key={a.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="truncate text-sm font-medium">{a.title}</p>
@@ -304,7 +350,7 @@ export function ForemanHome() {
         <SectionCard
           title="Materiali necessari"
           description="Richiesti e approvati, non ancora arrivati in cantiere"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/richieste">Richieste <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/richieste", label: "Richieste" }}
           contentClassName="p-0"
         >
           {needed.length === 0 && waiting.length === 0 ? (
@@ -313,7 +359,7 @@ export function ForemanHome() {
             <ul className="divide-y">
               {waiting.map((r) => (
                 <li key={r.id}>
-                  <Link href={`/richieste/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                  <Link href={`/richieste/${r.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
                     <PackagePlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{r.number} · in attesa di approvazione</span>
@@ -329,7 +375,7 @@ export function ForemanHome() {
                 const p = productOf(item.productId);
                 return (
                   <li key={item.id}>
-                    <Link href={`/richieste/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                    <Link href={`/richieste/${r.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm">{p?.name ?? "Prodotto"}</span>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -350,7 +396,7 @@ export function ForemanHome() {
           <SectionCard
             title="Rapportini"
             description={toFix.length ? `${toFix.length} da completare o correggere` : "Ultimi rapportini del cantiere"}
-            action={<Button asChild variant="ghost" size="sm"><Link href="/rapportini">Tutti <ArrowRight /></Link></Button>}
+            viewAll={{ href: "/rapportini", label: "Tutti" }}
             contentClassName="p-0"
           >
             {reports.length === 0 ? (
@@ -359,7 +405,7 @@ export function ForemanHome() {
               <ul className="divide-y">
                 {[...toFix, ...reports.filter((r) => !toFix.includes(r))].slice(0, 5).map((r) => (
                   <li key={r.id}>
-                    <Link href={`/rapportini/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                    <Link href={`/rapportini/${r.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">
                           {r.number} · {formatDate(r.date)}
@@ -380,7 +426,7 @@ export function ForemanHome() {
 
         <SectionCard
           title="Problemi segnalati"
-          action={<Button asChild variant="ghost" size="sm"><Link href="/segnalazioni">Segnalazioni <ArrowRight /></Link></Button>}
+          viewAll={{ href: "/segnalazioni", label: "Segnalazioni" }}
           contentClassName="p-0"
         >
           {openIssues.length === 0 ? (
@@ -389,7 +435,7 @@ export function ForemanHome() {
             <ul className="divide-y">
               {openIssues.map((i) => (
                 <li key={i.id}>
-                  <Link href="/segnalazioni" className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                  <Link href="/segnalazioni" className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
                     <TriangleAlert className={cn("size-4 shrink-0", i.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{i.title}</span>

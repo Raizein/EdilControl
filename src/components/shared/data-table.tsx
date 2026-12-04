@@ -89,10 +89,16 @@ export function DataTable<T>({
   return (
     <div className={className}>
       {/* Desktop / tablet */}
-      <div className={cn("overflow-x-auto rounded-lg border bg-card", mobileCard && "hidden md:block")}>
+      <div
+        className={cn("overflow-x-auto rounded-lg border bg-card", mobileCard && "hidden md:block")}
+        // Senza versione a card la tabella può scorrere in orizzontale: la si rende raggiungibile da tastiera.
+        tabIndex={mobileCard ? undefined : 0}
+        role={mobileCard ? undefined : "region"}
+        aria-label={mobileCard ? undefined : "Tabella scorrevole"}
+      >
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b bg-[#f8f9fb]">
+            <tr className="border-b bg-surface-subtle">
               {columns.map((c) => {
                 const active = sort?.key === c.key;
                 return (
@@ -101,7 +107,7 @@ export function DataTable<T>({
                     scope="col"
                     aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                     className={cn(
-                      "eyebrow h-10 px-3 text-left whitespace-nowrap text-muted-foreground-strong",
+                      "eyebrow h-10 px-3 text-left whitespace-nowrap text-muted-foreground-strong first:pl-4 last:pr-4",
                       c.align === "right" && "text-right",
                       c.align === "center" && "text-center",
                       c.headerClassName,
@@ -129,7 +135,18 @@ export function DataTable<T>({
               <tr
                 key={rowKey(row)}
                 onClick={clickable ? () => activate(row) : undefined}
-                onKeyDown={clickable ? (e) => e.key === "Enter" && activate(row) : undefined}
+                onKeyDown={
+                  clickable
+                    ? (e) => {
+                        // Solo la riga stessa: Invio su un link o un pulsante interno non apre anche la riga.
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          activate(row);
+                        }
+                      }
+                    : undefined
+                }
                 tabIndex={clickable ? 0 : undefined}
                 className={cn(
                   "border-b last:border-0",
@@ -140,8 +157,8 @@ export function DataTable<T>({
                   <td
                     key={c.key}
                     className={cn(
-                      "px-3 align-middle",
-                      dense ? "py-2" : "py-2.5",
+                      "px-3 align-middle first:pl-4 last:pr-4",
+                      dense ? "py-2" : "h-14 py-2.5",
                       c.align === "right" && "text-right tabular",
                       c.align === "center" && "text-center",
                       c.className,
@@ -162,11 +179,16 @@ export function DataTable<T>({
           {visible.map((row) => (
             <li key={rowKey(row)}>
               {clickable ? (
-                <button type="button" onClick={() => activate(row)} className="block w-full rounded-lg border bg-card p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/50">
-                  {mobileCard(row)}
+                <button
+                  type="button"
+                  onClick={() => activate(row)}
+                  className="flex w-full items-center gap-2 rounded-lg border bg-card p-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/50"
+                >
+                  <div className="min-w-0 flex-1">{mobileCard(row)}</div>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
                 </button>
               ) : (
-                <div className="rounded-lg border bg-card p-3">{mobileCard(row)}</div>
+                <div className="rounded-lg border bg-card p-3.5">{mobileCard(row)}</div>
               )}
             </li>
           ))}
@@ -174,7 +196,7 @@ export function DataTable<T>({
       )}
 
       {pageCount > 1 && (
-        <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <nav aria-label="Paginazione" className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {safePage * pageSize + 1}–{Math.min(sorted.length, (safePage + 1) * pageSize)} di {sorted.length}
           </span>
@@ -182,14 +204,14 @@ export function DataTable<T>({
             <Button variant="outline" size="icon" onClick={() => setPage(safePage - 1)} disabled={safePage === 0} aria-label="Pagina precedente">
               <ChevronLeft />
             </Button>
-            <span className="px-2">
+            <span className="px-2" aria-live="polite">
               Pagina {safePage + 1} di {pageCount}
             </span>
             <Button variant="outline" size="icon" onClick={() => setPage(safePage + 1)} disabled={safePage >= pageCount - 1} aria-label="Pagina successiva">
               <ChevronRight />
             </Button>
           </div>
-        </div>
+        </nav>
       )}
     </div>
   );

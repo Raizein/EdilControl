@@ -19,7 +19,7 @@ export function BrandLogo({ className, compact }: { className?: string; compact?
       {!compact && (
         <div className="leading-none">
           <p className="text-[0.95rem] font-semibold tracking-[0.08em] text-white">EDILCONTROL</p>
-          <p className="mt-1 text-[0.65rem] tracking-wide text-sidebar-foreground/70">Gestionale imprese edili</p>
+          <p className="mt-1 text-xs tracking-wide text-sidebar-foreground/70">Gestionale imprese edili</p>
         </div>
       )}
     </div>

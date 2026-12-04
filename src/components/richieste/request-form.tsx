@@ -136,7 +136,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
                           <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" invalid={Boolean(e.items?.[i]?.productId)} />
                         )}
                       />
-                      {e.items?.[i]?.productId && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.productId?.message}</p>}
+                      {e.items?.[i]?.productId && <p className="mt-1 text-xs text-danger">{e.items[i]?.productId?.message}</p>}
                     </div>
                     <Button type="button" variant="ghost" size="icon" onClick={() => items.remove(i)} disabled={items.fields.length === 1} aria-label="Rimuovi prodotto">
                       <Trash2 className="text-muted-foreground" />
@@ -148,7 +148,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
                         <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
                         {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                       </div>
-                      {e.items?.[i]?.quantityRequested && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.quantityRequested?.message}</p>}
+                      {e.items?.[i]?.quantityRequested && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantityRequested?.message}</p>}
                     </div>
                     <Input placeholder="Nota (facoltativa, es. lavorazione)" aria-label="Nota" maxLength={200} {...register(`items.${i}.note`)} />
                   </div>
@@ -169,7 +169,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
           <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Es. consegna in cantiere entro le 8, accesso dal cancello laterale" />
         </FormSection>
 
-        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+        <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
           <div className="flex gap-2 lg:justify-end">
             <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
             <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> {editing ? "Salva modifiche" : "Invia richiesta"}</Button>

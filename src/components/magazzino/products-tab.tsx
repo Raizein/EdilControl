@@ -159,7 +159,7 @@ export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
               </div>
               <div className="text-right">
                 <p className={cn("font-semibold tabular", r.low && "text-danger")}>{formatQty(r.total, r.product.unit)}</p>
-                <p className="text-[0.7rem] text-muted-foreground">min {formatQty(r.product.minStock, r.product.unit)}</p>
+                <p className="text-xs text-muted-foreground">min {formatQty(r.product.minStock, r.product.unit)}</p>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
