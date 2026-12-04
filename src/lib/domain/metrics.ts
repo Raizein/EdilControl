@@ -132,8 +132,17 @@ export interface SiteAlert {
   severity: "alta" | "media";
 }
 
+export interface SiteAlertOptions {
+  /**
+   * Includere i motivi economici (budget) nei motivi e nel calcolo della gravità.
+   * Va passato `false` per chi non ha il permesso `costs.view`. Predefinito: `true`.
+   */
+  includeBudget?: boolean;
+}
+
 /** Cantieri con criticità: ritardo, budget, attività bloccate o scadute, segnalazioni aperte. */
-export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID> | null): SiteAlert[] {
+export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID> | null, options: SiteAlertOptions = {}): SiteAlert[] {
+  const includeBudget = options.includeBudget ?? true;
   const out: SiteAlert[] = [];
   for (const site of db.sites) {
     if (site.deletedAt || site.status === "archiviato") continue;
@@ -144,12 +153,14 @@ export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID>
       reasons.push("Oltre la data di fine prevista");
       severity = "alta";
     }
-    const costs = siteCosts(db, site.id, "tutto", now);
-    if (costs.budget > 0 && costs.budgetUsedPct >= 100) {
-      reasons.push(`Budget superato (${Math.round(costs.budgetUsedPct)}%)`);
-      severity = "alta";
-    } else if (costs.budget > 0 && costs.budgetUsedPct >= 90) {
-      reasons.push(`Budget utilizzato al ${Math.round(costs.budgetUsedPct)}%`);
+    if (includeBudget) {
+      const costs = siteCosts(db, site.id, "tutto", now);
+      if (costs.budget > 0 && costs.budgetUsedPct >= 100) {
+        reasons.push(`Budget superato (${Math.round(costs.budgetUsedPct)}%)`);
+        severity = "alta";
+      } else if (costs.budget > 0 && costs.budgetUsedPct >= 90) {
+        reasons.push(`Budget utilizzato al ${Math.round(costs.budgetUsedPct)}%`);
+      }
     }
     const acts = db.activities.filter((a) => a.siteId === site.id);
     const blocked = acts.filter((a) => a.status === "bloccata").length;

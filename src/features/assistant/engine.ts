@@ -166,13 +166,23 @@ function scopedActivities(ctx: Ctx): Activity[] {
   });
 }
 
+/** Aperta e con la data di scadenza già superata. */
 const isOverdue = (ctx: Ctx, a: Activity) => a.status !== "completata" && isPastDate(a.dueDate, ctx.now);
-const isToday = (ctx: Ctx, a: Activity) => a.status !== "completata" && (a.status === "in_corso" || (a.startDate <= ctx.today && a.dueDate >= ctx.today));
+/**
+ * Prevista oggi: aperta, scadenza oggi o successiva, già iniziata (o in corso).
+ * Le attività scadute NON sono attività di oggi: restano tra quelle in ritardo.
+ * Le attività future (inizio dopo oggi e non ancora in corso) sono escluse.
+ */
+const isToday = (ctx: Ctx, a: Activity) =>
+  a.status !== "completata" && !isPastDate(a.dueDate, ctx.now) && (a.status === "in_corso" || a.startDate <= ctx.today);
 
 function activityItem(ctx: Ctx, a: Activity, withDue = true): AnswerItem {
   const parts = [siteName(ctx, a.siteId)];
   if (ctx.role !== "operaio") parts.push(employeeName(ctx, a.assigneeId));
-  if (withDue) parts.push(`scadenza ${formatDate(a.dueDate)} (${relativeDays(daysUntil(a.dueDate, ctx.now))})`);
+  if (withDue) {
+    const when = relativeDays(daysUntil(a.dueDate, ctx.now));
+    parts.push(isOverdue(ctx, a) ? `scaduta il ${formatDate(a.dueDate)} (${when}), in ritardo` : `scadenza ${formatDate(a.dueDate)} (${when})`);
+  }
   parts.push(`${a.progress}%`);
   return {
     id: a.id,
@@ -181,6 +191,12 @@ function activityItem(ctx: Ctx, a: Activity, withDue = true): AnswerItem {
     href: ctx.role === "operaio" ? `/attivita?attivita=${a.id}` : `/attivita?cantiere=${a.siteId}`,
     badge: { label: ACTIVITY_STATUS[a.status].label, tone: ACTIVITY_STATUS[a.status].tone },
   };
+}
+
+/** Attività in ritardo mostrata insieme a quelle di oggi: separata ed etichettata «In ritardo». */
+function overdueItem(ctx: Ctx, a: Activity): AnswerItem {
+  const item = activityItem(ctx, a);
+  return { ...item, detail: `${item.detail} · stato: ${ACTIVITY_STATUS[a.status].label}`, badge: { label: "In ritardo", tone: "danger" } };
 }
 
 // ---------------------------------------------------------------------------
@@ -224,15 +240,17 @@ function answerActiveSites(ctx: Ctx): AssistantAnswer {
 }
 
 function answerSitesAttention(ctx: Ctx): AssistantAnswer {
-  const alerts = siteAlerts(ctx.db, ctx.now, ctx.sites);
+  // Motivi economici (budget) solo per chi può vedere i costi, come nelle pagine Cantieri.
+  const money = ctx.can("costs.view");
+  const alerts = siteAlerts(ctx.db, ctx.now, ctx.sites, { includeBudget: money });
   const high = alerts.filter((x) => x.severity === "alta").length;
   const a = base(
     "cantieri_attenzione",
     alerts.length ? "answer" : "empty",
     "Cantieri che richiedono attenzione",
     alerts.length
-      ? `${plural(alerts.length, "cantiere presenta", "cantieri presentano")} criticità: ritardi, budget, attività bloccate o scadute, segnalazioni aperte.`
-      : "Nessun cantiere presenta criticità: nessun ritardo, budget nei limiti, nessuna attività bloccata o scaduta e nessuna segnalazione aperta.",
+      ? `${plural(alerts.length, "cantiere presenta", "cantieri presentano")} criticità: ritardi, ${money ? "budget, " : ""}attività bloccate o scadute, segnalazioni aperte.`
+      : `Nessun cantiere presenta criticità: nessun ritardo, ${money ? "budget nei limiti, " : ""}nessuna attività bloccata o scaduta e nessuna segnalazione aperta.`,
   );
   a.kpis = [
     { label: "Con criticità", value: String(alerts.length), tone: alerts.length ? "warning" : undefined },
@@ -531,20 +549,29 @@ function answerToday(ctx: Ctx): AssistantAnswer {
     return withItems(a, todo);
   }
 
+  // Tre gruppi distinti: previste oggi, in ritardo (scadenza superata), future (escluse qui).
   const acts = scopedActivities(ctx)
     .filter((x) => isToday(ctx, x))
     .sort((x, y) => x.dueDate.localeCompare(y.dueDate));
-  const late = scopedActivities(ctx).filter((x) => isOverdue(ctx, x)).length;
+  const lateActs = scopedActivities(ctx)
+    .filter((x) => isOverdue(ctx, x))
+    .sort((x, y) => x.dueDate.localeCompare(y.dueDate));
+  const late = lateActs.length;
+  // Le attività di oggi prima, poi quelle in ritardo, separate ed etichettate «In ritardo».
+  const items = [...acts.map((x) => activityItem(ctx, x)), ...lateActs.map((x) => overdueItem(ctx, x))];
+  const lateNote = late
+    ? ` In più ${plural(late, "attività è in ritardo", "attività sono in ritardo")} (scadenza già superata): ${late === 1 ? "non è un'attività" : "non sono attività"} di oggi, ma ${late === 1 ? "va completata" : "vanno completate"} al più presto.`
+    : "";
 
   if (ctx.role === "operaio") {
     const toFix = ctx.db.workEntries.filter((e) => e.authorId === ctx.user.id && e.status === "da_correggere").length;
     const a = base(
       "oggi",
-      acts.length ? "answer" : "empty",
+      acts.length || late ? "answer" : "empty",
       "Le tue attività di oggi",
       acts.length
-        ? `Oggi hai ${plural(acts.length, "attività in corso o in programma", "attività in corso o in programma")}. A fine lavoro usa «Registra lavoro».`
-        : "Oggi non hai attività in corso o in programma. Chiedi al capocantiere se devi iniziare un nuovo lavoro.",
+        ? `Oggi hai ${plural(acts.length, "attività prevista", "attività previste")} (in corso o in programma).${lateNote} A fine lavoro usa «Registra lavoro».`
+        : `Oggi non hai attività previste.${lateNote}${late ? "" : " Chiedi al capocantiere se devi iniziare un nuovo lavoro."}`,
     );
     a.kpis = [
       { label: "Attività di oggi", value: String(acts.length) },
@@ -555,7 +582,7 @@ function answerToday(ctx: Ctx): AssistantAnswer {
       { label: "Apri Le mie attività", href: "/attivita" },
       { label: "Apri Registra lavoro", href: "/lavoro" },
     ];
-    return withItems(a, acts.map((x) => activityItem(ctx, x)));
+    return withItems(a, items);
   }
 
   // Capocantiere
@@ -564,14 +591,13 @@ function answerToday(ctx: Ctx): AssistantAnswer {
   const work = visibleWorkEntries(ctx.db, ctx.user, ctx.sites).filter((e) => e.status === "da_verificare").length;
   const a = base(
     "oggi",
-    acts.length || missingReports.length || work ? "answer" : "empty",
+    acts.length || late || missingReports.length || work ? "answer" : "empty",
     "Lavori di oggi sui tuoi cantieri",
-    acts.length
-      ? `${plural(acts.length, "lavorazione è", "lavorazioni sono")} in corso o in programma oggi.${missingReports.length ? ` Rapportino di oggi ancora da compilare: ${missingReports.map((s) => s.name).join(", ")}.` : ""}`
-      : `Oggi non ci sono lavorazioni in corso o in programma.${missingReports.length ? ` Rapportino di oggi ancora da compilare: ${missingReports.map((s) => s.name).join(", ")}.` : ""}`,
+    `${acts.length ? `${plural(acts.length, "lavorazione è prevista", "lavorazioni sono previste")} oggi (in corso o in programma).` : "Oggi non ci sono lavorazioni previste."}${lateNote}${missingReports.length ? ` Rapportino di oggi ancora da compilare: ${missingReports.map((s) => s.name).join(", ")}.` : ""}`,
   );
   a.kpis = [
     { label: "Lavorazioni di oggi", value: String(acts.length) },
+    { label: "In ritardo", value: String(late), tone: late ? "danger" : undefined },
     { label: "Rapportini di oggi da compilare", value: String(missingReports.length), tone: missingReports.length ? "warning" : undefined },
     { label: "Lavori operai da verificare", value: String(work), tone: work ? "warning" : undefined },
   ];
@@ -579,7 +605,7 @@ function answerToday(ctx: Ctx): AssistantAnswer {
     { label: "Apri Attività", href: "/attivita" },
     { label: "Apri Rapportini", href: "/rapportini" },
   ];
-  return withItems(a, acts.map((x) => activityItem(ctx, x)));
+  return withItems(a, items);
 }
 
 function answerWarehouse(ctx: Ctx): AssistantAnswer {
@@ -595,7 +621,10 @@ function answerWarehouse(ctx: Ctx): AssistantAnswer {
     `${plural(active, "prodotto attivo", "prodotti attivi")} in ${plural(ctx.db.warehouses.length, "magazzino", "magazzini")}; ${low.length ? `${plural(low.length, "è sotto", "sono sotto")} la scorta minima` : "nessuno è sotto la scorta minima"}. Valori calcolati dai movimenti registrati, senza modificarli.`,
   );
   a.kpis = [
-    { label: "Valore a costo", value: formatCurrency(inventoryValue(ctx.db, index), { compact: true }) },
+    // Valore economico solo con `costs.view`, come nella pagina Magazzino.
+    ctx.can("costs.view")
+      ? { label: "Valore a costo", value: formatCurrency(inventoryValue(ctx.db, index), { compact: true }) }
+      : { label: "Magazzini", value: String(ctx.db.warehouses.length) },
     { label: "Prodotti attivi", value: String(active) },
     { label: "Sotto scorta", value: String(low.length), tone: low.length ? "warning" : undefined },
     { label: "Movimenti ultimi 7 giorni", value: String(recent) },
@@ -725,6 +754,62 @@ export function answerIntent(db: DemoDatabase, user: DemoUser, id: IntentId, now
   return intent.answer(ctx);
 }
 
+// ---------------------------------------------------------------------------
+// Argomenti riservati (controllo locale, prima di qualsiasi chiamata all'AI)
+// ---------------------------------------------------------------------------
+
+/**
+ * Argomenti economici: visibili solo con il permesso `costs.view` (pagine Costi, budget dei
+ * cantieri, valore del magazzino). Si applica al testo normalizzato (minuscole, senza accenti).
+ */
+const ECONOMIC_TOPIC =
+  /\b(cost(o|i|a|ano|ato|ata|ati|ate)|budget|margin[ei]|guadagn\w*|fattur\w*|ricav[oi]|incass\w*|profitt[oi]|prezz[oi]|listin[oi]|valor[ei]|quanto (vale|valgono)|spes[ae]|stipend(io|i)|paga|paghe|busta paga|retribu\w*|salari[oi]?|compens[oi]|tariff[ae]|import[oi]|euro|soldi|denaro|economic\w*|contabil\w*|bilanci[oi]|preventiv[oi])\b/;
+
+/** Riferimenti generici ad altri dipendenti (per l'operaio). */
+const OTHER_PEOPLE =
+  /\b(colleg(a|hi|he)|compagn[oi] di (squadra|lavoro)|altr[ie] (operai|dipendenti|lavoratori|persone|membri della squadra)|resto della squadra|tutta la squadra|(gli|degli|agli|tutti gli) operai|(i|dei|ai|tutti i) dipendenti)\b/;
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Nomi di altre persone dell'impresa nominate nella domanda (esclusi l'utente e i nomi dei cantieri). */
+function mentionsOtherPerson(db: DemoDatabase, user: DemoUser, question: string): boolean {
+  // I nomi dei cantieri possono contenere cognomi (es. «Villa Rossi»): si tolgono prima del controllo.
+  let raw = question;
+  for (const site of db.sites) raw = raw.replace(new RegExp(escapeRegExp(site.name), "gi"), " ");
+  const text = ` ${normalizeQuestion(raw)} `;
+  const self = db.employees.find((e) => e.id === user.employeeId);
+  const selfNames = new Set([normalizeQuestion(user.fullName), ...(self ? [normalizeQuestion(self.firstName), normalizeQuestion(self.lastName)] : [])]);
+  const people = [
+    ...db.employees.filter((e) => e.id !== user.employeeId).map((e) => ({ first: e.firstName, last: e.lastName })),
+    ...db.users.filter((u) => u.id !== user.id && !u.employeeId).map((u) => ({ first: u.fullName.split(" ")[0] ?? "", last: u.fullName.split(" ").slice(1).join(" ") })),
+  ];
+  return people.some(({ first, last }) => {
+    const f = normalizeQuestion(first);
+    const l = normalizeQuestion(last);
+    if (f && l && (text.includes(` ${f} ${l} `) || text.includes(` ${l} ${f} `))) return true;
+    // Nome proprio da solo, se diverso da quello dell'utente.
+    if (f && !selfNames.has(f) && text.includes(` ${f} `)) return true;
+    // Cognome da solo solo se scritto con l'iniziale maiuscola (es. «Marino», non «conti»).
+    return Boolean(last) && !selfNames.has(l) && new RegExp(`(^|[^\\p{L}])${escapeRegExp(last)}($|[^\\p{L}])`, "u").test(raw);
+  });
+}
+
+export type RestrictedTopic = "economic" | "other_employee";
+
+/**
+ * Argomento non consentito al ruolo, riconosciuto in locale e in modo deterministico:
+ * - senza `costs.view`: costi, budget, margini, guadagni, fatturato, prezzi, valori, stipendi e paghe;
+ * - operaio: attività, lavori o informazioni personali di altri dipendenti, quando identificabili.
+ * Le domande intercettate ricevono la risposta del motore a regole e non arrivano mai all'AI.
+ */
+export function restrictedTopic(db: DemoDatabase, user: DemoUser, question: string): RestrictedTopic | null {
+  const t = normalizeQuestion(question);
+  if (!t) return null;
+  if (!can(user.role, "costs.view") && (ECONOMIC_TOPIC.test(t) || question.includes("€"))) return "economic";
+  if (user.role === "operaio" && (OTHER_PEOPLE.test(t) || mentionsOtherPerson(db, user, question))) return "other_employee";
+  return null;
+}
+
 /** Intento riconosciuto in una domanda (senza controllare i permessi). */
 export function detectIntent(question: string): IntentId | "read_only" | null {
   const t = normalizeQuestion(question);
@@ -748,6 +833,21 @@ export function answerQuestion(db: DemoDatabase, user: DemoUser, question: strin
       "read_only",
       "L'assistente è in sola lettura",
       "Non posso eseguire operazioni: niente scarichi, rapportini, approvazioni, conferme o modifiche ai dati. Posso solo rispondere, riepilogare e aprire la sezione giusta, dove l'operazione si fa con i controlli abituali.",
+    );
+    a.suggestions = suggestions;
+    return a;
+  }
+  const restricted = restrictedTopic(db, user, question);
+  if (restricted) {
+    const a = base(
+      null,
+      "not_allowed",
+      "Informazione non disponibile per il tuo ruolo",
+      restricted === "economic"
+        ? `Costi, budget, margini, guadagni, prezzi, valori economici e stipendi sono visibili solo a chi ha accesso a «Costi e contabilità». ${
+            ctx.role === "operaio" ? "Posso risponderti sulle tue attività e sui tuoi lavori registrati." : "Posso risponderti su attività, materiali, richieste e rapportini dei tuoi cantieri."
+          }`
+        : "Le attività, i lavori registrati e le informazioni personali degli altri dipendenti non sono visibili con il ruolo di operaio. Posso risponderti sulle tue attività e sui tuoi lavori registrati.",
     );
     a.suggestions = suggestions;
     return a;

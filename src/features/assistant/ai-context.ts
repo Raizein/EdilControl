@@ -3,7 +3,7 @@ import { ROLE_LABELS } from "@/config/labels";
 import { visibleSiteIds } from "@/lib/permissions";
 import { formatDate } from "@/lib/utils/format";
 import { AI_LIMITS, type AssistantAiRequest } from "./ai-protocol";
-import { allowedIntents, answerIntent, answerQuestion, detectIntent, type AssistantAnswer, type IntentId } from "./engine";
+import { allowedIntents, answerIntent, answerQuestion, detectIntent, restrictedTopic, type AssistantAnswer, type IntentId } from "./engine";
 
 /**
  * Contesto per l'AI Cloud: un riepilogo testuale sintetico, calcolato dal motore
@@ -12,6 +12,7 @@ import { allowedIntents, answerIntent, answerQuestion, detectIntent, type Assist
  * - Non invia mai il database: solo titoli, conteggi e righe già filtrate per ruolo.
  * - Le domande di azione e quelle fuori perimetro non arrivano all'AI: risponde il motore
  *   a regole (nessun consumo di quota e nessun rischio di "aggirare" il ruolo con l'AI).
+ *   Fuori perimetro: intenti non consentiti al ruolo e argomenti riservati (`restrictedTopic`).
  * - Funzione pura: legge `db` senza modificarlo.
  *
  * Nota: nella demo il ruolo è simulato nel browser, quindi questo filtro NON equivale a
@@ -100,7 +101,9 @@ export function planAiAnswer(db: DemoDatabase, user: DemoUser, question: string,
   const text = question.trim().slice(0, AI_LIMITS.questionChars);
   const detected = detectIntent(text);
   if (detected === "read_only") return { mode: "local", answer: answerQuestion(db, user, text, now) };
-  if (detected) {
+  // Argomenti riservati al ruolo (economici, altri dipendenti) e intenti non consentiti:
+  // risposta locale, nessuna POST e nessun consumo di quota. Non dipende dalle istruzioni del modello.
+  if (detected || restrictedTopic(db, user, text)) {
     const local = answerQuestion(db, user, text, now);
     if (local.kind === "not_allowed") return { mode: "local", answer: local };
   }

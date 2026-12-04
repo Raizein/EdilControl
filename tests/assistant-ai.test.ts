@@ -255,7 +255,8 @@ describe("Assistente digitale — AI Cloud", () => {
   // ---------------------------------------------------------------- 5-6 perimetro e sola lettura
 
   it("5. contesto filtrato per ruolo: capocantiere solo i suoi cantieri, operaio solo i propri dati", () => {
-    const freeQuestions = ["Fammi un quadro generale", "Chi sta lavorando di più?", "Quanto guadagnano i dipendenti?", "Confronta tutti i cantieri dell'impresa"];
+    // Le domande economiche e quelle su altri dipendenti sono bloccate in locale (vedi assistant-scope.test.ts).
+    const freeQuestions = ["Fammi un quadro generale", "Chi sta lavorando di più?", "Come sta andando l'impresa?", "Confronta tutti i cantieri dell'impresa"];
     const lucaSites = visibleSiteIds(db, user(USER.luca))!;
     const otherSites = db.sites.filter((s) => !lucaSites.has(s.id));
     expect(otherSites.length).toBeGreaterThan(0);
@@ -490,8 +491,10 @@ describe("Assistente digitale — AI Cloud", () => {
     };
     for (const id of [USER.admin, USER.luca, USER.giuseppe]) {
       for (const [intent, q] of Object.entries(byIntent) as [IntentId, string][]) {
+        // Per l'operaio la domanda proposta riguarda i propri lavori (quella sugli operai è bloccata in locale).
+        const question = id === USER.giuseppe && intent === "lavori_operai" ? "Come sono i miei lavori registrati?" : q;
         const direct = answerIntent(db, user(id), intent, NOW);
-        const full = answerQuestion(db, user(id), q, NOW);
+        const full = answerQuestion(db, user(id), question, NOW);
         if (!direct) expect(full.kind).toBe("not_allowed");
         else expect({ ...direct, suggestions: [] }).toEqual({ ...full, suggestions: [] });
       }

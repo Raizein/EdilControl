@@ -57,6 +57,25 @@ Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabi
 | Stream senza `[DONE]`, evento non valido o errore nello stream | Risposta del motore a regole (mai una risposta parziale). |
 | `finish_reason: length` | Risposta mostrata con la nota «Risposta interrotta per il limite di lunghezza». |
 
+## Perimetro dei dati
+
+- **Attività**: «oggi» comprende solo le attività aperte già iniziate (o in corso) con scadenza oggi
+  o successiva. Le attività con scadenza superata sono «in ritardo»: restano nei riepiloghi (in
+  coda alla risposta «oggi» con l'etichetta «In ritardo», nella sezione «attività in ritardo» e nei
+  conteggi), ma non sono mai presentate come attività di oggi. Le attività future sono nelle scadenze.
+- **Dati economici** (valore del magazzino, budget dei cantieri, costi): solo con il permesso
+  `costs.view`, come nelle pagine del gestionale. Senza il permesso non compaiono nel motore a
+  regole, nel contesto per l'AI né nella gravità degli avvisi dei cantieri.
+- **Domande riservate**: prima di qualsiasi POST, un controllo locale e deterministico
+  (`restrictedTopic` in `engine.ts`) risponde «Informazione non disponibile per il tuo ruolo» a:
+  - domande economiche (costi, budget, margini, guadagni, fatturato, prezzi, valori, stipendi,
+    paghe) di chi non ha `costs.view`;
+  - domande dell'operaio su attività, lavori o dati di altri dipendenti, quando identificabili
+    (nome o cognome di un collega, «colleghi», «altri operai»…).
+
+  Queste domande non arrivano al server e non consumano quota; il blocco non dipende dalle
+  istruzioni del modello.
+
 ## Limiti noti
 
 - Nella demo il ruolo è simulato nel browser e il contesto è costruito nel browser: il filtro per
@@ -67,3 +86,6 @@ Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabi
   globale della quota.
 - Non esiste un contatore affidabile dei Neurons residui: il consumo reale si legge nella
   dashboard Cloudflare.
+- Il controllo delle domande riservate si basa su parole chiave e nomi: una formulazione non
+  prevista arriva all'AI, che però riceve solo il contesto già filtrato per ruolo. Non sostituisce
+  l'autorizzazione verificata sul server.
