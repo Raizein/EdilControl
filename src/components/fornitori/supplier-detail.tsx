@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { Mail, Pencil, Phone, Power } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
+import { MoreActions } from "@/components/shared/more-actions";
+import { KpiStrip, KpiStripItem } from "@/components/shared/kpi-strip";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
+import { ListGroup, ListRow } from "@/components/shared/list-row";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -19,6 +23,10 @@ import { userName } from "@/lib/domain/core";
 import { formatCurrency, formatDate, formatQty } from "@/lib/utils/format";
 import type { PurchaseOrder, StockMovement } from "@/types/domain";
 
+/**
+ * DataTable dentro una SectionCard (`contentClassName="p-0"`): niente seconda cornice né ombra,
+ * piè (conteggio, pagine, "Mostra altri") con i margini della card.
+ */
 export function SupplierDetail({ id }: { id: string }) {
   const db = useDb();
   const can = usePermission();
@@ -56,26 +64,43 @@ export function SupplierDetail({ id }: { id: string }) {
     return res.ok;
   };
 
+  const siteName = (o: PurchaseOrder) => (o.siteId ? db.sites.find((s) => s.id === o.siteId)?.name ?? "—" : "Magazzino");
+
   const orderColumns: Column<PurchaseOrder>[] = [
-    { key: "number", header: "Ordine", sortValue: (o) => o.number, cell: (o) => <Mono>{o.number}</Mono> },
-    { key: "date", header: "Data", sortValue: (o) => o.orderDate, cell: (o) => <span className="tabular">{formatDate(o.orderDate)}</span> },
-    { key: "expected", header: "Consegna prevista", sortValue: (o) => o.expectedDate, cell: (o) => <span className="tabular">{formatDate(o.expectedDate)}</span> },
-    { key: "site", header: "Destinazione", cell: (o) => (o.siteId ? db.sites.find((s) => s.id === o.siteId)?.name ?? "—" : "Magazzino") },
-    { key: "total", header: "Totale", align: "right", sortValue: (o) => orderTotal(o), cell: (o) => <span className="tabular">{formatCurrency(orderTotal(o))}</span> },
+    {
+      key: "number",
+      header: "Ordine",
+      sortValue: (o) => o.number,
+      cell: (o) => (
+        <div className="min-w-0">
+          <Mono className="font-medium text-navy">{o.number}</Mono>
+          <p className="truncate text-xs text-muted-foreground">{siteName(o)}</p>
+        </div>
+      ),
+    },
+    { key: "date", header: "Data", sortValue: (o) => o.orderDate, cell: (o) => <span className="whitespace-nowrap tabular">{formatDate(o.orderDate)}</span> },
+    { key: "expected", header: "Consegna prevista", sortValue: (o) => o.expectedDate, cell: (o) => <span className="whitespace-nowrap tabular">{formatDate(o.expectedDate)}</span> },
+    { key: "total", header: "Totale", align: "right", sortValue: (o) => orderTotal(o), cell: (o) => <span className="font-medium whitespace-nowrap">{formatCurrency(orderTotal(o))}</span> },
     { key: "status", header: "Stato", sortValue: (o) => o.status, cell: (o) => <StatusBadge def={ORDER_STATUS[o.status]} /> },
   ];
 
   const movementColumns: Column<StockMovement>[] = [
-    { key: "date", header: "Data", sortValue: (m) => m.occurredAt, cell: (m) => <span className="tabular">{formatDate(m.occurredAt)}</span> },
-    { key: "type", header: "Tipo", cell: (m) => <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} /> },
+    { key: "date", header: "Data", sortValue: (m) => m.occurredAt, cell: (m) => <span className="whitespace-nowrap tabular">{formatDate(m.occurredAt)}</span> },
     {
       key: "product",
       header: "Prodotto",
       cell: (m) => {
         const p = db.products.find((x) => x.id === m.productId);
-        return p ? <Link href={`/magazzino/${p.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{p.name}</Link> : "—";
+        return p ? (
+          <Link href={`/magazzino/${p.id}`} className="font-medium text-navy underline-offset-2 hover:underline" onClick={(e) => e.stopPropagation()}>
+            {p.name}
+          </Link>
+        ) : (
+          "—"
+        );
       },
     },
+    { key: "type", header: "Tipo", cell: (m) => <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} /> },
     {
       key: "qty",
       header: "Quantità",
@@ -83,10 +108,10 @@ export function SupplierDetail({ id }: { id: string }) {
       sortValue: (m) => m.quantity,
       cell: (m) => {
         const p = db.products.find((x) => x.id === m.productId);
-        return <span className="tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>;
+        return <span className="whitespace-nowrap">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>;
       },
     },
-    { key: "value", header: "Valore", align: "right", sortValue: (m) => m.quantity * m.unitCost, cell: (m) => <span className="tabular">{formatCurrency(m.quantity * m.unitCost)}</span> },
+    { key: "value", header: "Valore", align: "right", sortValue: (m) => m.quantity * m.unitCost, cell: (m) => <span className="whitespace-nowrap">{formatCurrency(m.quantity * m.unitCost)}</span> },
     { key: "doc", header: "Documento", cell: (m) => <span className="text-xs text-muted-foreground">{m.documentRef || "—"}</span> },
   ];
 
@@ -98,123 +123,166 @@ export function SupplierDetail({ id }: { id: string }) {
         meta={
           <>
             <StatusBadge label={supplier.active ? "Attivo" : "Non attivo"} tone={supplier.active ? "success" : "neutral"} />
-            <span className="text-xs text-muted-foreground">{supplier.city || "—"} · dati dimostrativi</span>
+            <span className="text-muted-foreground">{supplier.city || "—"} · dati dimostrativi</span>
           </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            <ConfirmDialog
-              trigger={<Button variant="outline"><Power /> {supplier.active ? "Disattiva" : "Riattiva"}</Button>}
-              title={supplier.active ? "Disattivare il fornitore?" : "Riattivare il fornitore?"}
-              description={
-                supplier.active
-                  ? "Il fornitore resterà nello storico di ordini e movimenti, ma non sarà proposto per i nuovi ordini."
-                  : "Il fornitore tornerà disponibile per i nuovi ordini."
-              }
-              confirmLabel={supplier.active ? "Disattiva" : "Riattiva"}
-              onConfirm={toggleActive}
-            />
+          <>
             <SupplierFormDialog supplier={supplier} trigger={<Button variant="outline"><Pencil /> Modifica</Button>} />
-          </div>
+            <MoreActions label="Altre azioni sul fornitore">
+              <ConfirmDialog
+                trigger={
+                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                    <Power /> {supplier.active ? "Disattiva fornitore" : "Riattiva fornitore"}
+                  </DropdownMenuItem>
+                }
+                title={supplier.active ? "Disattivare il fornitore?" : "Riattivare il fornitore?"}
+                description={
+                  supplier.active
+                    ? "Il fornitore resterà nello storico di ordini e movimenti, ma non sarà proposto per i nuovi ordini."
+                    : "Il fornitore tornerà disponibile per i nuovi ordini."
+                }
+                confirmLabel={supplier.active ? "Disattiva" : "Riattiva"}
+                onConfirm={toggleActive}
+              />
+            </MoreActions>
+          </>
         }
       />
 
-      <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Ordini (esclusi annullati)", value: String(valid.length) },
-          { label: "Totale ordinato", value: formatCurrency(ordered) },
-          { label: "Ancora da ricevere", value: formatCurrency(open), hint: "Impegni: non ancora costi" },
-          { label: "Merce ricevuta (netto resi)", value: formatCurrency(received), hint: "Da movimenti di magazzino" },
-        ].map((t) => (
-          <div key={t.label} className="rounded-lg border bg-card p-3">
-            <p className="text-xs text-muted-foreground">{t.label}</p>
-            <p className="mt-1 text-lg font-semibold text-navy tabular">{t.value}</p>
-            {t.hint && <p className="text-xs text-muted-foreground">{t.hint}</p>}
-          </div>
-        ))}
-      </div>
+      <KpiStrip cols={4} label="Riepilogo fornitore">
+        <KpiStripItem label="Ordini (esclusi annullati)" value={valid.length} />
+        <KpiStripItem label="Totale ordinato" value={formatCurrency(ordered)} />
+        <KpiStripItem label="Ancora da ricevere" value={formatCurrency(open)} hint="Impegni: non ancora costi" />
+        <KpiStripItem label="Merce ricevuta (netto resi)" value={formatCurrency(received)} hint="Da movimenti di magazzino" />
+      </KpiStrip>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
-          <SectionCard title="Ordini di acquisto" description="Gli ordini della demo non vengono mai inviati realmente al fornitore." contentClassName="p-2 md:p-0">
-            {orders.length === 0 ? <EmptyState compact title="Nessun ordine" /> : <DataTable
-              rows={orders}
-              columns={orderColumns}
-              rowKey={(o) => o.id}
-              rowHref={(o) => `/acquisti/${o.id}`}
-              initialSort={{ key: "date", dir: "desc" }}
-              pageSize={8}
-              className="[&>div]:rounded-none [&>div]:border-0"
-              mobileCard={(o) => (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium"><Mono>{o.number}</Mono> · {formatCurrency(orderTotal(o))}</p>
-                    <p className="text-xs text-muted-foreground">{formatDate(o.orderDate)} · consegna {formatDate(o.expectedDate)}</p>
-                  </div>
-                  <StatusBadge def={ORDER_STATUS[o.status]} />
-                </div>
-              )}
-            />}
-          </SectionCard>
-          <SectionCard title="Movimenti di acquisto e resi" contentClassName="p-2 md:p-0">
-            {movements.length === 0 ? <EmptyState compact title="Nessun movimento registrato" /> : <DataTable
-              rows={movements}
-              columns={movementColumns}
-              rowKey={(m) => m.id}
-              initialSort={{ key: "date", dir: "desc" }}
-              pageSize={8}
-              dense
-              className="[&>div]:rounded-none [&>div]:border-0"
-              mobileCard={(m) => {
-                const p = db.products.find((x) => x.id === m.productId);
-                return (
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
-                      <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>
+        <div className="min-w-0 space-y-4 xl:col-span-2">
+          <SectionCard title={`Ordini di acquisto (${orders.length})`} description="Gli ordini della demo non vengono mai inviati realmente al fornitore." contentClassName="p-0">
+            {orders.length === 0 ? (
+              <EmptyState compact title="Nessun ordine" />
+            ) : (
+              <DataTable
+                rows={orders}
+                columns={orderColumns}
+                rowKey={(o) => o.id}
+                rowHref={(o) => `/acquisti/${o.id}`}
+                initialSort={{ key: "date", dir: "desc" }}
+                pageSize={8}
+                embedded
+                mobileCard={(o) => (
+                  <div className="space-y-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <Mono className="min-w-0 truncate text-sm font-semibold text-navy">{o.number}</Mono>
+                      <StatusBadge def={ORDER_STATUS[o.status]} />
                     </div>
-                    <p className="mt-1 truncate text-sm">{p?.name}</p>
-                    <p className="text-xs text-muted-foreground">{formatDate(m.occurredAt)} · {userName(db, m.userId)}{m.documentRef ? ` · ${m.documentRef}` : ""}</p>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 truncate text-xs text-muted-foreground tabular">
+                        {formatDate(o.orderDate)} · consegna {formatDate(o.expectedDate)}
+                      </p>
+                      <span className="shrink-0 text-sm font-semibold text-navy tabular">{formatCurrency(orderTotal(o))}</span>
+                    </div>
                   </div>
-                );
-              }}
-            />}
+                )}
+              />
+            )}
+          </SectionCard>
+          <SectionCard title={`Movimenti di acquisto e resi (${movements.length})`} contentClassName="p-0">
+            {movements.length === 0 ? (
+              <EmptyState compact title="Nessun movimento registrato" />
+            ) : (
+              <DataTable
+                rows={movements}
+                columns={movementColumns}
+                rowKey={(m) => m.id}
+                initialSort={{ key: "date", dir: "desc" }}
+                pageSize={8}
+                dense
+                embedded
+                mobileCard={(m) => {
+                  const p = db.products.find((x) => x.id === m.productId);
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 truncate text-sm font-semibold text-navy">{p?.name ?? "—"}</p>
+                        <span className="shrink-0 text-sm font-medium whitespace-nowrap tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>
+                      </div>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
+                        <span className="min-w-0 truncate text-xs text-muted-foreground tabular">
+                          {formatDate(m.occurredAt)} · {userName(db, m.userId)}
+                          {m.documentRef ? ` · ${m.documentRef}` : ""}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                }}
+              />
+            )}
           </SectionCard>
         </div>
 
-        <div className="grid grid-cols-1 min-w-0 content-start gap-4">
+        <div className="min-w-0 space-y-4">
           <SectionCard title="Dati del fornitore">
-            <dl className="grid grid-cols-1 gap-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 xl:grid-cols-2">
               <InfoItem label="Referente">{supplier.contactName}</InfoItem>
               <InfoItem label="Telefono">
-                {supplier.phone ? <a href={`tel:${supplier.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1 hover:underline"><Phone className="size-3.5" />{supplier.phone}</a> : "—"}
+                {supplier.phone ? (
+                  <a href={`tel:${supplier.phone.replace(/\s/g, "")}`} className="inline-flex min-h-6 items-center gap-1.5 text-navy underline-offset-2 hover:underline">
+                    <Phone className="size-3.5 shrink-0" aria-hidden />
+                    <span className="tabular">{supplier.phone}</span>
+                  </a>
+                ) : (
+                  "—"
+                )}
               </InfoItem>
-              <InfoItem label="Email">
-                {supplier.email ? <a href={`mailto:${supplier.email}`} className="inline-flex items-center gap-1 break-all hover:underline"><Mail className="size-3.5 shrink-0" />{supplier.email}</a> : "—"}
+              <InfoItem label="Email" className="col-span-2 md:col-span-1 xl:col-span-2">
+                {supplier.email ? (
+                  <a href={`mailto:${supplier.email}`} className="inline-flex min-h-6 items-center gap-1.5 break-all text-navy underline-offset-2 hover:underline">
+                    <Mail className="size-3.5 shrink-0" aria-hidden />
+                    {supplier.email}
+                  </a>
+                ) : (
+                  "—"
+                )}
               </InfoItem>
-              <InfoItem label="Indirizzo">{[supplier.address, supplier.city].filter(Boolean).join(", ")}</InfoItem>
-              <InfoItem label="Partita IVA (dimostrativa)">{supplier.vatNumber}</InfoItem>
-              <InfoItem label="Categorie">{supplier.categories.map((c) => PRODUCT_CATEGORY[c]).join(", ")}</InfoItem>
-              {supplier.notes && <InfoItem label="Note">{supplier.notes}</InfoItem>}
+              <InfoItem label="Indirizzo" className="col-span-2">
+                {[supplier.address, supplier.city].filter(Boolean).join(", ")}
+              </InfoItem>
+              <InfoItem label="Partita IVA (dimostrativa)">
+                <span className="tabular">{supplier.vatNumber}</span>
+              </InfoItem>
+              <InfoItem label="Categorie" className="col-span-2">
+                {supplier.categories.map((c) => PRODUCT_CATEGORY[c]).join(", ")}
+              </InfoItem>
+              {supplier.notes && (
+                <InfoItem label="Note" className="col-span-full">
+                  <span className="font-normal">{supplier.notes}</span>
+                </InfoItem>
+              )}
             </dl>
           </SectionCard>
           <SectionCard title={`Prodotti forniti (${products.length})`} contentClassName="p-0">
             {products.length === 0 ? (
               <EmptyState compact title="Nessun prodotto collegato" />
             ) : (
-              <ul className="divide-y">
+              <ListGroup label="Prodotti forniti">
                 {products.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/magazzino/${p.id}`} className="flex items-center justify-between gap-2 px-4 py-2 hover:bg-muted/40">
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm">{p.name}</span>
-                        <span className="block text-xs text-muted-foreground"><Mono>{p.sku}</Mono>{p.active ? "" : " · non attivo"}</span>
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground tabular">{formatCurrency(p.unitCost)}</span>
-                    </Link>
-                  </li>
+                  <ListRow
+                    key={p.id}
+                    href={`/magazzino/${p.id}`}
+                    title={p.name}
+                    meta={
+                      <>
+                        <Mono className="text-xs">{p.sku}</Mono>
+                        {p.active ? "" : " · non attivo"}
+                      </>
+                    }
+                    trailing={<span className="text-xs whitespace-nowrap text-muted-foreground tabular">{formatCurrency(p.unitCost)}</span>}
+                  />
                 ))}
-              </ul>
+              </ListGroup>
             )}
           </SectionCard>
         </div>

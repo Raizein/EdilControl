@@ -31,7 +31,7 @@ export function StatTile({
       {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
     </>
   );
-  const base = "block min-w-0 rounded-lg border bg-card px-3.5 py-2.5 text-left";
+  const base = "block min-w-0 rounded-lg border bg-card px-3.5 py-2.5 text-left shadow-xs";
   if (onClick) {
     return (
       <button
@@ -41,7 +41,7 @@ export function StatTile({
         className={cn(
           base,
           "min-h-11 outline-none hover:border-navy/30 focus-visible:ring-2 focus-visible:ring-ring",
-          pressed && "border-navy ring-1 ring-navy",
+          pressed && "border-navy bg-navy-soft/40 ring-1 ring-navy",
           className,
         )}
       >

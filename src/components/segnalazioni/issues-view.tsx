@@ -37,13 +37,15 @@ export function IssuesView() {
   const open = scoped.filter((i) => i.status === "aperta").length;
   const singleSite = sites.length === 1 ? sites[0] : null;
 
+  const isWorker = user.role === "operaio";
+
   return (
     <>
       <PageHeader
         eyebrow={singleSite ? singleSite.name : "Operatività"}
         title="Segnalazioni"
         description={
-          user.role === "operaio"
+          isWorker
             ? "Problemi che hai visto in cantiere. Il capocantiere e il titolare ricevono subito la segnalazione."
             : `${open} ${open === 1 ? "problema aperto" : "problemi aperti"} nei cantieri che segui.`
         }
@@ -52,7 +54,7 @@ export function IssuesView() {
             <IssueDialog
               defaultSiteId={singleSite?.id}
               trigger={
-                <Button size="lg" className="w-full sm:w-auto">
+                <Button size={isWorker ? "lg" : "default"}>
                   <TriangleAlert /> Segnala un problema
                 </Button>
               }
@@ -61,7 +63,7 @@ export function IssuesView() {
         }
       />
 
-      <FilterBar>
+      <FilterBar summary={`${rows.length} ${rows.length === 1 ? "segnalazione" : "segnalazioni"}`}>
         <FilterSelect
           label="Stato"
           value={status}
@@ -74,35 +76,35 @@ export function IssuesView() {
         />
         {sites.length > 1 && <FilterSelect label="Cantiere" value={site} onChange={setSite} allLabel="Tutti i cantieri" options={sites.map((s) => ({ value: s.id, label: s.name }))} />}
         <FilterSelect label="Autore" value={mine} onChange={setMine} allLabel="Di tutti" options={[{ value: "mine", label: "Solo le mie" }]} />
-        <p className="text-xs text-muted-foreground sm:ml-auto">{rows.length} segnalazioni</p>
       </FilterBar>
 
       {rows.length === 0 ? (
-        <EmptyState
-          icon={TriangleAlert}
-          title={status === "aperta" ? "Nessun problema aperto" : "Nessuna segnalazione"}
-          description={status === "aperta" ? "Quando qualcuno segnala un problema in cantiere lo trovi qui." : "Prova a cambiare i filtri."}
-          className="rounded-lg border bg-card"
-        />
+        <div className="rounded-lg border bg-card shadow-xs">
+          <EmptyState
+            icon={TriangleAlert}
+            title={status === "aperta" ? "Nessun problema aperto" : "Nessuna segnalazione"}
+            description={status === "aperta" ? "Quando qualcuno segnala un problema in cantiere lo trovi qui." : "Prova a cambiare i filtri."}
+          />
+        </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-2">
+        <ul className="divide-y overflow-hidden rounded-lg border bg-card shadow-xs" aria-label="Segnalazioni">
           {rows.map((i) => {
             const siteRow = db.sites.find((s) => s.id === i.siteId);
             const isOpen = i.status === "aperta";
+            const urgent = isOpen && i.severity === "alta";
             return (
-              <li key={i.id} className={cn("rounded-lg border bg-card p-4", isOpen && i.severity === "alta" && "border-l-[3px] border-l-danger")}>
-                <div className="flex items-start gap-3">
-                  <TriangleAlert className={cn("mt-0.5 size-5 shrink-0", !isOpen ? "text-muted-foreground" : i.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />
+              <li key={i.id} className={cn("relative px-4 py-4 md:px-5", urgent && "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-danger")}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[0.9375rem] font-semibold text-foreground">{i.title}</p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                      <p className="min-w-0 text-sm font-semibold text-navy">{i.title}</p>
                       <StatusBadge def={ISSUE_STATUS[i.status]} />
                       {isOpen && <StatusBadge label={`Urgenza ${ISSUE_SEVERITY[i.severity].label.toLowerCase()}`} tone={ISSUE_SEVERITY[i.severity].tone} dot={false} />}
                     </div>
-                    {i.description && <p className="mt-1 text-sm text-foreground/85">{i.description}</p>}
+                    {i.description && <p className="mt-1 text-sm text-pretty text-foreground/85">{i.description}</p>}
                     <p className="mt-1.5 text-xs text-muted-foreground">
                       {siteRow && (
-                        <Link href={`/cantieri/${siteRow.id}`} className="font-medium text-muted-foreground-strong underline-offset-2 hover:underline">
+                        <Link href={`/cantieri/${siteRow.id}`} className="font-medium text-muted-foreground-strong underline-offset-2 hover:text-navy hover:underline">
                           {siteRow.name}
                         </Link>
                       )}
@@ -121,12 +123,12 @@ export function IssuesView() {
                       </p>
                     )}
                   </div>
+                  {isOpen && can("issues.resolve") && (
+                    <div className="flex flex-col sm:shrink-0 sm:flex-row">
+                      <IssueResolveDialog issue={i} trigger={<Button variant="outline" className="w-full sm:w-auto">Chiudi segnalazione</Button>} />
+                    </div>
+                  )}
                 </div>
-                {isOpen && can("issues.resolve") && (
-                  <div className="mt-3 flex justify-end">
-                    <IssueResolveDialog issue={i} trigger={<Button variant="outline">Chiudi segnalazione</Button>} />
-                  </div>
-                )}
               </li>
             );
           })}

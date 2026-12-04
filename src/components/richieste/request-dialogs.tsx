@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import type { MaterialRequest } from "@/types/domain";
 
 /** Approvazione con quantità per riga. NON genera movimenti di magazzino. */
-export function ApproveRequestDialog({ request }: { request: MaterialRequest }) {
+export function ApproveRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const { run } = useActions();
   const [open, setOpen] = useState(false);
@@ -38,7 +38,7 @@ export function ApproveRequestDialog({ request }: { request: MaterialRequest }) 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (o) setQty(initial()); setOpen(o); }}>
       <DialogTrigger asChild>
-        <Button><Check /> Approva</Button>
+        {trigger ?? <Button><Check /> Approva</Button>}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -79,7 +79,7 @@ export function ApproveRequestDialog({ request }: { request: MaterialRequest }) 
   );
 }
 
-export function RejectRequestDialog({ request }: { request: MaterialRequest }) {
+export function RejectRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -90,7 +90,7 @@ export function RejectRequestDialog({ request }: { request: MaterialRequest }) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (o) setReason(""); setOpen(o); }}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="text-danger hover:text-danger"><X /> Rifiuta</Button>
+        {trigger ?? <Button variant="outline" className="text-danger hover:text-danger"><X /> Rifiuta</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -110,7 +110,7 @@ export function RejectRequestDialog({ request }: { request: MaterialRequest }) {
 }
 
 /** Registra la consegna effettiva (anche parziale): genera uno scarico verso il cantiere per riga. */
-export function DeliverRequestDialog({ request }: { request: MaterialRequest }) {
+export function DeliverRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const { run } = useActions();
   const [open, setOpen] = useState(false);
@@ -163,7 +163,7 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
       }}
     >
       <DialogTrigger asChild>
-        <Button><Truck /> Registra consegna</Button>
+        {trigger ?? <Button><Truck /> Registra consegna</Button>}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
@@ -231,7 +231,7 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
 }
 
 /** Crea un ordine al fornitore (bozza) per le quantità approvate e non ancora consegnate. */
-export function OrderFromRequestDialog({ request }: { request: MaterialRequest }) {
+export function OrderFromRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const router = useRouter();
   const { run } = useActions();
@@ -264,7 +264,7 @@ export function OrderFromRequestDialog({ request }: { request: MaterialRequest }
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline"><ShoppingCart /> Crea ordine al fornitore</Button>
+        {trigger ?? <Button variant="outline"><ShoppingCart /> Crea ordine al fornitore</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

@@ -2,9 +2,12 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { Ban, CheckCircle2, ClipboardList, Pencil, Send } from "lucide-react";
+import { Ban, CheckCircle2, ChevronRight, ClipboardList, Pencil, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
+import { MoreActions } from "@/components/shared/more-actions";
+import { InlineNote } from "@/components/shared/inline-note";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -42,6 +45,35 @@ export function OrderDetail({ id }: { id: string }) {
   const late = RECEIVABLE.includes(order.status) && isPastDate(order.expectedDate, now);
   const canCancel = CANCELLABLE.includes(order.status) && order.deliveries.length === 0;
   const setStatus = (status: OrderStatus, success: string) => run(setOrderStatus, { id: order.id, status }, { success }).ok;
+  const lines = order.items.map((it) => {
+    const p = db.products.find((x) => x.id === it.productId);
+    return {
+      it,
+      p,
+      pct: it.quantity > 0 ? (it.quantityReceived / it.quantity) * 100 : 0,
+      residual: roundQty(Math.max(0, it.quantity - it.quantityReceived)),
+      fmt: (v: number) => (p ? formatQty(v, p.unit) : String(v)),
+    };
+  });
+
+  const cancelAction = canCancel && (
+    <MoreActions label="Altre azioni sull'ordine">
+      <ConfirmDialog
+        trigger={
+          <DropdownMenuItem variant="destructive" onSelect={(e) => e.preventDefault()}>
+            <Ban /> Annulla ordine
+          </DropdownMenuItem>
+        }
+        title="Annullare l'ordine?"
+        description={`L'ordine ${order.number} passerà allo stato "Annullato" e non potrà più ricevere merce.${request ? " La richiesta collegata tornerà disponibile per un nuovo ordine o per la consegna dal magazzino." : ""} Nella demo non viene inviata alcuna comunicazione al fornitore.`}
+        confirmLabel="Annulla ordine"
+        destructive
+        onConfirm={() => setStatus("annullato", "Ordine annullato")}
+      />
+    </MoreActions>
+  );
+  const receivable = RECEIVABLE.includes(order.status);
+  const hasActions = canCancel || order.status === "bozza" || receivable;
 
   return (
     <>
@@ -51,113 +83,166 @@ export function OrderDetail({ id }: { id: string }) {
         meta={
           <>
             <StatusBadge def={ORDER_STATUS[order.status]} />
-            <span className="text-xs text-muted-foreground">
-              {supplier?.name ?? "—"} · {formatCurrency(total)}
+            {late && <StatusBadge label="Consegna in ritardo" tone="danger" />}
+            <span className="text-muted-foreground">
+              {supplier?.name ?? "—"} · <span className="tabular">{formatCurrency(total)}</span>
             </span>
           </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canCancel && (
-              <ConfirmDialog
-                trigger={<Button variant="ghost"><Ban /> Annulla ordine</Button>}
-                title="Annullare l'ordine?"
-                description={`L'ordine ${order.number} passerà allo stato "Annullato" e non potrà più ricevere merce.${request ? " La richiesta collegata tornerà disponibile per un nuovo ordine o per la consegna dal magazzino." : ""} Nella demo non viene inviata alcuna comunicazione al fornitore.`}
-                confirmLabel="Annulla ordine"
-                destructive
-                onConfirm={() => setStatus("annullato", "Ordine annullato")}
-              />
-            )}
-            {order.status === "bozza" && (
-              <Button variant="outline" asChild>
-                <Link href={`/acquisti/${order.id}/modifica`}><Pencil /> Modifica</Link>
-              </Button>
-            )}
-            {order.status === "bozza" && (
-              <ConfirmDialog
-                trigger={<Button><Send /> Segna come inviato</Button>}
-                title="Segnare l'ordine come inviato?"
-                description="Demo: questa azione cambia solo lo stato dell'ordine in “Inviato”. Nessun ordine, email o PEC viene inviato al fornitore: l'invio va fatto con i vostri canali abituali. Dopo questo passaggio l'ordine non sarà più modificabile."
-                confirmLabel="Cambia stato in Inviato"
-                onConfirm={() => setStatus("inviato", "Stato aggiornato: inviato (demo, nessun invio reale)")}
-              />
-            )}
-            {order.status === "inviato" && (
-              <ConfirmDialog
-                trigger={<Button variant="outline"><CheckCircle2 /> Conferma del fornitore</Button>}
-                title="Registrare la conferma del fornitore?"
-                description="Annota che il fornitore ha confermato l'ordine (es. per telefono o email ricevuta). Cambia solo lo stato: non muove il magazzino."
-                confirmLabel="Segna come confermato"
-                onConfirm={() => setStatus("confermato", "Conferma del fornitore registrata")}
-              />
-            )}
-            {RECEIVABLE.includes(order.status) && <ReceiveOrderDialog order={order} />}
-          </div>
+          hasActions ? (
+            <>
+              {order.status === "bozza" && (
+                <Button variant="outline" asChild>
+                  <Link href={`/acquisti/${order.id}/modifica`}>
+                    <Pencil /> Modifica
+                  </Link>
+                </Button>
+              )}
+              {order.status === "inviato" && (
+                <ConfirmDialog
+                  trigger={<Button variant="outline"><CheckCircle2 /> Conferma<span className="max-sm:hidden"> del fornitore</span></Button>}
+                  title="Registrare la conferma del fornitore?"
+                  description="Annota che il fornitore ha confermato l'ordine (es. per telefono o email ricevuta). Cambia solo lo stato: non muove il magazzino."
+                  confirmLabel="Segna come confermato"
+                  onConfirm={() => setStatus("confermato", "Conferma del fornitore registrata")}
+                />
+              )}
+              {order.status === "bozza" && (
+                <ConfirmDialog
+                  trigger={<Button><Send /> Segna come inviato</Button>}
+                  title="Segnare l'ordine come inviato?"
+                  description="Demo: questa azione cambia solo lo stato dell'ordine in “Inviato”. Nessun ordine, email o PEC viene inviato al fornitore: l'invio va fatto con i vostri canali abituali. Dopo questo passaggio l'ordine non sarà più modificabile."
+                  confirmLabel="Cambia stato in Inviato"
+                  onConfirm={() => setStatus("inviato", "Stato aggiornato: inviato (demo, nessun invio reale)")}
+                />
+              )}
+              {receivable && <ReceiveOrderDialog order={order} />}
+              {cancelAction}
+            </>
+          ) : undefined
         }
       />
 
       {order.status === "bozza" && (
-        <div className="mb-4 rounded-lg border border-info/30 bg-info-soft p-3 text-sm text-info">
+        <InlineNote className="mb-4 md:mb-6">
           Ordine in bozza: puoi ancora modificarlo. “Segna come inviato” cambia solo lo stato nella demo, non invia nulla al fornitore.
-        </div>
+        </InlineNote>
       )}
       {order.status === "annullato" && (
-        <div className="mb-4 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">Ordine annullato: non è più possibile registrare ricevimenti.</div>
+        <InlineNote tone="neutral" icon={Ban} className="mb-4 md:mb-6">
+          Ordine annullato: non è più possibile registrare ricevimenti.
+        </InlineNote>
       )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
           <SectionCard
             title="Righe ordine"
             description={`Ricevuto ${Math.round(receivedProgress(order))}%${open > 0 ? ` · da ricevere ${formatCurrency(open)}` : ""} · importi IVA esclusa, dimostrativi`}
             contentClassName="p-0"
           >
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Prodotto</th>
-                    <th className="px-3 py-2 text-right font-medium">Quantità</th>
-                    <th className="px-3 py-2 text-right font-medium">Prezzo unit.</th>
-                    <th className="px-3 py-2 text-right font-medium">Importo</th>
-                    <th className="px-3 py-2 text-right font-medium">Ricevuti</th>
-                    <th className="px-4 py-2 font-medium">Avanzamento</th>
+            {/* Da tablet: tabella. */}
+            <div className="hidden md:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-surface-subtle/80 text-left text-xs font-semibold text-muted-foreground-strong">
+                    <th scope="col" className="h-10 py-2 pr-3 pl-5">Prodotto</th>
+                    <th scope="col" className="h-10 px-3 py-2 text-right">Quantità</th>
+                    <th scope="col" className="h-10 px-3 py-2 text-right">Prezzo unit.</th>
+                    <th scope="col" className="h-10 px-3 py-2 text-right">Importo</th>
+                    <th scope="col" className="h-10 px-3 py-2 text-right">Ricevuti</th>
+                    <th scope="col" className="h-10 py-2 pr-5 pl-3">Avanzamento</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
-                  {order.items.map((it) => {
-                    const p = db.products.find((x) => x.id === it.productId);
-                    const pct = it.quantity > 0 ? (it.quantityReceived / it.quantity) * 100 : 0;
-                    const residual = roundQty(Math.max(0, it.quantity - it.quantityReceived));
-                    const fmt = (v: number) => (p ? formatQty(v, p.unit) : String(v));
-                    return (
-                      <tr key={it.id}>
-                        <td className="px-4 py-2">
-                          {p ? <Link href={`/magazzino/${p.id}`} className="font-medium hover:underline">{p.name}</Link> : "—"}
-                          <p className="text-xs text-muted-foreground">{p && <Mono>{p.sku}</Mono>}{p && !p.active ? " · non attivo" : ""}</p>
-                        </td>
-                        <td className="px-3 py-2 text-right tabular">{fmt(it.quantity)}</td>
-                        <td className="px-3 py-2 text-right tabular">{formatCurrency(it.unitPrice)}</td>
-                        <td className="px-3 py-2 text-right font-medium tabular">{formatCurrency(it.quantity * it.unitPrice)}</td>
-                        <td className="px-3 py-2 text-right tabular">
-                          {fmt(it.quantityReceived)}
-                          {residual > 0 && RECEIVABLE.includes(order.status) && <p className="text-xs text-muted-foreground">residuo {fmt(residual)}</p>}
-                        </td>
-                        <td className="px-4 py-2">
-                          <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="w-20" />
-                        </td>
-                      </tr>
-                    );
-                  })}
+                <tbody>
+                  {lines.map(({ it, p, pct, residual, fmt }) => (
+                    <tr key={it.id} className="border-b border-border/70 last:border-0">
+                      <td className="py-2.5 pr-3 pl-5">
+                        {p ? (
+                          <Link href={`/magazzino/${p.id}`} className="font-medium text-navy underline-offset-2 hover:underline">
+                            {p.name}
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
+                        {p && (
+                          <p className="text-xs text-muted-foreground">
+                            <Mono className="text-xs">{p.sku}</Mono>
+                            {!p.active ? " · non attivo" : ""}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">{fmt(it.quantity)}</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">{formatCurrency(it.unitPrice)}</td>
+                      <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular">{formatCurrency(it.quantity * it.unitPrice)}</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
+                        {fmt(it.quantityReceived)}
+                        {residual > 0 && receivable && <p className="text-xs text-muted-foreground">residuo {fmt(residual)}</p>}
+                      </td>
+                      <td className="py-2.5 pr-5 pl-3">
+                        <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="w-20" label={`Ricevuto ${Math.round(pct)}%`} />
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
-                <tfoot className="border-t bg-muted/20">
-                  <tr>
-                    <td className="px-4 py-2 text-sm font-semibold" colSpan={3}>Totale ordine</td>
-                    <td className="px-3 py-2 text-right font-semibold tabular">{formatCurrency(total)}</td>
+                <tfoot>
+                  <tr className="border-t bg-surface-subtle/60">
+                    <td className="py-2.5 pr-3 pl-5 font-semibold text-navy" colSpan={3}>
+                      Totale ordine
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap text-navy tabular">{formatCurrency(total)}</td>
                     <td colSpan={2} />
                   </tr>
                 </tfoot>
               </table>
+            </div>
+
+            {/* Smartphone: una riga per voce, niente scorrimento orizzontale. */}
+            <ul className="divide-y md:hidden">
+              {lines.map(({ it, p, pct, residual, fmt }) => (
+                <li key={it.id} className="px-4 py-3">
+                  {p ? (
+                    <Link href={`/magazzino/${p.id}`} className="text-sm font-medium text-navy underline-offset-2 hover:underline">
+                      {p.name}
+                    </Link>
+                  ) : (
+                    <p className="text-sm font-medium">—</p>
+                  )}
+                  {p && (
+                    <p className="text-xs text-muted-foreground">
+                      <Mono className="text-xs">{p.sku}</Mono>
+                      {!p.active ? " · non attivo" : ""}
+                    </p>
+                  )}
+                  <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                    <div className="flex gap-1.5">
+                      <dt className="text-muted-foreground">Quantità</dt>
+                      <dd className="font-medium tabular">{fmt(it.quantity)}</dd>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <dt className="text-muted-foreground">Prezzo</dt>
+                      <dd className="font-medium tabular">{formatCurrency(it.unitPrice)}</dd>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <dt className="text-muted-foreground">Importo</dt>
+                      <dd className="font-semibold text-navy tabular">{formatCurrency(it.quantity * it.unitPrice)}</dd>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <dt className="text-muted-foreground">Ricevuti</dt>
+                      <dd className="font-medium tabular">{fmt(it.quantityReceived)}</dd>
+                    </div>
+                  </dl>
+                  <div className="mt-2 flex items-center gap-2">
+                    <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="flex-1" label={`Ricevuto ${Math.round(pct)}%`} />
+                    {residual > 0 && receivable && <span className="shrink-0 text-xs text-muted-foreground tabular">residuo {fmt(residual)}</span>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="flex items-center justify-between gap-3 border-t bg-surface-subtle/60 px-4 py-3 text-sm font-semibold text-navy md:hidden">
+              <span>Totale ordine</span>
+              <span className="tabular">{formatCurrency(total)}</span>
             </div>
           </SectionCard>
 
@@ -166,24 +251,35 @@ export function OrderDetail({ id }: { id: string }) {
               <EmptyState
                 compact
                 title="Nessun ricevimento"
-                description={RECEIVABLE.includes(order.status) ? "Quando arriva la merce registra il DDT: verranno creati i carichi di magazzino." : order.status === "bozza" ? "La merce potrà essere ricevuta dopo che l'ordine è stato segnato come inviato." : undefined}
+                description={receivable ? "Quando arriva la merce registra il DDT: verranno creati i carichi di magazzino." : order.status === "bozza" ? "La merce potrà essere ricevuta dopo che l'ordine è stato segnato come inviato." : undefined}
               />
             ) : (
               <ul className="divide-y">
                 {[...order.deliveries].reverse().map((d) => (
-                  <li key={d.id} className="px-4 py-3">
-                    <p className="text-sm font-medium">
-                      DDT {d.ddtNumber} · {formatDateTime(d.date)} · in {db.warehouses.find((w) => w.id === d.warehouseId)?.name ?? "magazzino"}
+                  <li key={d.id} className="px-4 py-3 md:px-5">
+                    <p className="text-sm font-medium text-foreground">
+                      DDT {d.ddtNumber} · in {db.warehouses.find((w) => w.id === d.warehouseId)?.name ?? "magazzino"}
                     </p>
-                    <p className="text-xs text-muted-foreground">Registrato da {userName(db, d.userId)}{d.note ? ` · ${d.note}` : ""}</p>
-                    <ul className="mt-1.5 grid grid-cols-1 gap-0.5">
+                    <p className="text-xs text-muted-foreground">
+                      <span className="tabular">{formatDateTime(d.date)}</span> · registrato da {userName(db, d.userId)}
+                      {d.note ? ` · ${d.note}` : ""}
+                    </p>
+                    <ul className="mt-2 space-y-1">
                       {d.lines.map((l) => {
                         const it = order.items.find((x) => x.id === l.itemId);
                         const p = db.products.find((x) => x.id === it?.productId);
                         return (
-                          <li key={l.itemId} className="flex justify-between gap-2 text-xs">
-                            {p ? <Link href={`/magazzino/${p.id}`} className="truncate hover:underline">{p.name}</Link> : <span className="truncate">—</span>}
-                            <span className="shrink-0 font-medium tabular">{p ? formatQty(l.quantity, p.unit) : l.quantity} · carico registrato</span>
+                          <li key={l.itemId} className="flex justify-between gap-3 text-xs">
+                            {p ? (
+                              <Link href={`/magazzino/${p.id}`} className="min-w-0 truncate text-foreground underline-offset-2 hover:underline">
+                                {p.name}
+                              </Link>
+                            ) : (
+                              <span className="truncate">—</span>
+                            )}
+                            <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+                              <span className="font-medium text-foreground tabular">{p ? formatQty(l.quantity, p.unit) : l.quantity}</span> · carico registrato
+                            </span>
                           </li>
                         );
                       })}
@@ -195,44 +291,78 @@ export function OrderDetail({ id }: { id: string }) {
           </SectionCard>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="min-w-0 space-y-4">
           <SectionCard title="Dettagli">
-            <dl className="grid grid-cols-2 gap-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 xl:grid-cols-2">
               <InfoItem label="Fornitore">
-                {supplier ? (can("suppliers.manage") ? <Link href={`/fornitori/${supplier.id}`} className="hover:underline">{supplier.name}</Link> : supplier.name) : "—"}
+                {supplier ? (
+                  can("suppliers.manage") ? (
+                    <Link href={`/fornitori/${supplier.id}`} className="text-navy underline-offset-2 hover:underline">
+                      {supplier.name}
+                    </Link>
+                  ) : (
+                    supplier.name
+                  )
+                ) : (
+                  "—"
+                )}
               </InfoItem>
               <InfoItem label="Destinazione">
-                {site ? <Link href={`/cantieri/${site.id}`} className="hover:underline">{site.name}</Link> : "Scorta di magazzino"}
+                {site ? (
+                  <Link href={`/cantieri/${site.id}`} className="text-navy underline-offset-2 hover:underline">
+                    {site.name}
+                  </Link>
+                ) : (
+                  "Scorta di magazzino"
+                )}
               </InfoItem>
-              <InfoItem label="Data ordine">{formatDate(order.orderDate)}</InfoItem>
+              <InfoItem label="Importo">
+                <span className="tabular">{formatCurrency(total)}</span>
+              </InfoItem>
+              <InfoItem label="Data ordine">
+                <span className="tabular">{formatDate(order.orderDate)}</span>
+              </InfoItem>
               <InfoItem label="Consegna prevista">
-                <span className={cn(late && "font-medium text-danger")}>{formatDate(order.expectedDate)}{late ? " (in ritardo)" : ""}</span>
+                <span className={cn("tabular", late && "text-danger")}>
+                  {formatDate(order.expectedDate)}
+                  {late ? " (in ritardo)" : ""}
+                </span>
               </InfoItem>
               <InfoItem label="Creato da">{userName(db, order.createdBy)}</InfoItem>
-              <InfoItem label="Importo">{formatCurrency(total)}</InfoItem>
+              {order.notes && (
+                <InfoItem label="Note" className="col-span-full">
+                  <span className="font-normal">{order.notes}</span>
+                </InfoItem>
+              )}
             </dl>
-            {order.notes && <p className="mt-3 border-t pt-3 text-sm">{order.notes}</p>}
             {request && (
-              <div className="mt-3 flex items-center justify-between gap-2 rounded-md border bg-muted/30 p-2.5 text-sm">
-                <span className="flex items-center gap-2"><ClipboardList className="size-4 text-muted-foreground" /> Richiesta <Mono>{request.number}</Mono></span>
-                <span className="flex items-center gap-2">
-                  <StatusBadge def={REQUEST_STATUS[request.status]} />
-                  <Link href={`/richieste/${request.id}`} className="text-xs font-medium text-info hover:underline">Apri</Link>
-                </span>
+              <div className="mt-4 border-t pt-4">
+                <p className="text-xs text-muted-foreground">Richiesta collegata</p>
+                <Link
+                  href={`/richieste/${request.id}`}
+                  className="-mx-2 mt-1 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring md:min-h-9"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-navy">
+                    <ClipboardList className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="truncate">Richiesta {request.number}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <StatusBadge def={REQUEST_STATUS[request.status]} />
+                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                  </span>
+                </Link>
+                <p className="mt-1 text-xs text-muted-foreground">La merce ricevuta viene caricata in magazzino; la consegna al cantiere si registra poi dalla richiesta.</p>
               </div>
-            )}
-            {request && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                La merce ricevuta viene caricata in magazzino; la consegna al cantiere si registra poi dalla richiesta.
-              </p>
             )}
           </SectionCard>
           <SectionCard title="Storico" contentClassName="p-0">
             <ol className="divide-y">
               {[...order.history].reverse().map((h, i) => (
-                <li key={`${h.at}-${i}`} className="px-4 py-2">
-                  <p className="text-sm">{h.label}</p>
-                  <p className="text-xs text-muted-foreground">{formatDateTime(h.at)} · {userName(db, h.userId)}</p>
+                <li key={`${h.at}-${i}`} className="px-4 py-2.5 md:px-5">
+                  <p className="text-sm text-foreground">{h.label}</p>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="tabular">{formatDateTime(h.at)}</span> · {userName(db, h.userId)}
+                  </p>
                 </li>
               ))}
             </ol>

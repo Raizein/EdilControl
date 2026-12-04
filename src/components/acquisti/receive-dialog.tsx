@@ -78,7 +78,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button><PackageCheck /> Registra ricevimento merce</Button>
+        <Button><PackageCheck /> <span className="sm:hidden">Ricevi merce</span><span className="max-sm:hidden">Registra ricevimento</span></Button>
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
@@ -119,10 +119,10 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
               const inactive = p?.active === false;
               const tooMuch = q > residual;
               return (
-                <li key={it.id} className={cn("grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border p-2.5", residual <= 0 && "opacity-60")}>
+                <li key={it.id} className={cn("grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border bg-card px-3 py-2.5", residual <= 0 && "opacity-60")}>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p?.name ?? "Prodotto non trovato"}</p>
-                    <p className={cn("text-xs", tooMuch || (inactive && q > 0) ? "font-medium text-danger" : "text-muted-foreground")}>
+                    <p className={cn("text-xs tabular", tooMuch || (inactive && q > 0) ? "font-medium text-danger" : "text-muted-foreground")}>
                       Ordinati {p ? formatQty(it.quantity, p.unit) : it.quantity} · residuo {p ? formatQty(residual, p.unit) : residual}
                       {tooMuch ? " — supera il residuo dell'ordine" : ""}
                     </p>
@@ -152,7 +152,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
           </Field>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
           <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId}>
             Registra {lineCount} {lineCount === 1 ? "carico" : "carichi"}
           </Button>

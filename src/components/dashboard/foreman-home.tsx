@@ -27,7 +27,7 @@ export function ActionTile({ icon: Icon, label, description, primary }: { icon: 
   return (
     <span
       className={cn(
-        "flex h-full min-h-24 flex-col items-start gap-2 rounded-lg border p-3 text-left transition-colors sm:min-h-16 sm:flex-row sm:items-center sm:gap-3",
+        "flex h-full min-h-24 flex-col items-start gap-2 rounded-lg border p-3 text-left shadow-xs transition-colors sm:min-h-16 sm:flex-row sm:items-center sm:gap-3",
         primary ? "border-navy bg-navy text-white hover:bg-navy-2" : "bg-card hover:border-navy/30 active:bg-muted/50",
       )}
     >
@@ -64,7 +64,7 @@ export function ForemanHome() {
     return (
       <>
         <PageHeader eyebrow="Capocantiere" title={`${greeting}, ${user.fullName.split(" ")[0]}`} description={formatDateLong(now)} />
-        <div className="rounded-lg border bg-card">
+        <div className="rounded-lg border bg-card shadow-xs">
           <EmptyState title="Nessun cantiere assegnato" description="Contatta il titolare per l'assegnazione." />
         </div>
       </>
@@ -162,7 +162,7 @@ export function ForemanHome() {
 
       {/* Il mio cantiere + rapportino di oggi */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Link href={`/cantieri/${site.id}`} className="block rounded-lg border bg-card p-4 outline-none hover:border-navy/30 focus-visible:ring-2 focus-visible:ring-ring lg:col-span-2">
+        <Link href={`/cantieri/${site.id}`} className="block rounded-lg border bg-card shadow-xs p-4 outline-none hover:border-navy/30 focus-visible:ring-2 focus-visible:ring-ring lg:col-span-2">
           <p className="eyebrow text-muted-foreground-strong">Il mio cantiere</p>
           <div className="mt-1 flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -185,7 +185,7 @@ export function ForemanHome() {
           </p>
         </Link>
 
-        <div className={cn("rounded-lg border bg-card p-4", !todayReport && "border-l-[3px] border-l-amber")}>
+        <div className={cn("rounded-lg border bg-card shadow-xs p-4", !todayReport && "border-l-[3px] border-l-amber")}>
           <p className="eyebrow text-muted-foreground-strong">Rapportino di oggi</p>
           {todayReport ? (
             <>

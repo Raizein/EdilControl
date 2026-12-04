@@ -1,16 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ClipboardList, Clock3, Download, FileDown, Package, ReceiptText } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
-import { KpiCard } from "@/components/shared/kpi-card";
+import { KpiStrip, KpiStripItem } from "@/components/shared/kpi-strip";
 import { ALL, FilterBar, FilterSelect } from "@/components/shared/filters";
-import { AccessDenied, PlannedBadge } from "@/components/shared/misc";
-import { ColumnChart, RankedBars } from "@/components/charts/chart-kit";
+import { AccessDenied } from "@/components/shared/misc";
+import { ChartSkeleton, RankedBars } from "@/components/charts/chart-kit";
 import { PeriodSelect, periodLabel } from "./period-select";
+import { ExportMenu } from "./export-menu";
+import { cn } from "@/lib/utils";
 import { useDb, usePermission } from "@/store/hooks";
 import { COUNTED_REPORT_STATUSES, monthlyTrend, reportHours, siteCosts } from "@/lib/domain/metrics";
 import { consumptionValue } from "@/lib/domain/inventory";
@@ -21,31 +23,55 @@ import { downloadCsv } from "@/lib/utils/csv";
 import { formatCurrency, formatNumber } from "@/lib/utils/format";
 import type { ProductCategory, ReportStatus } from "@/types/domain";
 
+// recharts (~125 KB gzip) arriva solo quando il grafico viene mostrato.
+const ColumnChart = dynamic(() => import("@/components/charts/column-chart").then((m) => m.ColumnChart), {
+  ssr: false,
+  loading: () => <ChartSkeleton height={280} />,
+});
+
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 
 const TREND_SERIES = [
   { key: "materiali", label: "Materiali" },
-  { key: "spese", label: "Spese registrate" },
   { key: "manodopera", label: "Manodopera stimata" },
+  { key: "spese", label: "Spese registrate" },
 ];
 
-/** Tabella dati compatta, ripiegabile, abbinata a ogni grafico. */
-function DataTableToggle({ headers, rows }: { headers: string[]; rows: (string | number)[][] }) {
+/**
+ * Tabella dati ripiegabile abbinata al grafico (valori esatti, accessibile ai lettori di schermo).
+ * Su smartphone mostra solo la prima colonna e quelle indicate in `mobile`: niente scorrimento orizzontale.
+ */
+function DataTableToggle({ headers, rows, mobile = [] }: { headers: string[]; rows: (string | number)[][]; mobile?: number[] }) {
+  const cell = (i: number) => cn(i === 0 ? "pr-3 text-left" : "pl-3 text-right tabular", i > 0 && !mobile.includes(i) && "hidden md:table-cell");
+  const last = headers.length - 1;
   return (
-    <details className="mt-3 rounded-md border bg-muted/20 text-sm">
-      <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-muted-foreground select-none">Mostra tabella dati</summary>
-      <div className="overflow-x-auto border-t">
-        <table className="w-full text-xs">
-          <thead className="text-left text-muted-foreground">
-            <tr>{headers.map((h, i) => <th key={h} className={i ? "px-3 py-1.5 text-right font-medium" : "px-3 py-1.5 font-medium"}>{h}</th>)}</tr>
-          </thead>
-          <tbody className="divide-y">
-            {rows.map((r, i) => (
-              <tr key={i}>{r.map((c, j) => <td key={j} className={j ? "px-3 py-1.5 text-right tabular" : "px-3 py-1.5"}>{c}</td>)}</tr>
+    <details className="group mt-4 border-t pt-2">
+      <summary className="-mx-1.5 inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md px-1.5 text-[0.8125rem] font-medium text-muted-foreground-strong outline-none select-none hover:text-navy focus-visible:ring-2 focus-visible:ring-ring md:min-h-8 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+        Tabella dati
+      </summary>
+      <table className="mt-1 w-full text-[0.8125rem]">
+        <thead>
+          <tr className="border-b">
+            {headers.map((h, i) => (
+              <th key={h} scope="col" className={cn("py-2 text-xs font-semibold whitespace-nowrap text-muted-foreground-strong", cell(i))}>
+                {h}
+              </th>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/70">
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j} className={cn("py-2", cell(j), j === last && "font-medium text-foreground")}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </details>
   );
 }
@@ -195,91 +221,69 @@ export function ReportView() {
 
   const siteOptions = liveSites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }));
 
+  const periodText = periodLabel(period);
+  const scopeText = `${periodText} · ${siteFilter ? siteName(siteFilter) : "tutti i cantieri"}`;
+  const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
+  const exportItems = [
+    { key: "consumi", label: "Consumi per cantiere", detail: plural(data.bySiteProduct.size, "riga prodotto/cantiere", "righe prodotto/cantiere"), disabled: data.bySiteProduct.size === 0, onSelect: exportConsumption },
+    { key: "ore", label: "Ore per cantiere e persona", detail: plural(data.hoursBySitePerson.size, "riga", "righe"), disabled: data.hoursBySitePerson.size === 0, onSelect: exportHours },
+    { key: "movimenti", label: "Movimenti di magazzino", detail: plural(data.movements.length, "movimento", "movimenti"), disabled: data.movements.length === 0, onSelect: exportMovements },
+    { key: "costi", label: "Costi per cantiere", detail: plural(data.scopedSites.length, "cantiere", "cantieri"), disabled: data.scopedSites.length === 0, onSelect: exportCosts },
+  ];
+  const drafts = data.statusCount.get("bozza") ?? 0;
+  const rejected = data.statusCount.get("respinto") ?? 0;
+
   return (
     <>
       <PageHeader
         title="Report e statistiche"
-        description="Analisi calcolate dai dati registrati nella demo (rapportini, movimenti di magazzino, spese)."
-        actions={
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <PeriodSelect value={period} onChange={setPeriod} />
-            <Button variant="outline" disabled title="Funzione pianificata, non disponibile nella demo">
-              <FileDown /> Esporta PDF <PlannedBadge className="ml-1" />
-            </Button>
-          </div>
-        }
+        description="Analisi calcolate da rapportini, movimenti di magazzino e spese registrate."
+        actions={<ExportMenu items={exportItems} scope={`${scopeText} · separatore “;”`} planned={["Report in PDF"]} />}
       />
-      <FilterBar>
+
+      <FilterBar summary="Ore e manodopera: solo rapportini inviati, in revisione o approvati">
+        <PeriodSelect value={period} onChange={setPeriod} />
         <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
-        <p className="text-xs text-muted-foreground sm:ml-2">Ore e manodopera considerano solo i rapportini inviati, in revisione o approvati.</p>
       </FilterBar>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Ore lavorate" value={`${formatNumber(data.totalHours, 1)} h`} hint={`Da ${data.counted.length} rapportini · ${pLabel}`} icon={Clock3} />
-        <KpiCard label="Rapportini" value={data.reports.length} hint={`${data.statusCount.get("bozza") ?? 0} in bozza · ${data.statusCount.get("respinto") ?? 0} respinti`} icon={ClipboardList} tone="info" />
-        <KpiCard label="Consumi materiali" value={formatCurrency(data.consumption, { compact: true })} hint="Scarichi netti ai cantieri" icon={Package} tone="amber" />
-        <KpiCard label="Costi registrati" value={formatCurrency(data.registered, { compact: true })} hint="Materiali + spese documentate" icon={ReceiptText} tone="neutral" />
-      </div>
+      <KpiStrip cols={4} label={`Indicatori · ${scopeText}`}>
+        <KpiStripItem label="Ore lavorate" value={`${formatNumber(data.totalHours, 1)} h`} hint={`Da ${plural(data.counted.length, "rapportino", "rapportini")}`} />
+        <KpiStripItem label="Rapportini" value={data.reports.length} hint={`${drafts} in bozza · ${rejected} ${rejected === 1 ? "respinto" : "respinti"}`} />
+        <KpiStripItem label="Consumi materiali" value={formatCurrency(data.consumption, { compact: true })} hint="Scarichi netti ai cantieri" />
+        <KpiStripItem label="Costi registrati" value={formatCurrency(data.registered, { compact: true })} hint="Materiali + spese documentate" />
+      </KpiStrip>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <SectionCard
-          className="min-w-0 xl:col-span-2"
-          title="Andamento mensile dei costi"
-          description={`Ultimi ${months} mesi${siteFilter ? ` · ${siteName(siteFilter)}` : " · tutti i cantieri"} · manodopera stimata`}
-        >
-          <ColumnChart data={trend} xKey="label" series={TREND_SERIES} stacked fmt="currency" height={280} />
-          <DataTableToggle
-            headers={["Mese", "Materiali", "Spese registrate", "Manodopera stimata", "Totale"]}
-            rows={trend.map((t) => [t.label, formatCurrency(t.materiali), formatCurrency(t.spese), formatCurrency(t.manodopera), formatCurrency(t.materiali + t.spese + t.manodopera)])}
-          />
-        </SectionCard>
-        <SectionCard className="min-w-0" title="Rapportini per stato" description={pLabel}>
-          <RankedBars rows={statusRows} fmt="number" emptyText="Nessun rapportino nel periodo." />
-        </SectionCard>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <SectionCard className="min-w-0" title="Ore lavorate per cantiere" description={pLabel}>
-          <RankedBars rows={hoursRows} fmt="hours" emptyText="Nessuna ora registrata nel periodo." />
-        </SectionCard>
-        <SectionCard className="min-w-0" title="Consumi per categoria" description={`Valore netto · ${pLabel}`}>
-          <RankedBars rows={categoryRows} fmt="currency" />
-        </SectionCard>
-        <SectionCard className="min-w-0" title="Consumi per cantiere" description={`Valore netto · ${pLabel}`}>
-          <RankedBars rows={siteRows} fmt="currency" />
-        </SectionCard>
-      </div>
-
-      <SectionCard className="mt-4" title="Esportazioni CSV" description={`Dati filtrati per periodo (${pLabel}) e cantiere. Formato compatibile con Excel: separatore “;” e virgola decimale.`}>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          <ExportButton label="Consumi per cantiere" detail={`${data.bySiteProduct.size} righe prodotto/cantiere`} onClick={exportConsumption} disabled={data.bySiteProduct.size === 0} />
-          <ExportButton label="Ore per cantiere e persona" detail={`${data.hoursBySitePerson.size} righe`} onClick={exportHours} disabled={data.hoursBySitePerson.size === 0} />
-          <ExportButton label="Movimenti di magazzino" detail={`${data.movements.length} movimenti nel periodo`} onClick={exportMovements} disabled={data.movements.length === 0} />
-          <ExportButton label="Costi per cantiere" detail={`${data.scopedSites.length} cantieri`} onClick={exportCosts} disabled={data.scopedSites.length === 0} />
+      <div className="space-y-4 md:space-y-6">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <SectionCard
+            className="xl:col-span-2"
+            title="Andamento mensile dei costi"
+            description={`Ultimi ${months} mesi · ${siteFilter ? siteName(siteFilter) : "tutti i cantieri"}`}
+          >
+            <ColumnChart data={trend} xKey="label" series={TREND_SERIES} stacked fmt="currency" height={280} />
+            <DataTableToggle
+              headers={["Mese", "Materiali", "Manodopera stimata", "Spese registrate", "Totale"]}
+              mobile={[4]}
+              rows={trend.map((t) => [t.label, formatCurrency(t.materiali), formatCurrency(t.manodopera), formatCurrency(t.spese), formatCurrency(t.materiali + t.spese + t.manodopera)])}
+            />
+          </SectionCard>
+          <SectionCard title="Rapportini per stato" description={periodText}>
+            <RankedBars rows={statusRows} fmt="number" emptyText="Nessun rapportino nel periodo." />
+          </SectionCard>
         </div>
-        <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
-          <PlannedBadge /> L&apos;esportazione PDF dei report è pianificata e non è attiva in questa demo.
-        </p>
-      </SectionCard>
-    </>
-  );
-}
 
-function ExportButton({ label, detail, onClick, disabled }: { label: string; detail: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex min-h-14 items-center gap-3 rounded-md border bg-white px-3 py-2 text-left transition-colors hover:border-navy/30 disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-navy/10 text-navy">
-        <Download className="size-4" aria-hidden />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-medium">{label}</span>
-        <span className="block text-xs text-muted-foreground">{detail}</span>
-      </span>
-    </button>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <SectionCard title="Ore lavorate per cantiere" description={periodText}>
+            <RankedBars rows={hoursRows} fmt="hours" emptyText="Nessuna ora registrata nel periodo." />
+          </SectionCard>
+          <SectionCard title="Consumi per categoria" description={`Valore netto · ${pLabel}`}>
+            <RankedBars rows={categoryRows} fmt="currency" />
+          </SectionCard>
+          <SectionCard title="Consumi per cantiere" description={`Valore netto · ${pLabel}`}>
+            <RankedBars rows={siteRows} fmt="currency" />
+          </SectionCard>
+        </div>
+      </div>
+    </>
   );
 }

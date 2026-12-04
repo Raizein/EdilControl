@@ -4,8 +4,12 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, Download, PackageMinus, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
+import { ListGroup, ListRow } from "@/components/shared/list-row";
+import { MoreActions } from "@/components/shared/more-actions";
+import { KpiStrip, KpiStripItem } from "@/components/shared/kpi-strip";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -18,12 +22,15 @@ import { MOVEMENT_TYPE, PRODUCT_CATEGORY, UNIT } from "@/config/labels";
 import { formatCurrency, formatDateTime, formatQty } from "@/lib/utils/format";
 import { downloadCsv } from "@/lib/utils/csv";
 import { todayISO } from "@/lib/utils/dates";
-import { cn } from "@/lib/utils";
 import { ProductDialog } from "./product-dialog";
 import { MovementDialog } from "./movement-dialog";
 import { movementRoute, SignedQty } from "./movement-helpers";
 import type { StockMovement } from "@/types/domain";
 
+/**
+ * DataTable dentro una SectionCard (`contentClassName="p-0"`): niente seconda cornice né ombra,
+ * piè (conteggio, pagine, "Mostra altri") con i margini della card.
+ */
 interface LedgerRow {
   m: StockMovement;
   balance: number;
@@ -87,14 +94,24 @@ export function ProductDetail({ id }: { id: string }) {
     );
 
   const columns: Column<LedgerRow>[] = [
-    { key: "date", header: "Data", sortValue: (r) => r.m.occurredAt, cell: (r) => <span className="text-xs whitespace-nowrap tabular">{formatDateTime(r.m.occurredAt)}</span> },
+    { key: "date", header: "Data", sortValue: (r) => r.m.occurredAt, cell: (r) => <span className="whitespace-nowrap tabular">{formatDateTime(r.m.occurredAt)}</span> },
     { key: "type", header: "Tipo", cell: (r) => <StatusBadge def={MOVEMENT_TYPE[r.m.type]} label={MOVEMENT_TYPE[r.m.type].short} /> },
     { key: "qty", header: "Quantità", align: "right", cell: (r) => <SignedQty m={r.m} unit={product.unit} /> },
-    { key: "route", header: "Percorso", cell: (r) => <span className="text-xs">{movementRoute(db, r.m)}</span> },
+    { key: "route", header: "Percorso", cell: (r) => <span className="text-[0.8125rem]">{movementRoute(db, r.m)}</span> },
     { key: "reason", header: "Causale / documento", cell: (r) => <span className="line-clamp-2 text-xs text-muted-foreground">{[r.m.reason, r.m.documentRef].filter(Boolean).join(" · ") || "—"}</span> },
-    { key: "user", header: "Utente", cell: (r) => <span className="text-xs">{userName(db, r.m.userId)}</span> },
-    { key: "balance", header: "Saldo", align: "right", cell: (r) => <span className="font-medium tabular">{formatQty(r.balance, product.unit)}</span> },
+    { key: "user", header: "Utente", cell: (r) => <span className="text-[0.8125rem] whitespace-nowrap">{userName(db, r.m.userId)}</span> },
+    { key: "balance", header: "Saldo", align: "right", cell: (r) => <span className="font-medium whitespace-nowrap text-navy">{formatQty(r.balance, product.unit)}</span> },
   ];
+
+  // Azioni: 1 primaria + 1 secondaria visibili, il resto nel menu ⋯.
+  const manage = can("inventory.manage");
+  const move = manage && product.active;
+  const unload = can("inventory.unload") && product.active;
+  const consumption = (trigger: React.ReactNode) => <ConsumptionDialog defaultProductId={product.id} trigger={trigger} />;
+  const hasActions = move || unload || manage;
+
+  // Giacenza: totale + un indicatore per magazzino (+ valore per chi vede i costi).
+  const stripCols = Math.min(6, Math.max(2, db.warehouses.length + 1 + (showMoney ? 1 : 0))) as 2 | 3 | 4 | 5 | 6;
 
   return (
     <>
@@ -103,116 +120,141 @@ export function ProductDetail({ id }: { id: string }) {
         title={product.name}
         meta={
           <>
-            <Mono>{product.sku}</Mono>
-            <span className="text-xs text-muted-foreground">{PRODUCT_CATEGORY[product.category]}</span>
             {!product.active ? <StatusBadge label="Non attivo" tone="neutral" /> : low ? <StatusBadge label="Sotto scorta" tone="danger" /> : <StatusBadge label="Disponibile" tone="success" />}
+            <Mono>{product.sku}</Mono>
+            <span className="text-muted-foreground">{PRODUCT_CATEGORY[product.category]}</span>
           </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {can("inventory.unload") && product.active && (
-              <ConsumptionDialog defaultProductId={product.id} trigger={<Button variant="outline"><PackageMinus /> Registra consumo</Button>} />
-            )}
-            {can("inventory.manage") && (
-              <>
-                {product.active && <MovementDialog defaultProductId={product.id} trigger={<Button variant="outline"><ArrowLeftRight /> Registra movimento</Button>} />}
-                <ProductDialog product={product} trigger={<Button variant="outline"><Pencil /> Modifica</Button>} />
-              </>
-            )}
-          </div>
+          hasActions ? (
+            <>
+              {manage && <ProductDialog product={product} trigger={<Button variant="outline"><Pencil /> Modifica</Button>} />}
+              {move ? (
+                <MovementDialog defaultProductId={product.id} trigger={<Button><ArrowLeftRight /> Registra movimento</Button>} />
+              ) : (
+                unload && consumption(<Button><PackageMinus /> Registra consumo</Button>)
+              )}
+              {move && unload && (
+                <MoreActions label="Altre azioni sul prodotto">
+                  {consumption(
+                    <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                      <PackageMinus /> Registra consumo
+                    </DropdownMenuItem>,
+                  )}
+                </MoreActions>
+              )}
+            </>
+          ) : undefined
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
-          <SectionCard title="Giacenza" description="Calcolata dalla somma dei movimenti registrati.">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {db.warehouses.map((w) => (
-                <div key={w.id} className="rounded-md border p-3">
-                  <p className="text-xs text-muted-foreground">{w.name}</p>
-                  <p className="mt-1 text-xl font-semibold text-navy tabular">{formatQty(stockFromIndex(index, product.id, w.id), product.unit)}</p>
-                </div>
-              ))}
-              <div className={cn("rounded-md border p-3", low ? "border-danger/40 bg-danger-soft" : "bg-muted/40")}>
-                <p className="text-xs text-muted-foreground">Totale (minimo {formatQty(product.minStock, product.unit)})</p>
-                <p className={cn("mt-1 text-xl font-semibold tabular", low ? "text-danger" : "text-navy")}>{formatQty(total, product.unit)}</p>
-              </div>
-            </div>
-          </SectionCard>
+      <KpiStrip cols={stripCols} label="Giacenza del prodotto">
+        <KpiStripItem
+          label="Giacenza totale"
+          value={formatQty(total, product.unit)}
+          tone={low ? "danger" : undefined}
+          hint={`Minimo ${formatQty(product.minStock, product.unit)}`}
+          emphasis={low}
+        />
+        {db.warehouses.map((w) => (
+          <KpiStripItem key={w.id} label={w.name} value={formatQty(stockFromIndex(index, product.id, w.id), product.unit)} />
+        ))}
+        {showMoney && <KpiStripItem label="Valore giacenza" value={formatCurrency(total * product.unitCost)} hint="A costo unitario" />}
+      </KpiStrip>
 
+      {/* Lo storico movimenti ha 7 colonne: affiancato alla scheda solo da 1536px, sotto resta a tutta larghezza. */}
+      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-3">
+        <div className="min-w-0 space-y-4 2xl:col-span-2">
           <SectionCard
             title={`Movimenti (${ledger.length})`}
             description="Saldo progressivo sulla giacenza totale (i trasferimenti tra magazzini non la modificano)."
-            action={<Button variant="ghost" size="sm" onClick={exportCsv} disabled={ledger.length === 0}><Download /> CSV</Button>}
+            action={
+              <Button variant="ghost" size="sm" onClick={exportCsv} disabled={ledger.length === 0}>
+                <Download /> CSV
+              </Button>
+            }
             contentClassName="p-0"
           >
             {ledger.length === 0 ? (
               <EmptyState compact title="Nessun movimento registrato" description="Registra un carico iniziale o un acquisto per inserire la giacenza." />
             ) : (
-            <DataTable
-              rows={ledger}
-              columns={columns}
-              rowKey={(r) => r.m.id}
-              initialSort={{ key: "date", dir: "desc" }}
-              pageSize={15}
-              dense
-              className="p-2 md:p-0 [&>div]:rounded-none [&>div]:border-0"
-              mobileCard={(r) => (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusBadge def={MOVEMENT_TYPE[r.m.type]} label={MOVEMENT_TYPE[r.m.type].short} />
-                    <SignedQty m={r.m} unit={product.unit} />
+              <DataTable
+                rows={ledger}
+                columns={columns}
+                rowKey={(r) => r.m.id}
+                initialSort={{ key: "date", dir: "desc" }}
+                pageSize={15}
+                dense
+                embedded
+                mobileCard={(r) => (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <StatusBadge def={MOVEMENT_TYPE[r.m.type]} label={MOVEMENT_TYPE[r.m.type].short} />
+                      <SignedQty m={r.m} unit={product.unit} className="text-sm" />
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{movementRoute(db, r.m)}</p>
+                    <p className="truncate text-xs text-muted-foreground tabular">
+                      {formatDateTime(r.m.occurredAt)} · saldo {formatQty(r.balance, product.unit)}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">{movementRoute(db, r.m)}</p>
-                  <p className="text-xs text-muted-foreground">{formatDateTime(r.m.occurredAt)} · saldo {formatQty(r.balance, product.unit)}</p>
-                </div>
-              )}
-            />
+                )}
+              />
             )}
           </SectionCard>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="grid min-w-0 content-start gap-4 lg:grid-cols-2 2xl:grid-cols-1">
           <SectionCard title="Scheda prodotto">
-            <dl className="grid grid-cols-2 gap-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 lg:grid-cols-2">
               <InfoItem label="Unità di misura">{UNIT[product.unit].label}</InfoItem>
               <InfoItem label="Scorta minima">{formatQty(product.minStock, product.unit)}</InfoItem>
               {showMoney && <InfoItem label="Costo unitario">{formatCurrency(product.unitCost)}</InfoItem>}
-              {showMoney && <InfoItem label="Valore giacenza">{formatCurrency(total * product.unitCost)}</InfoItem>}
               <InfoItem label="Ubicazione">{product.location || "—"}</InfoItem>
-              <InfoItem label="Fornitore abituale">
+              <InfoItem label="Fornitore abituale" className="col-span-2 md:col-span-1 lg:col-span-2">
                 {supplier ? (
-                  can("suppliers.manage") ? <Link href={`/fornitori/${supplier.id}`} className="hover:underline">{supplier.name}</Link> : supplier.name
+                  can("suppliers.manage") ? (
+                    <Link href={`/fornitori/${supplier.id}`} className="text-navy underline-offset-2 hover:underline">
+                      {supplier.name}
+                    </Link>
+                  ) : (
+                    supplier.name
+                  )
                 ) : (
                   "—"
                 )}
               </InfoItem>
+              {product.description && (
+                <InfoItem label="Descrizione" className="col-span-full">
+                  <span className="font-normal">{product.description}</span>
+                </InfoItem>
+              )}
             </dl>
-            {product.description && <p className="mt-3 border-t pt-3 text-sm text-foreground/90">{product.description}</p>}
           </SectionCard>
 
           <SectionCard title="Consumi per cantiere" description="Scarichi meno resi, da sempre." contentClassName="p-0">
             {siteRows.length === 0 ? (
               <EmptyState compact title="Nessun consumo registrato" />
             ) : (
-              <ul className="divide-y">
+              <ListGroup label="Consumi per cantiere">
                 {siteRows.map((r) => {
                   const site = db.sites.find((s) => s.id === r.siteId);
                   return (
-                    <li key={r.siteId} className="px-4 py-2.5">
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <Link href={`/cantieri/${r.siteId}?tab=materiali`} className="min-w-0 truncate hover:underline">{site?.name ?? "—"}</Link>
-                        <span className="shrink-0 font-medium tabular">{formatQty(r.net, product.unit)}</span>
-                      </div>
-                      <ProgressBar value={(Math.max(0, r.net) / maxNet) * 100} className="mt-1.5" />
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Scaricati {formatQty(r.issued, product.unit)}{r.returned ? ` · resi ${formatQty(r.returned, product.unit)}` : ""}
+                    <ListRow
+                      key={r.siteId}
+                      href={`/cantieri/${r.siteId}?tab=materiali`}
+                      title={site?.name ?? "—"}
+                      trailing={<span className="text-sm font-semibold whitespace-nowrap text-navy tabular">{formatQty(r.net, product.unit)}</span>}
+                    >
+                      <ProgressBar value={(Math.max(0, r.net) / maxNet) * 100} className="mt-1.5" label={`Consumo netto di ${site?.name ?? "cantiere"}`} />
+                      <span className="mt-1 block truncate text-xs text-muted-foreground">
+                        Scaricati {formatQty(r.issued, product.unit)}
+                        {r.returned ? ` · resi ${formatQty(r.returned, product.unit)}` : ""}
                         {showMoney ? ` · ${formatCurrency(r.value)}` : ""}
-                      </p>
-                    </li>
+                      </span>
+                    </ListRow>
                   );
                 })}
-              </ul>
+              </ListGroup>
             )}
           </SectionCard>
         </div>

@@ -36,9 +36,9 @@ export function KpiCard({
   const body = (
     <div
       className={cn(
-        "relative flex h-full flex-col justify-between gap-2 rounded-lg border bg-card px-4 py-3.5 transition-colors motion-reduce:transition-none",
-        href && "group-hover:border-navy/30",
-        emphasis && "border-l-[3px] border-l-amber",
+        "relative flex h-full flex-col justify-between gap-2.5 overflow-hidden rounded-lg border bg-card px-4 py-3.5 shadow-xs transition-colors motion-reduce:transition-none md:px-5 md:py-4",
+        href && "group-hover:border-navy/25 group-hover:bg-surface-subtle",
+        emphasis && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-amber",
       )}
     >
       <div className="flex items-center gap-2">

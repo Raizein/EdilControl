@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BellOff, CheckCheck, ExternalLink } from "lucide-react";
+import { BellOff, CheckCheck, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { ALL, FilterBar, FilterSelect } from "@/components/shared/filters";
@@ -48,24 +48,39 @@ export function NotificationsView() {
     <>
       <PageHeader
         title="Notifiche"
-        description={`${unread.length} da leggere su ${all.length}. Generate automaticamente da rapportini, richieste, scorte, scadenze e segnalazioni.`}
+        description="Generate automaticamente da rapportini, richieste, scorte, scadenze e segnalazioni."
         actions={
           <Button variant="outline" onClick={() => markRead(unread.map((n) => n.id), "Tutte le notifiche segnate come lette")} disabled={unread.length === 0}>
-            <CheckCheck /> Segna tutte come lette
+            <CheckCheck /> Segna tutte<span className="max-sm:hidden"> come lette</span>
           </Button>
         }
       />
-      <FilterBar>
-        <div className="flex rounded-md border bg-card p-0.5 self-start" role="group" aria-label="Mostra">
-          <Button aria-pressed={show === "all"} size="sm" variant={show === "all" ? "default" : "ghost"} onClick={() => setShow("all")}>Tutte</Button>
-          <Button aria-pressed={show === "unread"} size="sm" variant={show === "unread" ? "default" : "ghost"} onClick={() => setShow("unread")}>
-            Da leggere{unread.length ? ` (${unread.length})` : ""}
-          </Button>
+      <FilterBar summary={`${unread.length} da leggere su ${all.length}`}>
+        <div className="flex h-11 rounded-lg border bg-surface-subtle p-0.5 md:h-9" role="group" aria-label="Mostra">
+          {(
+            [
+              ["all", "Tutte"],
+              ["unread", `Da leggere${unread.length ? ` (${unread.length})` : ""}`],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={show === value}
+              onClick={() => setShow(value)}
+              className={cn(
+                "flex-1 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground-strong outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none",
+                show === value ? "bg-card text-navy shadow-xs ring-1 ring-border" : "hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <FilterSelect label="Tipo" value={type} onChange={setType} options={types} allLabel="Tutti i tipi" />
       </FilterBar>
 
-      <div className="rounded-lg border bg-card">
+      <div className="rounded-lg border bg-card shadow-xs">
         {rows.length === 0 ? (
           <EmptyState icon={BellOff} title={show === "unread" ? "Nessuna notifica da leggere" : "Nessuna notifica"} description="Le notifiche compaiono quando succede qualcosa che ti riguarda." />
         ) : (
@@ -74,7 +89,7 @@ export function NotificationsView() {
               const unreadItem = isUnread(n);
               const siteName = n.siteId ? db.sites.find((s) => s.id === n.siteId)?.name : null;
               return (
-                <li key={n.id} className={cn("flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start", unreadItem && "bg-info-soft/40")}>
+                <li key={n.id} className={cn("flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start md:px-5", unreadItem && "bg-info-soft/40")}>
                   <span className={cn("mt-1.5 hidden size-2 shrink-0 rounded-full sm:block", unreadItem ? "bg-info" : "bg-transparent")} aria-hidden />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -86,12 +101,12 @@ export function NotificationsView() {
                     {n.message && <p className="text-sm text-muted-foreground">{n.message}</p>}
                     {siteName && <p className="mt-0.5 text-xs text-muted-foreground">Cantiere: {siteName}</p>}
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  <div className="flex shrink-0 gap-2 max-sm:*:flex-1">
                     {unreadItem && (
                       <Button variant="ghost" size="sm" onClick={() => markRead([n.id])}>Segna come letta</Button>
                     )}
                     <Button variant="outline" size="sm" onClick={() => open(n)}>
-                      Apri <ExternalLink />
+                      Apri <ArrowRight />
                     </Button>
                   </div>
                 </li>

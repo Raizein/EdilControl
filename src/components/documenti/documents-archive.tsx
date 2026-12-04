@@ -2,16 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, FileText, Pencil, Trash2, Upload, X } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { AlertCircle, Download, FileText, Info, Pencil, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { ALL, FilterBar, FilterSelect, SearchInput } from "@/components/shared/filters";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { StatTile } from "@/components/shared/stat-tile";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { MoreActions } from "@/components/shared/more-actions";
 import { AccessDenied } from "@/components/shared/misc";
 import { DocumentFormDialog } from "./document-form-dialog";
 import { downloadDocument } from "./document-files";
@@ -37,22 +40,45 @@ function expiryState(doc: DocumentRecord, now: Date): ExpiryState {
   return "valido";
 }
 
-function ExpiryLabel({ doc, now }: { doc: DocumentRecord; now: Date }) {
+/** Scadenza del documento: data e, se serve attenzione, testo + colore + icona (mai solo colore). */
+function ExpiryLabel({ doc, now, stacked }: { doc: DocumentRecord; now: Date; stacked?: boolean }) {
   const state = expiryState(doc, now);
   if (state === "nessuna") return <span className="text-muted-foreground">—</span>;
   const d = daysUntil(doc.expiryDate as string, now);
+  const tone = state === "scaduto" ? "font-medium text-danger" : state === "in_scadenza" ? "font-medium text-warning" : "";
+  const relative = state === "scaduto" ? "scaduto" : state === "in_scadenza" ? `tra ${d} gg` : "";
+  const icon = state === "scaduto" && <AlertCircle className="size-3.5 shrink-0" aria-hidden />;
+  if (stacked) {
+    return (
+      <span className={cn("block whitespace-nowrap", tone)}>
+        <span className="block tabular">{formatDate(doc.expiryDate)}</span>
+        {relative && (
+          <span className="flex items-center gap-1 text-xs">
+            {icon}
+            {relative}
+          </span>
+        )}
+      </span>
+    );
+  }
   return (
-    <span className={cn("tabular", state === "scaduto" && "font-medium text-danger", state === "in_scadenza" && "font-medium text-warning")}>
+    <span className={cn("inline-flex items-center gap-1 tabular", tone)}>
+      {icon}
       {formatDate(doc.expiryDate)}
-      {state === "scaduto" ? " · scaduto" : state === "in_scadenza" ? ` · tra ${d} gg` : ""}
+      {relative && ` · ${relative}`}
     </span>
   );
 }
 
-function DocumentActions({ doc, onDeleted }: { doc: DocumentRecord; onDeleted?: () => void }) {
+/**
+ * Azioni sul documento. Riga di tabella: "Scarica" (icona) + menu ⋯ (Modifica, Elimina).
+ * Pannello di dettaglio: "Scarica" e "Modifica" visibili, "Elimina" nel menu ⋯.
+ */
+function DocumentActions({ doc, layout, onDeleted }: { doc: DocumentRecord; layout: "row" | "panel"; onDeleted?: () => void }) {
   const can = usePermission();
   const { run } = useActions();
   const manage = can("documents.manage");
+  const downloadable = doc.storage === "indexeddb";
 
   const remove = async () => {
     const res = run(deleteDocument, { id: doc.id }, { success: `Documento “${doc.name}” eliminato` });
@@ -63,24 +89,71 @@ function DocumentActions({ doc, onDeleted }: { doc: DocumentRecord; onDeleted?: 
     return res.ok;
   };
 
+  const deleteItem = (
+    <ConfirmDialog
+      trigger={
+        <DropdownMenuItem variant="destructive" onSelect={(e) => e.preventDefault()}>
+          <Trash2 aria-hidden /> Elimina documento
+        </DropdownMenuItem>
+      }
+      title="Eliminare il documento?"
+      description="Il documento non sarà più visibile nell'archivio e il file verrà rimosso da questo browser. L'operazione resta tracciata nel registro attività."
+      confirmLabel="Elimina"
+      destructive
+      onConfirm={remove}
+    />
+  );
+
+  if (layout === "row") {
+    return (
+      // Le azioni non devono aprire anche il dettaglio della riga (gli eventi dei menu risalgono l'albero React).
+      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        {downloadable && (
+          <Button variant="ghost" size="icon" onClick={() => void downloadDocument(doc)} aria-label={`Scarica ${doc.name}`} title="Scarica">
+            <Download />
+          </Button>
+        )}
+        {manage && (
+          <MoreActions label={`Azioni per ${doc.name}`}>
+            <DocumentFormDialog
+              document={doc}
+              trigger={
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                  <Pencil aria-hidden /> Modifica
+                </DropdownMenuItem>
+              }
+            />
+            <DropdownMenuSeparator />
+            {deleteItem}
+          </MoreActions>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-      {doc.storage === "indexeddb" ? (
-        <Button variant="outline" size="sm" onClick={() => void downloadDocument(doc)}><Download /> Scarica</Button>
+    <div className="flex flex-wrap items-center gap-2 max-sm:[&>*:not([data-more-actions])]:flex-1">
+      {downloadable ? (
+        <Button variant="outline" onClick={() => void downloadDocument(doc)}>
+          <Download /> Scarica
+        </Button>
       ) : (
-        <span className="px-1 text-xs leading-tight text-muted-foreground">Documento dimostrativo: file non disponibile</span>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Info className="size-3.5 shrink-0" aria-hidden />
+          Documento dimostrativo: file non disponibile
+        </p>
       )}
       {manage && (
         <>
-          <DocumentFormDialog document={doc} trigger={<Button variant="ghost" size="icon" aria-label={`Modifica ${doc.name}`}><Pencil /></Button>} />
-          <ConfirmDialog
-            trigger={<Button variant="ghost" size="icon" aria-label={`Elimina ${doc.name}`}><Trash2 className="text-danger" /></Button>}
-            title="Eliminare il documento?"
-            description="Il documento non sarà più visibile nell'archivio e il file verrà rimosso da questo browser. L'operazione resta tracciata nel registro attività."
-            confirmLabel="Elimina"
-            destructive
-            onConfirm={remove}
+          <DocumentFormDialog
+            document={doc}
+            trigger={
+              <Button variant="outline">
+                <Pencil /> Modifica
+              </Button>
+            }
           />
+          <MoreActions label={`Altre azioni per ${doc.name}`}>{deleteItem}</MoreActions>
         </>
       )}
     </div>
@@ -92,7 +165,6 @@ export function DocumentsArchive() {
   const user = useCurrentUser();
   const can = usePermission();
   const visible = useVisibleSiteIds();
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const now = useMemo(() => new Date(), []);
@@ -110,11 +182,14 @@ export function DocumentsArchive() {
     if (id) next.set("documento", id);
     else next.delete("documento");
     const qs = next.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // API History nativa: Next aggiorna comunque useSearchParams, senza una navigazione del router.
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
   };
 
   useEffect(() => {
-    if (selectedId) selectedRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!selectedId) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    selectedRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }, [selectedId]);
 
   // Documenti accessibili: il capocantiere vede solo quelli dei propri cantieri
@@ -152,6 +227,14 @@ export function DocumentsArchive() {
     ...(user.role === "admin" ? [{ value: COMPANY, label: "Documenti aziendali" }] : []),
     ...sitesWithDocs.map((s) => ({ value: s.id, label: s.name })),
   ];
+  const activeFilters = [site, category, status, expiry].filter((v) => v !== ALL).length;
+  const resetFilters = () => {
+    setSite(ALL);
+    setCategory(ALL);
+    setStatus(ALL);
+    setExpiry(ALL);
+  };
+  const docCount = (n: number) => `${n} ${n === 1 ? "documento" : "documenti"}`;
 
   const columns: Column<DocumentRecord>[] = [
     {
@@ -159,34 +242,43 @@ export function DocumentsArchive() {
       header: "Documento",
       sortValue: (d) => d.name,
       cell: (d) => (
-        <div className="flex items-center gap-2">
-          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <div className="min-w-0">
-            <p className="max-w-[22rem] truncate font-medium">{d.name}</p>
-            <p className="max-w-[22rem] truncate text-xs text-muted-foreground">{d.fileName} · {formatBytes(d.sizeBytes)}</p>
-          </div>
+        <div className="max-w-[18rem] min-w-40">
+          <p className="truncate font-medium text-foreground">{d.name}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {/* Da 1536px categoria e data hanno la loro colonna: qui il nome del file. */}
+            <span className="2xl:hidden">
+              {DOCUMENT_CATEGORY[d.category]} · {formatDate(d.date)}
+            </span>
+            <span className="hidden 2xl:inline">
+              {d.fileName} · {formatBytes(d.sizeBytes)}
+            </span>
+          </p>
         </div>
       ),
     },
-    { key: "site", header: "Cantiere", sortValue: (d) => siteName(d.siteId), cell: (d) => <span className="text-sm">{siteName(d.siteId)}</span> },
-    { key: "category", header: "Categoria", sortValue: (d) => DOCUMENT_CATEGORY[d.category], cell: (d) => <span className="text-sm">{DOCUMENT_CATEGORY[d.category]}</span> },
-    { key: "date", header: "Data", sortValue: (d) => d.date, cell: (d) => <span className="tabular">{formatDate(d.date)}</span> },
-    { key: "expiry", header: "Scadenza", sortValue: (d) => d.expiryDate ?? "9999", cell: (d) => <ExpiryLabel doc={d} now={now} /> },
+    { key: "site", header: "Cantiere", sortValue: (d) => siteName(d.siteId), cell: (d) => <span className="line-clamp-2 min-w-32">{siteName(d.siteId)}</span> },
+    {
+      key: "category",
+      header: "Categoria",
+      headerClassName: "hidden 2xl:table-cell",
+      className: "hidden 2xl:table-cell",
+      sortValue: (d) => DOCUMENT_CATEGORY[d.category],
+      cell: (d) => DOCUMENT_CATEGORY[d.category],
+    },
+    {
+      key: "date",
+      header: "Data",
+      headerClassName: "hidden 2xl:table-cell",
+      className: "hidden 2xl:table-cell",
+      sortValue: (d) => d.date,
+      cell: (d) => <span className="whitespace-nowrap tabular">{formatDate(d.date)}</span>,
+    },
+    { key: "expiry", header: "Scadenza", sortValue: (d) => d.expiryDate ?? "9999", cell: (d) => <ExpiryLabel doc={d} now={now} stacked /> },
     { key: "status", header: "Stato", sortValue: (d) => d.status, cell: (d) => <StatusBadge def={DOCUMENT_STATUS[d.status]} /> },
-    { key: "actions", header: "", align: "right", cell: (d) => <DocumentActions doc={d} /> },
+    { key: "actions", header: "", align: "right", cell: (d) => <DocumentActions doc={d} layout="row" /> },
   ];
 
-  const chip = (label: string, value: number, filter: string, tone: string) => (
-    <button
-      type="button"
-      onClick={() => setExpiry(expiry === filter ? ALL : filter)}
-      aria-pressed={expiry === filter}
-      className={cn("flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-left transition-colors hover:border-navy/30", expiry === filter && "border-navy ring-1 ring-navy")}
-    >
-      <span className={cn("text-lg font-semibold tabular", value ? tone : "text-navy")}>{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </button>
-  );
+  const toggleExpiry = (filter: string) => setExpiry(expiry === filter ? ALL : filter);
 
   const archiveButton = (key: string, label: string, count: number) => (
     <li key={key}>
@@ -195,8 +287,8 @@ export function DocumentsArchive() {
         onClick={() => setSite(key)}
         aria-current={site === key ? "true" : undefined}
         className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60",
-          site === key && "bg-navy/[0.06] font-medium text-navy",
+          "flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-foreground outline-none hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring",
+          site === key && "bg-navy-soft font-medium text-navy hover:bg-navy-soft",
         )}
       >
         <span className="min-w-0 truncate">{label}</span>
@@ -209,53 +301,98 @@ export function DocumentsArchive() {
     <>
       <PageHeader
         title="Documenti"
-        description={`${docs.length} documenti${visible ? " dei tuoi cantieri" : ""} · archivio dimostrativo`}
+        description={visible ? "Documenti dei tuoi cantieri: stato, scadenze e file." : "Documenti di cantiere e aziendali: stato, scadenze e file."}
         actions={
           manage && (
             <DocumentFormDialog
               defaultSiteId={site !== ALL && site !== COMPANY ? site : null}
               onCreated={(id) => setSelected(id)}
-              trigger={<Button><Upload /> Carica documento</Button>}
+              trigger={
+                <Button>
+                  <Upload /> Carica documento
+                </Button>
+              }
             />
           )
         }
       />
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        {chip("scaduti", expired, "scaduti", "text-danger")}
-        {chip("in scadenza entro 30 giorni", expiring, "entro30", "text-warning")}
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap md:mb-6">
+        <StatTile
+          className="sm:min-w-52"
+          label="Documenti scaduti"
+          value={expired}
+          tone={expired ? "danger" : undefined}
+          pressed={expiry === "scaduti"}
+          onClick={() => toggleExpiry("scaduti")}
+        />
+        <StatTile
+          className="sm:min-w-52"
+          label="In scadenza entro 30 giorni"
+          value={expiring}
+          tone={expiring ? "warning" : undefined}
+          pressed={expiry === "entro30"}
+          onClick={() => toggleExpiry("entro30")}
+        />
       </div>
 
       {selectedId && (
-        <div ref={selectedRef} className="mb-4 scroll-mt-24">
+        <div ref={selectedRef} className="mb-4 scroll-mt-24 md:mb-6">
           {selectedAccessible && selected ? (
             <SectionCard
-              className="border-navy/40 ring-1 ring-navy/20"
-              title={<span className="flex items-center gap-2"><FileText className="size-4" /> {selected.name}</span>}
+              id="documento-selezionato"
+              className="border-navy/30 ring-1 ring-navy/15"
+              title={selected.name}
               description="Documento selezionato"
-              action={<Button variant="ghost" size="icon-sm" onClick={() => setSelected(null)} aria-label="Chiudi dettaglio"><X /></Button>}
+              action={
+                <Button variant="ghost" size="icon-sm" onClick={() => setSelected(null)} aria-label="Chiudi dettaglio">
+                  <X />
+                </Button>
+              }
             >
-              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <InfoItem label="Cantiere">
-                  {selected.siteId ? <Link href={`/cantieri/${selected.siteId}?tab=documenti`} className="text-info hover:underline">{siteName(selected.siteId)}</Link> : "Documento aziendale"}
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 xl:grid-cols-4">
+                <InfoItem label="Cantiere" className="col-span-2 md:col-span-1">
+                  {selected.siteId ? (
+                    <Link href={`/cantieri/${selected.siteId}?tab=documenti`} className="text-navy underline-offset-4 hover:underline">
+                      {siteName(selected.siteId)}
+                    </Link>
+                  ) : (
+                    "Documento aziendale"
+                  )}
                 </InfoItem>
                 <InfoItem label="Categoria">{DOCUMENT_CATEGORY[selected.category]}</InfoItem>
-                <InfoItem label="Data">{formatDate(selected.date)}</InfoItem>
-                <InfoItem label="Scadenza"><ExpiryLabel doc={selected} now={now} /></InfoItem>
-                <InfoItem label="File">{selected.fileName} · {formatBytes(selected.sizeBytes)}</InfoItem>
-                <InfoItem label="Stato"><StatusBadge def={DOCUMENT_STATUS[selected.status]} /></InfoItem>
+                <InfoItem label="Stato">
+                  <StatusBadge def={DOCUMENT_STATUS[selected.status]} />
+                </InfoItem>
+                <InfoItem label="Data">
+                  <span className="tabular">{formatDate(selected.date)}</span>
+                </InfoItem>
+                <InfoItem label="Scadenza">
+                  <ExpiryLabel doc={selected} now={now} />
+                </InfoItem>
                 <InfoItem label="Caricato da">{userName(db, selected.authorId)}</InfoItem>
-                <InfoItem label="Ultima modifica">{formatDateTime(selected.updatedAt)}</InfoItem>
+                <InfoItem label="Ultima modifica">
+                  <span className="tabular">{formatDateTime(selected.updatedAt)}</span>
+                </InfoItem>
+                <InfoItem label="File" className="col-span-2">
+                  {selected.fileName} · {formatBytes(selected.sizeBytes)}
+                </InfoItem>
+                {selected.notes && (
+                  <InfoItem label="Note" className="col-span-2 md:col-span-3 xl:col-span-4">
+                    <span className="font-normal">{selected.notes}</span>
+                  </InfoItem>
+                )}
               </dl>
-              {selected.notes && <p className="mt-3 text-sm text-foreground/90">{selected.notes}</p>}
-              <div className="mt-4 border-t pt-3">
-                <DocumentActions doc={selected} onDeleted={() => setSelected(null)} />
+              <div className="mt-5 border-t pt-4">
+                <DocumentActions doc={selected} layout="panel" onDeleted={() => setSelected(null)} />
               </div>
             </SectionCard>
           ) : (
-            <div className="flex items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">
-              Il documento richiesto non esiste, è stato eliminato o non è tra quelli che puoi consultare.
-              <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>Chiudi</Button>
+            <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 shadow-xs">
+              <p className="text-sm text-muted-foreground">Il documento richiesto non esiste, è stato eliminato o non è tra quelli che puoi consultare.</p>
+              <Button variant="outline" size="sm" onClick={() => setSelected(null)}>
+                Chiudi
+              </Button>
             </div>
           )}
         </div>
@@ -263,8 +400,8 @@ export function DocumentsArchive() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside className="hidden min-w-0 lg:block" aria-label="Archivio per cantiere">
-          <div className="rounded-lg border bg-card p-2">
-            <p className="px-2.5 pt-1 pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Archivio per cantiere</p>
+          <div className="rounded-lg border bg-card p-2 shadow-xs">
+            <p className="eyebrow px-2.5 pt-1.5 pb-2 text-muted-foreground-strong">Archivio per cantiere</p>
             <ul className="grid grid-cols-1 gap-0.5">
               {archiveButton(ALL, "Tutti i documenti", docs.length)}
               {user.role === "admin" && archiveButton(COMPANY, "Documenti aziendali", countFor(COMPANY))}
@@ -273,14 +410,30 @@ export function DocumentsArchive() {
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-3">
-          <FilterBar>
-            <SearchInput value={q} onChange={setQ} placeholder="Cerca nome o file…" />
-            <div className="lg:hidden">
-              <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
-            </div>
-            <FilterSelect label="Categoria" value={category} onChange={setCategory} options={(Object.keys(DOCUMENT_CATEGORY) as DocumentCategory[]).map((c) => ({ value: c, label: DOCUMENT_CATEGORY[c] }))} allLabel="Tutte le categorie" />
-            <FilterSelect label="Stato" value={status} onChange={setStatus} options={(Object.keys(DOCUMENT_STATUS) as DocumentStatus[]).map((s) => ({ value: s, label: DOCUMENT_STATUS[s].label }))} allLabel="Tutti gli stati" />
+        <div className="min-w-0">
+          <FilterBar
+            search={<SearchInput value={q} onChange={setQ} placeholder="Cerca nome o file…" className="sm:w-64" />}
+            activeCount={activeFilters}
+            onReset={resetFilters}
+            summary={rows.length === docs.length ? docCount(docs.length) : `${rows.length} di ${docCount(docs.length)}`}
+            resultCount={rows.length}
+          >
+            {/* Da desktop il cantiere si sceglie dall'archivio a sinistra. */}
+            <FilterSelect label="Cantiere" className="lg:hidden" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
+            <FilterSelect
+              label="Categoria"
+              value={category}
+              onChange={setCategory}
+              options={(Object.keys(DOCUMENT_CATEGORY) as DocumentCategory[]).map((c) => ({ value: c, label: DOCUMENT_CATEGORY[c] }))}
+              allLabel="Tutte le categorie"
+            />
+            <FilterSelect
+              label="Stato"
+              value={status}
+              onChange={setStatus}
+              options={(Object.keys(DOCUMENT_STATUS) as DocumentStatus[]).map((s) => ({ value: s, label: DOCUMENT_STATUS[s].label }))}
+              allLabel="Tutti gli stati"
+            />
             <FilterSelect
               label="Scadenza"
               value={expiry}
@@ -302,21 +455,26 @@ export function DocumentsArchive() {
             initialSort={{ key: "date", dir: "desc" }}
             empty={<EmptyState icon={FileText} title="Nessun documento" description={manage ? "Modifica i filtri o carica un nuovo documento." : "Modifica i filtri di ricerca."} />}
             mobileCard={(d) => (
-              <div className="space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-navy">{d.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{siteName(d.siteId)} · {DOCUMENT_CATEGORY[d.category]}</p>
-                  </div>
+              <div className="space-y-1">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm font-semibold text-navy">{d.name}</p>
                   <StatusBadge def={DOCUMENT_STATUS[d.status]} />
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {formatDate(d.date)}{d.expiryDate ? " · scadenza " : ""}{d.expiryDate && <ExpiryLabel doc={d} now={now} />}
+                <p className="truncate text-xs text-muted-foreground">
+                  {siteName(d.siteId)} · {DOCUMENT_CATEGORY[d.category]}
+                </p>
+                <p className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+                  <span className="tabular">{formatDate(d.date)}</span>
+                  {d.expiryDate && (
+                    <>
+                      <span aria-hidden>·</span> scadenza <ExpiryLabel doc={d} now={now} />
+                    </>
+                  )}
                 </p>
               </div>
             )}
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-4 text-xs text-muted-foreground">
             Archivio a fini organizzativi: la demo non verifica la validità legale dei documenti né attesta conformità normative.
           </p>
         </div>

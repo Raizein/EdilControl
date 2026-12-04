@@ -19,8 +19,8 @@ export interface Column<T> {
 }
 
 /**
- * Tabella dati professionale: ordinamento, paginazione e — su smartphone —
- * conversione automatica delle righe in card (`mobileCard`).
+ * Tabella dati: ordinamento, paginazione, piè con il conteggio e — su smartphone —
+ * conversione automatica delle righe in un elenco raggruppato (`mobileCard`) con "Mostra altri".
  */
 export function DataTable<T>({
   rows,
@@ -34,6 +34,7 @@ export function DataTable<T>({
   empty,
   className,
   dense,
+  embedded,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -46,10 +47,13 @@ export function DataTable<T>({
   empty?: React.ReactNode;
   className?: string;
   dense?: boolean;
+  /** Tabella dentro una SectionCard (`contentClassName="p-0"`): niente secondo bordo né ombra, piè allineato alla card. */
+  embedded?: boolean;
 }) {
   const router = useRouter();
   const [sort, setSort] = useState(initialSort ?? null);
   const [page, setPage] = useState(0);
+  const [mobileLimit, setMobileLimit] = useState(pageSize);
 
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -71,8 +75,11 @@ export function DataTable<T>({
   const safePage = Math.min(page, pageCount - 1);
   const visible = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
 
+  const mobileVisible = sorted.slice(0, mobileLimit);
+
   const toggleSort = (key: string) => {
     setPage(0);
+    setMobileLimit(pageSize);
     setSort((s) => (s?.key !== key ? { key, dir: "asc" } : s.dir === "asc" ? { key, dir: "desc" } : null));
   };
 
@@ -83,14 +90,18 @@ export function DataTable<T>({
   const clickable = Boolean(onRowClick || rowHref);
 
   if (rows.length === 0) {
-    return <div className={cn("rounded-lg border bg-card", className)}>{empty ?? <EmptyState title="Nessun risultato" description="Modifica i filtri o la ricerca." />}</div>;
+    return (
+      <div className={cn(!embedded && "rounded-lg border bg-card shadow-xs", className)}>
+        {empty ?? <EmptyState title="Nessun risultato" description="Modifica i filtri o la ricerca." />}
+      </div>
+    );
   }
 
   return (
     <div className={className}>
       {/* Desktop / tablet */}
       <div
-        className={cn("overflow-x-auto rounded-lg border bg-card", mobileCard && "hidden md:block")}
+        className={cn("overflow-x-auto bg-card", !embedded && "rounded-lg border shadow-xs", mobileCard && "hidden md:block")}
         // Senza versione a card la tabella può scorrere in orizzontale: la si rende raggiungibile da tastiera.
         tabIndex={mobileCard ? undefined : 0}
         role={mobileCard ? undefined : "region"}
@@ -98,7 +109,7 @@ export function DataTable<T>({
       >
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b bg-surface-subtle">
+            <tr className="border-b bg-surface-subtle/80">
               {columns.map((c) => {
                 const active = sort?.key === c.key;
                 return (
@@ -107,7 +118,7 @@ export function DataTable<T>({
                     scope="col"
                     aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                     className={cn(
-                      "eyebrow h-10 px-3 text-left whitespace-nowrap text-muted-foreground-strong first:pl-4 last:pr-4",
+                      "h-10 px-3 text-left text-xs font-semibold whitespace-nowrap text-muted-foreground-strong first:pl-4 last:pr-4",
                       c.align === "right" && "text-right",
                       c.align === "center" && "text-center",
                       c.headerClassName,
@@ -117,10 +128,25 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => toggleSort(c.key)}
-                        className={cn("-mx-1 inline-flex min-h-8 items-center gap-1 rounded px-1 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", active && "text-foreground")}
+                        className={cn(
+                          "group/sort -mx-1 inline-flex min-h-8 items-center gap-1 rounded px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                          c.align === "right" && "flex-row-reverse",
+                          active && "text-navy",
+                        )}
                       >
                         {c.header}
-                        {active ? sort.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : <ArrowUpDown className="size-3 opacity-40" />}
+                        {active ? (
+                          sort.dir === "asc" ? (
+                            <ArrowUp className="size-3.5" aria-hidden />
+                          ) : (
+                            <ArrowDown className="size-3.5" aria-hidden />
+                          )
+                        ) : (
+                          <ArrowUpDown
+                            className="size-3.5 opacity-0 transition-opacity group-hover/sort:opacity-50 group-focus-visible/sort:opacity-50 motion-reduce:transition-none"
+                            aria-hidden
+                          />
+                        )}
                       </button>
                     ) : (
                       c.header
@@ -149,8 +175,9 @@ export function DataTable<T>({
                 }
                 tabIndex={clickable ? 0 : undefined}
                 className={cn(
-                  "border-b last:border-0",
-                  clickable && "cursor-pointer hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                  "border-b border-border/70 transition-colors last:border-0 motion-reduce:transition-none",
+                  clickable &&
+                    "cursor-pointer hover:bg-surface-subtle focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 )}
               >
                 {columns.map((c) => (
@@ -158,7 +185,7 @@ export function DataTable<T>({
                     key={c.key}
                     className={cn(
                       "px-3 align-middle first:pl-4 last:pr-4",
-                      dense ? "py-2" : "h-14 py-2.5",
+                      dense ? "py-2" : "h-12 py-2",
                       c.align === "right" && "text-right tabular",
                       c.align === "center" && "text-center",
                       c.className,
@@ -173,33 +200,63 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Smartphone: card */}
+      {/* Smartphone: elenco raggruppato in un'unica superficie, righe da almeno 56px, "Mostra altri" invece delle pagine. */}
       {mobileCard && (
-        <ul className="grid grid-cols-1 gap-2 md:hidden">
-          {visible.map((row) => (
-            <li key={rowKey(row)}>
-              {clickable ? (
-                <button
-                  type="button"
-                  onClick={() => activate(row)}
-                  className="flex w-full items-center gap-2 rounded-lg border bg-card p-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/50"
-                >
-                  <div className="min-w-0 flex-1">{mobileCard(row)}</div>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
-                </button>
-              ) : (
-                <div className="rounded-lg border bg-card p-3.5">{mobileCard(row)}</div>
-              )}
-            </li>
-          ))}
-        </ul>
+        <div className="md:hidden">
+          <ul className={cn("divide-y divide-border/80 overflow-hidden bg-card", !embedded && "rounded-lg border shadow-xs")}>
+            {mobileVisible.map((row) => (
+              <li key={rowKey(row)}>
+                {clickable ? (
+                  <button
+                    type="button"
+                    onClick={() => activate(row)}
+                    className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted/60"
+                  >
+                    <div className="min-w-0 flex-1">{mobileCard(row)}</div>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" aria-hidden />
+                  </button>
+                ) : (
+                  <div className="px-4 py-3">{mobileCard(row)}</div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {/* Con tutte le righe visibili il conteggio resta solo per i lettori di schermo (lo mostra già la barra filtri). */}
+          <div
+            className={cn(
+              "flex flex-col items-center gap-2 text-xs text-muted-foreground",
+              mobileVisible.length < sorted.length ? cn("mt-3", embedded && "px-4 pb-3") : "sr-only",
+            )}
+          >
+            <p className="tabular" aria-live="polite">
+              {mobileVisible.length === sorted.length
+                ? `${sorted.length} ${sorted.length === 1 ? "elemento" : "elementi"}`
+                : `${mobileVisible.length} di ${sorted.length}`}
+            </p>
+            {mobileVisible.length < sorted.length && (
+              <Button type="button" variant="outline" className="w-full bg-card" onClick={() => setMobileLimit((n) => n + pageSize)}>
+                Mostra altri {Math.min(pageSize, sorted.length - mobileVisible.length)}
+              </Button>
+            )}
+          </div>
+        </div>
       )}
 
-      {pageCount > 1 && (
-        <nav aria-label="Paginazione" className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            {safePage * pageSize + 1}–{Math.min(sorted.length, (safePage + 1) * pageSize)} di {sorted.length}
-          </span>
+      {/* Piè: conteggio sempre visibile, comandi di pagina solo se servono. */}
+      <nav
+        aria-label="Paginazione"
+        className={cn(
+          "flex min-h-9 items-center justify-between gap-2 text-xs text-muted-foreground",
+          embedded ? "border-t px-4 py-1.5" : "mt-3",
+          mobileCard && "hidden md:flex",
+        )}
+      >
+        <span className="tabular">
+          {pageCount > 1
+            ? `${safePage * pageSize + 1}–${Math.min(sorted.length, (safePage + 1) * pageSize)} di ${sorted.length}`
+            : `${sorted.length} ${sorted.length === 1 ? "elemento" : "elementi"}`}
+        </span>
+        {pageCount > 1 && (
           <div className="flex items-center gap-1">
             <Button variant="outline" size="icon" onClick={() => setPage(safePage - 1)} disabled={safePage === 0} aria-label="Pagina precedente">
               <ChevronLeft />
@@ -211,8 +268,8 @@ export function DataTable<T>({
               <ChevronRight />
             </Button>
           </div>
-        </nav>
-      )}
+        )}
+      </nav>
     </div>
   );
 }

@@ -4,8 +4,11 @@ import { cn } from "@/lib/utils";
 
 /**
  * Testata di pagina: contesto (eyebrow o "indietro"), titolo, una riga di descrizione,
- * metadati (stato, codice) e azioni. Al massimo un'azione primaria; su smartphone le azioni
- * vanno a capo sotto il titolo a tutta larghezza.
+ * metadati (stato, codice) e azioni.
+ *
+ * Azioni: passale come figli diretti (Fragment, non un `<div>`), al massimo un'azione primaria e
+ * una secondaria visibili; il resto va in `<MoreActions>` (⋯). Su smartphone le azioni stanno sotto
+ * il titolo e si dividono la larghezza, tranne il pulsante ⋯ che resta quadrato.
  */
 export function PageHeader({
   title,
@@ -26,7 +29,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("mb-5 flex flex-col gap-3 md:mb-6 md:flex-row md:items-end md:justify-between md:gap-6", className)}>
+    <div className={cn("mb-5 flex flex-col gap-3.5 md:mb-6 md:flex-row md:items-end md:justify-between md:gap-6", className)}>
       <div className="min-w-0">
         {back && (
           <Link
@@ -37,12 +40,14 @@ export function PageHeader({
             {back.label}
           </Link>
         )}
-        {eyebrow && <p className="eyebrow mb-1 text-muted-foreground-strong">{eyebrow}</p>}
-        <h1 className="text-[1.375rem] leading-7 font-semibold tracking-tight text-balance text-navy md:text-2xl md:leading-8">{title}</h1>
-        {description && <p className="mt-1 max-w-3xl text-sm text-pretty text-muted-foreground">{description}</p>}
-        {meta && <div className="mt-2.5 flex flex-wrap items-center gap-2">{meta}</div>}
+        {eyebrow && <p className="eyebrow mb-1.5 text-muted-foreground-strong">{eyebrow}</p>}
+        <h1 className="text-[1.375rem] leading-7 font-semibold tracking-[-0.015em] text-balance text-navy md:text-[1.625rem] md:leading-8">{title}</h1>
+        {description && <p className="mt-1 max-w-3xl text-sm text-pretty text-muted-foreground md:mt-1.5">{description}</p>}
+        {meta && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">{meta}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 *:max-sm:flex-1 md:shrink-0 md:justify-end">{actions}</div>}
+      {actions && (
+        <div className="flex flex-wrap items-center gap-2 max-sm:[&>*:not([data-more-actions])]:flex-1 md:shrink-0 md:justify-end">{actions}</div>
+      )}
     </div>
   );
 }

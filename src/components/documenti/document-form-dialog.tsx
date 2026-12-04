@@ -18,6 +18,7 @@ import { useActions, useDb } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import { formatBytes } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
+import { cn } from "@/lib/utils";
 import { ACCEPTED_DOCUMENTS, validateDocumentFile } from "./document-files";
 import type { DocumentCategory, DocumentRecord, DocumentStatus } from "@/types/domain";
 
@@ -138,7 +139,10 @@ export function DocumentFormDialog({
               <button
                 type="button"
                 onClick={() => inputRef.current?.click()}
-                className="flex min-h-16 w-full items-center gap-3 rounded-md border border-dashed bg-white px-3 py-3 text-left text-sm hover:border-navy/40"
+                className={cn(
+                  "flex min-h-16 w-full items-center gap-3 rounded-md border border-dashed bg-card px-3 py-3 text-left text-sm outline-none transition-colors hover:border-navy/50 hover:bg-surface-subtle focus-visible:ring-3 focus-visible:ring-ring/70 motion-reduce:transition-none",
+                  fileError ? "border-destructive" : "border-input",
+                )}
               >
                 <FileUp className="size-5 shrink-0 text-muted-foreground" aria-hidden />
                 {file ? (
@@ -155,13 +159,13 @@ export function DocumentFormDialog({
           <Field label="Nome del documento" required error={e.name?.message} className="sm:col-span-2" htmlFor="doc-name">
             <Input id="doc-name" {...register("name")} aria-invalid={Boolean(e.name)} />
           </Field>
-          <Field label="Categoria">
+          <Field label="Categoria" htmlFor="doc-category">
             <Controller
               control={control}
               name="category"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as DocumentCategory)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="doc-category" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(DOCUMENT_CATEGORY) as DocumentCategory[]).map((c) => <SelectItem key={c} value={c}>{DOCUMENT_CATEGORY[c]}</SelectItem>)}
                   </SelectContent>
@@ -169,13 +173,13 @@ export function DocumentFormDialog({
               )}
             />
           </Field>
-          <Field label="Cantiere">
+          <Field label="Cantiere" htmlFor="doc-site">
             <Controller
               control={control}
               name="siteId"
               render={({ field }) => (
                 <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="doc-site" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>Documento aziendale (nessun cantiere)</SelectItem>
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
@@ -190,13 +194,13 @@ export function DocumentFormDialog({
           <Field label="Scadenza" error={e.expiryDate?.message} htmlFor="doc-expiry" hint="Facoltativa: genera un promemoria 30 giorni prima.">
             <Input id="doc-expiry" type="date" {...register("expiryDate", { setValueAs: (v) => (v ? v : null) })} />
           </Field>
-          <Field label="Stato">
+          <Field label="Stato" htmlFor="doc-status">
             <Controller
               control={control}
               name="status"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as DocumentStatus)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="doc-status" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(DOCUMENT_STATUS) as DocumentStatus[]).map((s) => <SelectItem key={s} value={s}>{DOCUMENT_STATUS[s].label}</SelectItem>)}
                   </SelectContent>
@@ -210,7 +214,7 @@ export function DocumentFormDialog({
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Annulla</Button>
-          <Button type="submit" form="document-form" disabled={busy}>{document ? "Salva" : busy ? "Caricamento…" : "Carica documento"}</Button>
+          <Button type="submit" form="document-form" busy={busy}>{document ? "Salva" : busy ? "Caricamento…" : "Carica documento"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

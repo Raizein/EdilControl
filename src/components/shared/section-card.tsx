@@ -28,9 +28,9 @@ export function SectionCard({
 }) {
   const headingId = id ? `${id}-titolo` : undefined;
   return (
-    <section id={id} aria-labelledby={headingId} className={cn("min-w-0 rounded-lg border bg-card", className)}>
+    <section id={id} aria-labelledby={headingId} className={cn("min-w-0 rounded-lg border bg-card shadow-xs", className)}>
       {(title || action || viewAll) && (
-        <header className="flex items-start justify-between gap-3 border-b px-4 py-3 md:px-5">
+        <header className="flex min-h-13 items-center justify-between gap-3 border-b px-4 py-3 md:px-5">
           <div className="min-w-0">
             {title && (
               <h2 id={headingId} className="text-[0.9375rem] leading-6 font-semibold text-navy">

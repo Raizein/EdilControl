@@ -37,7 +37,7 @@ function BigAction({ icon: Icon, label, hint, primary }: { icon: typeof Camera; 
     );
   }
   return (
-    <span className="flex h-full min-h-24 flex-col justify-between gap-3 rounded-lg border bg-card p-4 text-left text-navy transition-colors hover:border-navy/30 active:bg-muted/60">
+    <span className="flex h-full min-h-24 flex-col justify-between gap-3 rounded-lg border bg-card shadow-xs p-4 text-left text-navy transition-colors hover:border-navy/30 active:bg-muted/60">
       <Icon className="size-6 text-navy" aria-hidden strokeWidth={1.75} />
       <span>
         <span className="block text-[0.9375rem] leading-tight font-semibold">{label}</span>
@@ -86,7 +86,7 @@ export function WorkerHome() {
           {greeting}, {user.fullName.split(" ")[0]}
         </h1>
         <p className="mt-0.5 text-sm text-muted-foreground first-letter:uppercase">{formatDateLong(now)}</p>
-        <div className="mt-3 rounded-lg border bg-card p-4">
+        <div className="mt-3 rounded-lg border bg-card shadow-xs p-4">
           {site ? (
             <Link href={`/cantieri/${site.id}`} className="flex items-center gap-3 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-navy">
@@ -250,7 +250,7 @@ export function WorkerHome() {
       </SectionCard>
 
       {/* Ore dichiarate */}
-      <section aria-label="Ore dichiarate" className="mt-4 grid grid-cols-2 divide-x rounded-lg border bg-card">
+      <section aria-label="Ore dichiarate" className="mt-4 grid grid-cols-2 divide-x rounded-lg border bg-card shadow-xs">
         <div className="p-4">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
             <Clock className="size-3.5" aria-hidden /> Ore oggi

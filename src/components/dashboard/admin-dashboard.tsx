@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -7,13 +8,11 @@ import {
   ArrowRight,
   Bot,
   Boxes,
-  Building2,
   CheckCircle2,
   ClipboardList,
   Clock,
   PackagePlus,
   Plus,
-  TrendingDown,
   ClipboardCheck,
   Ban,
   CalendarX2,
@@ -22,13 +21,13 @@ import { AttentionList, type AttentionItem } from "@/components/shared/attention
 import { ListGroup, ListRow } from "@/components/shared/list-row";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { KpiCard } from "@/components/shared/kpi-card";
+import { KpiStrip, KpiStripItem } from "@/components/shared/kpi-strip";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ProgressBar } from "@/components/shared/misc";
 import { EmptyState } from "@/components/shared/empty-state";
-import { ColumnChart, RankedBars, SegmentedBreakdown } from "@/components/charts/chart-kit";
+import { ChartSkeleton, RankedBars, SegmentedBreakdown } from "@/components/charts/chart-kit";
 import { useCurrentUser, useDb } from "@/store/hooks";
 import { companyKpis, isSiteLate, monthlyTrend, siteAlerts, siteCosts } from "@/lib/domain/metrics";
 import { buildStockIndex, consumptionValue, lowStockProducts, movementSign } from "@/lib/domain/inventory";
@@ -38,6 +37,12 @@ import { ActivityCalendar } from "./activity-calendar";
 import { formatCurrency, formatDate, formatQty, formatRelative } from "@/lib/utils/format";
 import { employeeName, userName } from "@/lib/domain/core";
 import { cn } from "@/lib/utils";
+
+// recharts (~125 KB gzip) arriva solo quando il grafico viene mostrato.
+const ColumnChart = dynamic(() => import("@/components/charts/column-chart").then((m) => m.ColumnChart), {
+  ssr: false,
+  loading: () => <ChartSkeleton height={260} />,
+});
 
 export function AdminDashboard() {
   const db = useDb();
@@ -195,7 +200,7 @@ export function AdminDashboard() {
         }
         actions={
           <>
-            <Button asChild variant="outline">
+            <Button asChild variant="outline" className="max-sm:hidden">
               <Link href="/assistente"><Bot /> Assistente digitale</Link>
             </Button>
             <Button asChild>
@@ -217,15 +222,15 @@ export function AdminDashboard() {
       </section>
 
       <h2 className="sr-only">Indicatori principali</h2>
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Cantieri attivi" value={kpi.activeSites} hint={`${kpi.planningSites} in pianificazione · ${kpi.completedSites} completati`} icon={Building2} href="/cantieri?stato=operativi" />
-        <KpiCard label="Cantieri in ritardo" value={kpi.lateSites} hint="Oltre la data di fine prevista" icon={AlertOctagon} tone={kpi.lateSites ? "danger" : "success"} href="/cantieri?stato=in_ritardo" />
-        <KpiCard label="Valore magazzino" value={formatCurrency(kpi.inventoryValue, { compact: true })} hint={`${kpi.lowStock} prodotti sotto scorta`} icon={Boxes} tone={kpi.lowStock ? "warning" : "neutral"} href="/magazzino" />
-        <KpiCard label="Consumi ultimi 30 giorni" value={formatCurrency(monthConsumption, { compact: true })} hint={`${kpi.activeEmployees} dipendenti attivi su ${kpi.totalEmployees}`} icon={TrendingDown} href="/report" />
-      </div>
+      <KpiStrip cols={4} className="mt-4 mb-0 md:mb-0" label="Indicatori principali">
+        <KpiStripItem label="Cantieri attivi" value={kpi.activeSites} hint={`${kpi.planningSites} in pianificazione · ${kpi.completedSites} completati`} href="/cantieri?stato=operativi" />
+        <KpiStripItem label="Cantieri in ritardo" value={kpi.lateSites} hint="Oltre la data di fine prevista" tone={kpi.lateSites ? "danger" : undefined} emphasis={kpi.lateSites > 0} href="/cantieri?stato=in_ritardo" />
+        <KpiStripItem label="Valore magazzino" value={formatCurrency(kpi.inventoryValue, { compact: true })} hint={`${kpi.lowStock} prodotti sotto scorta`} tone={kpi.lowStock ? "warning" : undefined} href="/magazzino" />
+        <KpiStripItem label="Consumi ultimi 30 giorni" value={formatCurrency(monthConsumption, { compact: true })} hint={`${kpi.activeEmployees} dipendenti attivi su ${kpi.totalEmployees}`} href="/report" />
+      </KpiStrip>
 
       <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Dettaglio</h2>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <SectionCard
           title="Richieste da approvare"
           description={pending.length ? "Per priorità e data di necessità" : undefined}
@@ -276,7 +281,7 @@ export function AdminDashboard() {
           )}
         </SectionCard>
 
-        <SectionCard title="Cantieri con criticità" description="Ritardi, budget, attività e segnalazioni" className="lg:col-span-2 xl:col-span-1" contentClassName="p-0">
+        <SectionCard title="Cantieri con criticità" description="Ritardi, budget, attività e segnalazioni" className="lg:col-span-2 2xl:col-span-1" contentClassName="p-0">
           {alerts.length === 0 ? (
             <EmptyState compact icon={CheckCircle2} title="Nessuna criticità" description="Tutti i cantieri sono nei parametri." />
           ) : (

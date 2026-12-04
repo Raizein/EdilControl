@@ -96,11 +96,11 @@ export function SupplierFormDialog({ supplier, trigger }: { supplier?: Supplier;
               control={control}
               name="categories"
               render={({ field }) => (
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {(Object.keys(PRODUCT_CATEGORY) as ProductCategory[]).map((c) => {
                     const checked = field.value.includes(c);
                     return (
-                      <label key={c} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border bg-white px-2.5 text-sm has-[:checked]:border-navy/40">
+                      <label key={c} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border bg-card px-2.5 text-sm has-[[aria-checked=true]]:border-navy/40 has-[[aria-checked=true]]:bg-navy-soft/40 md:min-h-9">
                         <Checkbox
                           checked={checked}
                           onCheckedChange={(v) => field.onChange(v ? [...field.value, c] : field.value.filter((x) => x !== c))}

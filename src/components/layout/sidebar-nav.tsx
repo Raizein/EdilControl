@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardPen } from "lucide-react";
+import { Building2, ClipboardPen } from "lucide-react";
 import { MOBILE_NAV, NAV_GROUPS, type MobileNavItem, type NavItem } from "@/config/navigation";
 import { can, visibleSiteIds } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -116,6 +116,11 @@ export function NavCount({ value, counter, className }: { value: number; counter
   );
 }
 
+/**
+ * Menu laterale (desktop fisso, drawer su mobile). Gruppi separati dallo spazio e da un'etichetta,
+ * voci compatte da desktop (32px) e comode nel drawer (44px), voce attiva con barra ambra.
+ * La barra di scorrimento compare solo al passaggio del mouse o con il focus nel menu.
+ */
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const groups = useNavGroups();
@@ -124,37 +129,38 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const counters = useNavCounters();
   const allMatches = groups.flatMap((g) => g.items.map((i) => i.match));
   const showRegister = user.role === "operaio" && can(user.role, "activities.update");
+  const orgName = db?.organization.name;
 
   return (
     <div className="pt-safe flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-4 md:h-16">
+      <div className="flex h-14 shrink-0 items-center px-4 md:h-16">
         <Link
           href="/dashboard"
           onClick={onNavigate}
           aria-label="EDILCONTROL — Home"
-          className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+          className="-mx-1 rounded-md px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-amber"
         >
           <BrandLogo />
         </Link>
       </div>
       {showRegister && (
-        <div className="border-b border-sidebar-border px-3 py-3">
+        <div className="px-3 pt-1 pb-3">
           <Link
             href="/lavoro"
             onClick={onNavigate}
             aria-current={pathname === "/lavoro" ? "page" : undefined}
-            className="flex h-11 items-center justify-center gap-2 rounded-md bg-amber text-sm font-semibold text-navy outline-none hover:bg-[color-mix(in_oklch,var(--amber),white_12%)] focus-visible:ring-2 focus-visible:ring-white"
+            className="flex h-11 items-center justify-center gap-2 rounded-md bg-amber text-sm font-semibold text-navy shadow-xs outline-none hover:bg-[color-mix(in_oklch,var(--amber),white_12%)] focus-visible:ring-2 focus-visible:ring-white lg:h-10"
           >
             <ClipboardPen className="size-4" aria-hidden />
             Registra lavoro
           </Link>
         </div>
       )}
-      <nav className="scrollbar-thin flex-1 overflow-y-auto px-2.5 py-3" aria-label="Navigazione principale">
+      <nav className="scrollbar-sidebar flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-4" aria-label="Navigazione principale">
         {groups.map((g, gi) => (
-          <div key={g.label} className={cn("pb-2", gi > 0 && "mt-1 border-t border-sidebar-border/70 pt-3")}>
-            <p className="eyebrow mb-1 px-2.5 text-sidebar-foreground/70">{g.label}</p>
-            <ul className="grid grid-cols-1 gap-0.5">
+          <div key={g.label} className={cn(gi > 0 && "mt-5")}>
+            <p className="eyebrow mb-1 px-2.5 text-sidebar-muted">{g.label}</p>
+            <ul className="grid grid-cols-1 gap-px">
               {g.items.map((item) => {
                 const active = isActivePath(pathname, item.match, allMatches);
                 const Icon = item.icon;
@@ -165,12 +171,16 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative flex h-11 items-center gap-3 rounded-md px-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-amber motion-reduce:transition-none lg:h-9",
-                        active ? "bg-sidebar-accent text-white" : "hover:bg-sidebar-accent/60 hover:text-white",
+                        "group/nav relative flex h-11 items-center gap-3 rounded-md px-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-amber motion-reduce:transition-none lg:h-8 lg:gap-2.5 lg:text-[0.8125rem]",
+                        active ? "bg-sidebar-accent font-semibold text-white" : "font-medium hover:bg-white/[0.06] hover:text-white",
                       )}
                     >
-                      {active && <span className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-r bg-amber" aria-hidden />}
-                      <Icon className={cn("size-4 shrink-0", active ? "text-amber" : "text-sidebar-foreground/80")} aria-hidden />
+                      {active && <span className="absolute top-1.5 bottom-1.5 -left-3 w-[3px] rounded-r bg-amber" aria-hidden />}
+                      <Icon
+                        className={cn("size-[1.125rem] shrink-0 lg:size-4", active ? "text-amber" : "text-sidebar-muted group-hover/nav:text-sidebar-foreground")}
+                        strokeWidth={active ? 2.25 : 1.85}
+                        aria-hidden
+                      />
                       <span className="flex-1 truncate">{item.label}</span>
                       {item.counter && <NavCount value={counters[item.counter]} counter={item.counter} />}
                       {item.planned && (
@@ -186,9 +196,16 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ))}
       </nav>
-      <div className="pb-safe border-t border-sidebar-border px-4 py-3 text-xs leading-relaxed text-sidebar-foreground/80">
-        <p className="truncate font-medium text-sidebar-foreground">{db?.organization.name}</p>
-        <p>{ROLE_LABELS[user.role]} · ambiente dimostrativo</p>
+      <div className="pb-safe shrink-0 border-t border-sidebar-border">
+        <div className="flex items-center gap-3 px-4 py-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-foreground ring-1 ring-white/10" aria-hidden>
+            <Building2 className="size-4" strokeWidth={1.85} />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-[0.8125rem] font-medium text-white">{orgName}</p>
+            <p className="mt-0.5 truncate text-xs text-sidebar-muted">{ROLE_LABELS[user.role]}</p>
+          </div>
+        </div>
       </div>
     </div>
   );

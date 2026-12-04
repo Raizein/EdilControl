@@ -10,11 +10,26 @@ const eurCompact = new Intl.NumberFormat("it-IT", {
   maximumFractionDigits: 0,
 });
 
+/**
+ * Formattatori numerici riutilizzati: `toLocaleString` ne crea uno nuovo a ogni chiamata
+ * (centinaia per tabella). Stesso risultato, creato una sola volta per combinazione di decimali.
+ */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function nf(maximumFractionDigits: number, minimumFractionDigits?: number): Intl.NumberFormat {
+  const key = `${maximumFractionDigits}:${minimumFractionDigits ?? ""}`;
+  let f = numberFormats.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat("it-IT", minimumFractionDigits === undefined ? { maximumFractionDigits } : { maximumFractionDigits, minimumFractionDigits });
+    numberFormats.set(key, f);
+  }
+  return f;
+}
+
 export function formatCurrency(value: number, opts?: { compact?: boolean }): string {
   if (!Number.isFinite(value)) return "—";
   if (opts?.compact) {
-    if (Math.abs(value) >= 1_000_000) return `${(value / 1_000_000).toLocaleString("it-IT", { maximumFractionDigits: 2 })} M€`;
-    if (Math.abs(value) >= 10_000) return `${(value / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 })} k€`;
+    if (Math.abs(value) >= 1_000_000) return `${nf(2).format(value / 1_000_000)} M€`;
+    if (Math.abs(value) >= 10_000) return `${nf(1).format(value / 1000)} k€`;
     return eurCompact.format(value);
   }
   return eur.format(value);
@@ -22,12 +37,12 @@ export function formatCurrency(value: number, opts?: { compact?: boolean }): str
 
 export function formatNumber(value: number, decimals = 0): string {
   if (!Number.isFinite(value)) return "—";
-  return value.toLocaleString("it-IT", { maximumFractionDigits: decimals, minimumFractionDigits: 0 });
+  return nf(decimals, 0).format(value);
 }
 
 export function formatPercent(value: number, decimals = 0): string {
   if (!Number.isFinite(value)) return "—";
-  return `${value.toLocaleString("it-IT", { maximumFractionDigits: decimals })}%`;
+  return `${nf(decimals).format(value)}%`;
 }
 
 export function formatQty(value: number, unit: Unit): string {
@@ -63,8 +78,8 @@ export function formatRelative(value: string | Date | null | undefined, now: Dat
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString("it-IT", { maximumFractionDigits: 0 })} KB`;
-  return `${(bytes / 1024 / 1024).toLocaleString("it-IT", { maximumFractionDigits: 1 })} MB`;
+  if (bytes < 1024 * 1024) return `${nf(0).format(bytes / 1024)} KB`;
+  return `${nf(1).format(bytes / 1024 / 1024)} MB`;
 }
 
 export function initials(fullName: string): string {

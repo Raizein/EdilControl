@@ -141,7 +141,7 @@ function AssistantConversation() {
         }
       />
 
-      <div role="note" className="mb-4 flex gap-3 rounded-lg border border-l-[3px] border-l-amber bg-card px-4 py-3 text-sm">
+      <div role="note" className="mb-4 flex gap-3 rounded-lg border border-l-[3px] border-l-amber bg-card px-4 shadow-xs py-3 text-sm">
         <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0">
           <p className="font-medium text-navy">Anteprima dimostrativa: dati locali del browser, senza sincronizzazione cloud</p>
@@ -154,7 +154,7 @@ function AssistantConversation() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
-        <section aria-labelledby="conversazione" className="min-w-0 rounded-lg border bg-card">
+        <section aria-labelledby="conversazione" className="min-w-0 rounded-lg border bg-card shadow-xs">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="conversazione" className="text-[0.9375rem] leading-6 font-semibold text-navy">
@@ -190,7 +190,7 @@ function AssistantConversation() {
                 ) : (
                   <>
                     {m.ai.state === "fallback" && (
-                      <p role="status" className="flex items-start gap-2 rounded-md border border-l-[3px] border-l-amber bg-white px-3 py-2 text-xs">
+                      <p role="status" className="flex items-start gap-2 rounded-md border border-l-[3px] border-l-amber bg-card px-3 py-2 text-xs">
                         <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
                         <span>
                           <span className="font-medium">Risposta di riserva.</span> {AI_REASON_MESSAGE[m.ai.reason]}
@@ -204,8 +204,9 @@ function AssistantConversation() {
             ))}
           </ol>
 
+          {/* Il campo domanda resta raggiungibile anche con conversazioni lunghe (sopra la bottom nav su smartphone). */}
           <form
-            className="flex gap-2 border-t p-3"
+            className="bottom-mobile-nav sticky z-10 flex gap-2 rounded-b-lg border-t bg-card/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-card/85 lg:bottom-0"
             onSubmit={(e) => {
               e.preventDefault();
               ask(draft);
@@ -231,7 +232,7 @@ function AssistantConversation() {
         </section>
 
         <aside className="hidden min-w-0 content-start gap-4 self-start lg:sticky lg:top-24 lg:grid" aria-label="Guida all'assistente">
-          <section className="rounded-lg border bg-card">
+          <section className="rounded-lg border bg-card shadow-xs">
             <h2 className="border-b px-4 py-3 text-[0.9375rem] leading-6 font-semibold text-navy">Domande disponibili</h2>
             <ul className="grid grid-cols-1 p-2">
               {questions.map((q) => (
@@ -249,7 +250,7 @@ function AssistantConversation() {
               ))}
             </ul>
           </section>
-          <section className="rounded-lg border bg-card p-4 text-sm">
+          <section className="rounded-lg border bg-card shadow-xs p-4 text-sm">
             <h2 className="flex items-center gap-2 font-semibold text-navy">
               <ShieldCheck className="size-4 text-muted-foreground" aria-hidden /> Solo consultazione
             </h2>
@@ -296,7 +297,7 @@ function ConnectionBadge({ connection }: { connection: Connection }) {
 
 function AiLoadingCard() {
   return (
-    <article className="min-w-0 rounded-lg border bg-white p-4" aria-busy="true">
+    <article className="min-w-0 rounded-lg border bg-card p-4 shadow-xs" aria-busy="true">
       <header className="flex items-center gap-2.5">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-navy" aria-hidden>
           <Sparkles className="size-4" />
@@ -316,7 +317,7 @@ function AiLoadingCard() {
 
 function AiAnswerCard({ text, truncated, unverified, links }: { text: string; truncated: boolean; unverified: string[]; links: AssistantAnswer["links"] }) {
   return (
-    <article className="min-w-0 rounded-lg border bg-white p-4">
+    <article className="min-w-0 rounded-lg border bg-card p-4 shadow-xs">
       <header className="flex items-start gap-2.5">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-navy" aria-hidden>
           <Sparkles className="size-4" />
@@ -442,7 +443,7 @@ function AnswerCard({
 }) {
   const kind = KIND_BADGE[answer.kind];
   return (
-    <article className="min-w-0 rounded-lg border bg-white p-4">
+    <article className="min-w-0 rounded-lg border bg-card p-4 shadow-xs">
       <header className="flex items-start gap-2.5">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-navy" aria-hidden>
           <Bot className="size-4" />

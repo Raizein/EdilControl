@@ -31,8 +31,8 @@ export function EmptyState({
     );
   }
   return (
-    <div className={cn("flex flex-col items-center justify-center px-4 py-12 text-center", className)}>
-      <span className="flex size-11 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+    <div className={cn("flex flex-col items-center justify-center px-4 py-12 text-center md:py-14", className)}>
+      <span className="flex size-11 items-center justify-center rounded-lg border bg-surface-subtle text-muted-foreground shadow-xs">
         <Icon className="size-5" aria-hidden />
       </span>
       <p className="mt-3 text-sm font-semibold text-navy">{title}</p>

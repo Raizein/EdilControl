@@ -42,7 +42,7 @@ export function AttentionList({
   const visible = items.filter((i) => i.count > 0).sort((a, b) => ORDER[a.tone] - ORDER[b.tone]);
   if (visible.length === 0) {
     return (
-      <div className={cn("flex items-center gap-3 rounded-lg border bg-card px-4 py-4 md:px-5", className)}>
+      <div className={cn("flex items-center gap-3 rounded-lg border bg-card shadow-xs px-4 py-4 md:px-5", className)}>
         <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-navy">{emptyTitle}</p>
@@ -54,7 +54,7 @@ export function AttentionList({
   return (
     <ul
       className={cn(
-        "grid grid-cols-1 overflow-hidden rounded-lg border bg-card",
+        "grid grid-cols-1 overflow-hidden rounded-lg border bg-card shadow-xs",
         columns === 2 && "xl:grid-cols-2",
         className,
       )}

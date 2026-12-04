@@ -22,7 +22,8 @@ import { DemoTour } from "./demo-tour";
  */
 function DemoBanner() {
   const user = useCurrentUser();
-  const base = "flex min-h-8 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border-b border-amber/30 bg-amber-soft px-3 py-1 text-center text-xs font-medium text-amber-ink";
+  const base =
+    "mx-auto flex min-h-8 w-full max-w-content flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1 text-center text-xs font-medium text-amber-ink md:justify-start md:px-6 md:text-left lg:px-8";
   if (isAuthEnabled) {
     // Accesso reale, ma i dati non arrivano ancora da Supabase (adattatore non collegato).
     return (
@@ -129,11 +130,11 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
 function LoadingShell() {
   return (
     <div className="flex min-h-dvh">
-      <div className="hidden w-64 shrink-0 bg-sidebar lg:block" />
+      <div className="hidden w-60 shrink-0 bg-sidebar lg:block" />
       <div className="min-w-0 flex-1">
         <div className="h-14 border-b bg-card md:h-16" />
-        <div className="h-8 border-b border-amber/30 bg-amber-soft" />
-        <div className="mx-auto w-full max-w-[1440px] space-y-4 px-3 pt-4 md:px-6 md:pt-6" aria-busy="true" aria-label="Caricamento dati">
+        <div className="h-8 border-b border-amber/25 bg-amber-soft/70" />
+        <div className="mx-auto w-full max-w-content space-y-4 px-3 pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-7" aria-busy="true" aria-label="Caricamento dati">
           <Skeleton className="h-7 w-56 md:h-8" />
           <Skeleton className="h-4 w-72 max-w-full" />
           <Skeleton className="h-36" />
@@ -200,23 +201,24 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
       >
         Vai al contenuto
       </a>
-      <div className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">
+      <div className="fixed inset-y-0 left-0 z-40 hidden w-60 lg:block">
         <SidebarNav />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
         {/* Testata fissa (safe area superiore nell'app installata); la striscia demo sotto scorre via. */}
-        <div className="pt-safe px-safe sticky top-0 z-30 bg-card">
+        <div className="pt-safe px-safe sticky top-0 z-30 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85">
           <Header menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
         </div>
-        <div className="px-safe bg-amber-soft">
+        <div className="px-safe border-b border-amber/25 bg-amber-soft/70">
           <DemoBanner />
         </div>
+        {/* Testata, striscia demo e contenuto condividono la stessa larghezza massima e gli stessi margini. */}
         <main
           id="contenuto"
           tabIndex={-1}
-          className="pb-mobile-nav px-safe mx-auto w-full max-w-[1440px] flex-1 outline-none lg:pb-12"
+          className="pb-mobile-nav px-safe mx-auto w-full max-w-content flex-1 outline-none lg:pb-14"
         >
-          <div className="px-3 pt-4 md:px-6 md:pt-6">{children}</div>
+          <div className="px-3 pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-7">{children}</div>
         </main>
       </div>
       <MobileNav onOpenMenu={() => setMenuOpen(true)} />

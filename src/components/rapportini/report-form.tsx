@@ -4,13 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Lock, Plus, Send, Trash2, TriangleAlert, Users } from "lucide-react";
+import { CircleX, Lock, Plus, Send, Trash2, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, FormSection } from "@/components/shared/form-field";
+import { InlineNote } from "@/components/shared/inline-note";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Combobox } from "@/components/shared/combobox";
 import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
 import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
@@ -302,10 +304,9 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   return (
     <form noValidate onSubmit={(e) => e.preventDefault()} className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
       {report?.status === "respinto" && report.rejectionReason && (
-        <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
-          <p className="font-semibold">Rapportino respinto dal titolare</p>
-          <p className="mt-0.5">{report.rejectionReason}</p>
-        </div>
+        <InlineNote tone="danger" icon={CircleX} title="Rapportino respinto dal titolare">
+          {report.rejectionReason}
+        </InlineNote>
       )}
 
       <FormSection title="1. Dati generali">
@@ -602,13 +603,11 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Altre informazioni utili per il titolare" />
       </FormSection>
 
-      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-        <div className="flex gap-2 lg:justify-end">
-          <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
-          <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
-          <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy}><Send /> Invia rapportino</Button>
-        </div>
-      </div>
+      <StickyActionBar className="lg:[&>div]:justify-end">
+        <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
+        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
+        <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy}><Send /> Invia rapportino</Button>
+      </StickyActionBar>
     </form>
   );
 }
