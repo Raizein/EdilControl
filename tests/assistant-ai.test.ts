@@ -29,7 +29,9 @@ import { EMP, USER } from "@/lib/seed/ids";
 const NOW = new Date("2026-12-03T10:00:00");
 const TEST_ACCOUNT = "0".repeat(32);
 const TEST_TOKEN = `segnaposto-di-test-${"x".repeat(24)}`;
-const CONFIGURED = { CLOUDFLARE_ACCOUNT_ID: TEST_ACCOUNT, CLOUDFLARE_API_TOKEN: TEST_TOKEN, NEXT_PUBLIC_DEMO_MODE: "true" };
+/** Preview di Vercel con AI demo abilitata: unico ambiente remoto in cui la POST è ammessa. */
+const PREVIEW = { NEXT_PUBLIC_DEMO_MODE: "true", VERCEL_ENV: "preview", VERCEL_URL: "edilcontrol.test", ASSISTANT_DEMO_AI: "on" };
+const CONFIGURED = { ...PREVIEW, CLOUDFLARE_ACCOUNT_ID: TEST_ACCOUNT, CLOUDFLARE_API_TOKEN: TEST_TOKEN };
 
 function deepFreeze<T>(o: T): T {
   if (o && typeof o === "object" && !Object.isFrozen(o)) {
@@ -296,7 +298,7 @@ describe("Assistente digitale — AI Cloud", () => {
 
   it("7. senza credenziali: stato «non configurata» e nessuna chiamata a Cloudflare", async () => {
     for (const env of [{}, { CLOUDFLARE_ACCOUNT_ID: TEST_ACCOUNT }, { CLOUDFLARE_API_TOKEN: TEST_TOKEN }, { CLOUDFLARE_ACCOUNT_ID: "non-valido", CLOUDFLARE_API_TOKEN: TEST_TOKEN }]) {
-      const { d, fetchMock } = deps({ env });
+      const { d, fetchMock } = deps({ env: { ...PREVIEW, ...env } });
       expect(aiStatus(d)).toEqual({ configured: false, available: false, reason: "not_configured", model: AI_MODEL_ID });
       const res = await handleAssistantPost(post(request(USER.admin, "Come va?")), d);
       expect(res.status).toBe(503);

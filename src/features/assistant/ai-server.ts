@@ -17,6 +17,11 @@ import {
  * (SSE) tra server e Cloudflare; al browser arriva un'unica risposta JSON.
  *
  * Il modello non ha strumenti (nessun function calling): riceve testo e restituisce testo.
+ *
+ * LIMITE NOTO: nella demo ruolo e contesto arrivano dal browser e non sono verificati sul
+ * server. Per questo l'AI demo è ammessa solo in Preview (protette da Vercel Authentication)
+ * e in sviluppo locale, con `ASSISTANT_DEMO_AI=on`; in Production resta sempre disattivata.
+ * L'autenticazione e il contesto costruito sul server sono il lavoro delle fasi successive.
  */
 
 if (typeof window !== "undefined") {
@@ -109,10 +114,32 @@ function readConfig(env: AiServerDeps["env"]): AiConfig | null {
 /** AI ammessa solo con dati dimostrativi: con dati reali serve un'autorizzazione server. */
 const isDemo = (env: AiServerDeps["env"]) => (env.NEXT_PUBLIC_DEMO_MODE ?? "true") !== "false";
 
+/**
+ * Ambiente in cui l'AI demo può funzionare. Nella demo ruolo e contesto arrivano dal browser,
+ * quindi l'AI è ammessa solo dove l'accesso è già ristretto:
+ * - `VERCEL_ENV=preview`: Preview di Vercel, da tenere protette con Vercel Authentication
+ *   (impostazione del progetto: il codice non può verificarla);
+ * - sviluppo locale (`VERCEL_ENV=development`, oppure `NODE_ENV=development` fuori da Vercel).
+ * Production, ambienti sconosciuti e build di produzione fuori da Vercel: mai (fallisce chiuso).
+ */
+export type DemoAiEnvironment = "preview" | "development";
+
+export function demoAiEnvironment(env: AiServerDeps["env"]): DemoAiEnvironment | null {
+  const vercelEnv = env.VERCEL_ENV?.trim();
+  if (vercelEnv === "preview") return "preview";
+  if (vercelEnv === "development") return "development";
+  if (!vercelEnv && env.NODE_ENV === "development") return "development";
+  return null;
+}
+
+/** Abilitazione esplicita: senza `ASSISTANT_DEMO_AI=on` l'AI demo resta spenta anche in Preview. */
+const demoAiEnabled = (env: AiServerDeps["env"]) => demoAiEnvironment(env) !== null && env.ASSISTANT_DEMO_AI?.trim() === "on";
+
 export function aiStatus(deps: AiServerDeps = defaultDeps()): AssistantAiStatus {
   const configured = readConfig(deps.env) !== null;
   let reason: AiUnavailableReason | null = null;
   if (!isDemo(deps.env)) reason = "demo_only";
+  else if (!demoAiEnabled(deps.env)) reason = "disabled";
   else if (!configured) reason = "not_configured";
   else if (state.quotaBlockedUntil > deps.now().getTime()) reason = "quota";
   return { configured, available: reason === null, reason, model: AI_MODEL_ID };
@@ -384,24 +411,68 @@ function clientKey(request: Request): string {
   return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "anonimo";
 }
 
-/** Solo richieste dalla stessa origine dell'app (le chiamate dirette da altri siti vengono rifiutate). */
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return request.headers.get("sec-fetch-site") !== "cross-site";
-  try {
-    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
-    return new URL(origin).host === host;
-  } catch {
-    return false;
+const HOSTNAME_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Origini ammesse per la POST, ricavate dall'ambiente e mai dalle intestazioni della richiesta:
+ * - Preview: l'URL del deployment (`VERCEL_URL`) e l'alias del branch (`VERCEL_BRANCH_URL`),
+ *   impostati da Vercel, solo in https;
+ * - sviluppo locale: l'origine del server solo se è un indirizzo di loopback.
+ */
+export function allowedOrigins(request: Request, env: AiServerDeps["env"]): Set<string> {
+  const origins = new Set<string>();
+  const environment = demoAiEnvironment(env);
+  if (environment === "preview") {
+    for (const value of [env.VERCEL_URL, env.VERCEL_BRANCH_URL]) {
+      const host = value?.trim().toLowerCase() ?? "";
+      if (HOSTNAME_RE.test(host)) origins.add(`https://${host}`);
+    }
+  } else if (environment === "development") {
+    try {
+      const own = new URL(request.url);
+      if (LOOPBACK_HOSTS.has(own.hostname)) origins.add(own.origin);
+    } catch {
+      // URL non valido: nessuna origine ammessa.
+    }
   }
+  return origins;
+}
+
+/**
+ * `Origin` obbligatorio e presente nell'elenco ammesso (confronto esatto). È un controllo
+ * aggiuntivo contro le chiamate da altri siti: NON autentica l'utente e non sostituisce
+ * l'autorizzazione lato server (un client diverso da un browser può impostare qualsiasi Origin).
+ */
+function originAllowed(request: Request, env: AiServerDeps["env"]): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin || origin === "null") return false;
+  return allowedOrigins(request, env).has(origin);
+}
+
+/** Solo `application/json` (con eventuale charset): esclude i formati dei form inviabili da altri siti. */
+function isJsonRequest(request: Request): boolean {
+  const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  return type === "application/json";
 }
 
 export function handleAssistantStatus(deps: AiServerDeps = defaultDeps()): Response {
   return json(aiStatus(deps), 200);
 }
 
+/**
+ * Ordine dei controlli, tutti prima di leggere il corpo della richiesta:
+ * 1. ambiente e configurazione (Production: sempre 503 «disabled», anche con le credenziali);
+ * 2. Origin obbligatorio e ammesso (403);
+ * 3. Content-Type JSON (415);
+ * 4. dimensione dichiarata (413).
+ * Solo dopo: lettura e validazione del corpo, limite di frequenza, chiamata a Cloudflare.
+ */
 export async function handleAssistantPost(request: Request, deps: AiServerDeps = defaultDeps()): Promise<Response> {
-  if (!sameOrigin(request)) return fail("forbidden", 403);
+  const status = aiStatus(deps);
+  if (status.reason) return fail(status.reason, 503);
+  if (!originAllowed(request, deps.env)) return fail("forbidden", 403);
+  if (!isJsonRequest(request)) return fail("invalid_request", 415);
 
   const length = Number(request.headers.get("content-length") ?? "0");
   if (length > AI_LIMITS.bodyBytes) return fail("invalid_request", 413);
@@ -416,8 +487,6 @@ export async function handleAssistantPost(request: Request, deps: AiServerDeps =
     return fail("invalid_request", 400);
   }
 
-  const status = aiStatus(deps);
-  if (status.reason) return fail(status.reason, 503);
   const config = readConfig(deps.env)!;
 
   const now = deps.now();

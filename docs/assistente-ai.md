@@ -3,6 +3,16 @@
 Stato: implementato, **non ancora configurato**. Senza credenziali l'assistente risponde con il
 motore a regole (`src/features/assistant/engine.ts`).
 
+**Ambienti.** Nella demo ruolo e contesto arrivano dal browser e non sono verificati sul server,
+quindi l'AI demo funziona solo:
+
+| Ambiente | AI demo |
+|---|---|
+| Production (`VERCEL_ENV=production`) | **Sempre disattivata**: la POST riceve 503 `disabled` prima che il corpo venga letto, anche con le credenziali Cloudflare. |
+| Preview (`VERCEL_ENV=preview`) | Solo con `ASSISTANT_DEMO_AI=on`. Le Preview vanno tenute protette con Vercel Authentication (impostazione del progetto: il codice non può verificarla). |
+| Sviluppo locale (`npm run dev`) | Solo con `ASSISTANT_DEMO_AI=on` in `.env.local` e solo da `localhost`. |
+| Qualsiasi altro ambiente (build di produzione fuori da Vercel, valori sconosciuti) | Disattivata. |
+
 ## Modello e piano
 
 - Provider: Cloudflare Workers AI, REST API `POST /client/v4/accounts/{ACCOUNT_ID}/ai/run/{model}`.
@@ -36,11 +46,15 @@ Nessuno strumento (`tools`) e nessun function calling: il modello riceve testo e
 
 1. Creare un account Cloudflare (piano Free) e annotare l'**Account ID** (dashboard → Workers AI).
 2. Creare un **API Token** con i permessi `Workers AI - Read` e `Workers AI - Edit`, limitato all'account.
-3. Su Vercel, nel progetto: Settings → Environment Variables, ambiente **Preview** (prima del test):
+3. Su Vercel, nel progetto: Settings → Environment Variables, **solo** ambiente **Preview**:
    - `CLOUDFLARE_ACCOUNT_ID` = Account ID (32 caratteri esadecimali)
    - `CLOUDFLARE_API_TOKEN` = token (tipo "Sensitive")
+   - `ASSISTANT_DEMO_AI` = `on`
+   Verificare che le Preview siano protette da Vercel Authentication (Settings → Deployment Protection).
+   Le variabili di sistema `VERCEL_ENV`, `VERCEL_URL` e `VERCEL_BRANCH_URL` devono essere esposte
+   (impostazione predefinita): senza, l'AI resta spenta o rifiuta l'origine.
 4. Ridistribuire la Preview del branch. Nella pagina Assistente il badge diventa «AI Cloud · configurata».
-5. In locale (facoltativo): le stesse due variabili in `.env.local`, mai nel repository.
+5. In locale (facoltativo): le stesse tre variabili in `.env.local`, mai nel repository.
 
 Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabili `NEXT_PUBLIC_`.
 
@@ -48,6 +62,9 @@ Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabi
 
 | Situazione | Comportamento |
 |---|---|
+| Production, ambiente non ammesso o `ASSISTANT_DEMO_AI` diverso da `on` | Badge «non attiva in questo ambiente», 503 `disabled` prima di leggere il corpo, nessuna chiamata a Cloudflare. |
+| `Origin` assente o non ammesso | 403 `forbidden`, prima di leggere il corpo. Ammessi solo `https://$VERCEL_URL` e `https://$VERCEL_BRANCH_URL` in Preview, `localhost` in sviluppo. |
+| `Content-Type` diverso da `application/json` | 415, prima di leggere il corpo. |
 | Variabili assenti o non valide | Badge «non configurata», risposte del motore a regole. |
 | `NEXT_PUBLIC_DEMO_MODE=false` | AI disattivata: con dati reali serve prima l'autorizzazione verificata sul server. |
 | 429 con codice 3036 (quota giornaliera) | Messaggio «disponibilità gratuita di oggi terminata», niente altri tentativi fino alle 00:00 UTC (per istanza) e per il resto della sessione nel browser. |
@@ -79,8 +96,11 @@ Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabi
 ## Limiti noti
 
 - Nella demo il ruolo è simulato nel browser e il contesto è costruito nel browser: il filtro per
-  ruolo **non** è un'autorizzazione verificata sul server. Prima di usare dati aziendali reali
-  servono autenticazione (Supabase Auth) e costruzione del contesto sul server.
+  ruolo **non** è un'autorizzazione verificata sul server. Per questo l'AI demo è limitata alle
+  Preview protette e allo sviluppo locale. Prima di usare l'AI in Production servono autenticazione
+  (Supabase Auth), contesto costruito sul server e limiti condivisi tra istanze.
+- Il controllo di `Origin` blocca le chiamate da altri siti nel browser, ma non autentica: un
+  client diverso da un browser può impostare qualsiasi intestazione.
 - Il limite di frequenza (6 domande/minuto per IP, 30/minuto per istanza) e il blocco della quota
   sono in memoria della singola istanza Vercel: sono una protezione di base, non un contatore
   globale della quota.

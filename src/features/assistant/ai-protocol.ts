@@ -41,6 +41,8 @@ export type AssistantAiRequest = z.infer<typeof assistantRequestSchema>;
 export type AiUnavailableReason =
   | "not_configured"
   | "demo_only"
+  /** AI demo non abilitata in questo ambiente (sempre in Production; in Preview senza flag esplicito). */
+  | "disabled"
   | "quota"
   | "busy"
   | "rate_limited"
@@ -58,7 +60,10 @@ export type AssistantAiResponse =
 export interface AssistantAiStatus {
   /** Credenziali presenti sul server (senza mai restituirne il valore). */
   configured: boolean;
-  /** AI utilizzabile adesso (configurata, in modalità demo, quota non esaurita su questa istanza). */
+  /**
+   * AI utilizzabile adesso: modalità demo, ambiente consentito (Preview o sviluppo locale con
+   * `ASSISTANT_DEMO_AI=on`, mai Production), configurata, quota non esaurita su questa istanza.
+   */
   available: boolean;
   reason: AiUnavailableReason | null;
   model: string;
@@ -68,6 +73,7 @@ export interface AssistantAiStatus {
 export const AI_REASON_MESSAGE: Record<AiUnavailableReason, string> = {
   not_configured: "AI Cloud non ancora configurata: rispondo con il motore a regole.",
   demo_only: "AI Cloud disponibile solo nella demo con dati dimostrativi: con dati reali serve prima l'autenticazione verificata sul server.",
+  disabled: "AI Cloud non attiva in questo ambiente: rispondo con il motore a regole.",
   quota: "La disponibilità AI gratuita di oggi è terminata (si ripristina alle 00:00 UTC): rispondo con il motore a regole.",
   busy: "Il servizio AI Cloudflare è momentaneamente occupato: rispondo con il motore a regole.",
   rate_limited: "Troppe domande in poco tempo: attendi un minuto. Intanto rispondo con il motore a regole.",
@@ -80,4 +86,4 @@ export const AI_REASON_MESSAGE: Record<AiUnavailableReason, string> = {
 };
 
 /** Motivi che rendono inutile riprovare nella stessa sessione (niente tentativi continui). */
-export const AI_STICKY_REASONS: ReadonlySet<AiUnavailableReason> = new Set(["not_configured", "demo_only", "quota", "auth"]);
+export const AI_STICKY_REASONS: ReadonlySet<AiUnavailableReason> = new Set(["not_configured", "demo_only", "disabled", "quota", "auth"]);

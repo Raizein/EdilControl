@@ -279,7 +279,14 @@ function ConnectionBadge({ connection }: { connection: Connection }) {
       </span>
     );
   }
-  const label = connection.reason === "not_configured" ? "non configurata" : connection.reason === "quota" ? "quota del giorno esaurita" : "non disponibile";
+  const label =
+    connection.reason === "not_configured"
+      ? "non configurata"
+      : connection.reason === "disabled"
+        ? "non attiva in questo ambiente"
+        : connection.reason === "quota"
+          ? "quota del giorno esaurita"
+          : "non disponibile";
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs text-muted-foreground">
       <CloudOff className="size-3" aria-hidden /> AI Cloud · {label}
