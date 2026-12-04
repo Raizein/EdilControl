@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertOctagon,
   ArrowRight,
+  Bot,
   Boxes,
   Building2,
   CheckCircle2,
@@ -128,6 +129,9 @@ export function AdminDashboard() {
                 {PERIODS.map((p) => <SelectItem key={p.key} value={p.key}>{p.label}</SelectItem>)}
               </SelectContent>
             </Select>
+            <Button asChild variant="outline">
+              <Link href="/assistente"><Bot /> Assistente digitale</Link>
+            </Button>
             <Button asChild>
               <Link href="/cantieri/nuovo"><Plus /> Nuovo cantiere</Link>
             </Button>

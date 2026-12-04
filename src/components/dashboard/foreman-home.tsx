@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ClipboardCheck, ClipboardPlus, MapPin, PackageMinus, PackagePlus, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, Bot, ClipboardCheck, ClipboardPlus, MapPin, PackageMinus, PackagePlus, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
@@ -97,6 +97,11 @@ export function ForemanHome() {
         eyebrow="Capocantiere"
         title={`${greeting}, ${user.fullName.split(" ")[0]}`}
         description={<span className="first-letter:uppercase">{formatDateLong(now)}</span>}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/assistente"><Bot /> Assistente digitale</Link>
+          </Button>
+        }
       />
 
       {mySites.length > 1 && (

@@ -74,6 +74,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/cantieri", label: "Cantieri", icon: Building2, labelFor: { capocantiere: "I miei cantieri" } },
       { href: "/report", label: "Report e statistiche", icon: BarChart3, permission: "analytics.view" },
       { href: "/costi", label: "Costi e contabilità", icon: Wallet, permission: "costs.view" },
+      { href: "/assistente", label: "Assistente digitale", icon: Bot },
     ],
   },
   {
@@ -112,7 +113,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/impostazioni", label: "Impostazioni", icon: Settings },
       { href: "/impostazioni/utenti", label: "Gestione utenti", icon: ShieldCheck, permission: "settings.manage" },
-      { href: "/assistente", label: "Assistente aziendale", icon: Bot, permission: "dashboard.company", planned: true },
     ],
   },
   {
@@ -124,6 +124,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/attivita", label: "Le mie attività", icon: ListChecks },
       { href: "/lavori-operai", label: "I miei lavori registrati", icon: ClipboardPen, counter: "work-to-fix" },
       { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
+      { href: "/assistente", label: "Assistente digitale", icon: Bot },
     ],
   },
   {
@@ -187,7 +188,7 @@ export const SEGMENT_LABELS: Record<string, string> = {
   profilo: "Profilo",
   lavoro: "Registra lavoro",
   "lavori-operai": "Lavori registrati",
-  assistente: "Assistente aziendale",
+  assistente: "Assistente digitale",
   nuovo: "Nuovo",
   nuova: "Nuova",
   modifica: "Modifica",
