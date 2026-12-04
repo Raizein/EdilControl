@@ -705,6 +705,26 @@ export function suggestedQuestions(user: DemoUser): string[] {
     .map((i) => i.question[user.role]);
 }
 
+/** Ordine stabile delle sezioni di riepilogo (stesso ordine delle domande proposte). */
+const SECTION_ORDER: IntentId[] = ["oggi", "cantieri_attivi", "cantieri_attenzione", "attivita_ritardo", "richieste_attesa", "sotto_scorta", "rapportini_verifica", "lavori_operai", "scadenze", "magazzino"];
+
+/** Argomenti consultabili dall'utente, con gli stessi controlli di `answerQuestion`. */
+export function allowedIntents(db: DemoDatabase, user: DemoUser, now: Date = new Date()): IntentId[] {
+  const ctx = context(db, user, now);
+  return SECTION_ORDER.filter((id) => INTENTS.find((i) => i.id === id)!.allowed(ctx));
+}
+
+/**
+ * Risposta per un argomento, nel perimetro dell'utente. Restituisce `null` se l'argomento
+ * non è consultabile con il ruolo (stessa regola di `answerQuestion`). Funzione pura.
+ */
+export function answerIntent(db: DemoDatabase, user: DemoUser, id: IntentId, now: Date = new Date()): AssistantAnswer | null {
+  const ctx = context(db, user, now);
+  const intent = INTENTS.find((i) => i.id === id);
+  if (!intent || !intent.allowed(ctx)) return null;
+  return intent.answer(ctx);
+}
+
 /** Intento riconosciuto in una domanda (senza controllare i permessi). */
 export function detectIntent(question: string): IntentId | "read_only" | null {
   const t = normalizeQuestion(question);

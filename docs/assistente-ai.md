@@ -1,0 +1,62 @@
+# Assistente digitale — AI Cloud (Cloudflare Workers AI)
+
+Stato: implementato, **non ancora configurato**. Senza credenziali l'assistente risponde con il
+motore a regole (`src/features/assistant/engine.ts`).
+
+## Modello e piano
+
+- Provider: Cloudflare Workers AI, REST API `POST /client/v4/accounts/{ACCOUNT_ID}/ai/run/{model}`.
+- Modello: `@cf/google/gemma-4-26b-a4b-it` (verificato sulla documentazione ufficiale: disponibile,
+  non incluso tra i modelli che richiedono Workers Paid).
+- Piano: **Workers Free**, 10.000 Neurons al giorno per account, ripristino alle 00:00 UTC.
+  Non attivare Workers Paid, crediti prepagati o pagamenti automatici.
+- Prezzo di listino del modello: 9.091 Neurons per milione di token in ingresso e 27.273 per
+  milione di token in uscita.
+
+## Architettura
+
+| File | Ruolo |
+|---|---|
+| `src/features/assistant/ai-context.ts` | Browser. Costruisce un riepilogo sintetico (max 6.000 caratteri) con il motore a regole, nel perimetro del ruolo. Le richieste di azione e le domande fuori perimetro non arrivano all'AI. |
+| `src/features/assistant/ai-client.ts` | Browser. Una domanda = una `POST /api/assistant`; nessun nuovo tentativo automatico. |
+| `src/app/api/assistant/route.ts` | Route Handler. `GET` = stato della configurazione (non chiama Cloudflare); `POST` = una chiamata al modello. |
+| `src/features/assistant/ai-server.ts` | Solo server. Validazione, limiti, chiamata REST, gestione errori, fallback, blocco quota fino alle 00:00 UTC. |
+| `src/features/assistant/ai-protocol.ts` | Tipi, limiti e messaggi condivisi (nessun segreto). |
+
+Parametri inviati: `messages`, `max_completion_tokens: 400`, `temperature: 0.2`,
+`chat_template_kwargs.enable_thinking: false` (niente ragionamento esteso, meno token generati).
+Nessuno strumento (`tools`) e nessun function calling: il modello riceve testo e restituisce testo.
+
+## Configurazione (da fare una volta)
+
+1. Creare un account Cloudflare (piano Free) e annotare l'**Account ID** (dashboard → Workers AI).
+2. Creare un **API Token** con i permessi `Workers AI - Read` e `Workers AI - Edit`, limitato all'account.
+3. Su Vercel, nel progetto: Settings → Environment Variables, ambiente **Preview** (prima del test):
+   - `CLOUDFLARE_ACCOUNT_ID` = Account ID (32 caratteri esadecimali)
+   - `CLOUDFLARE_API_TOKEN` = token (tipo "Sensitive")
+4. Ridistribuire la Preview del branch. Nella pagina Assistente il badge diventa «AI Cloud · configurata».
+5. In locale (facoltativo): le stesse due variabili in `.env.local`, mai nel repository.
+
+Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabili `NEXT_PUBLIC_`.
+
+## Fallback
+
+| Situazione | Comportamento |
+|---|---|
+| Variabili assenti o non valide | Badge «non configurata», risposte del motore a regole. |
+| `NEXT_PUBLIC_DEMO_MODE=false` | AI disattivata: con dati reali serve prima l'autorizzazione verificata sul server. |
+| 429 con codice 3036 (quota giornaliera) | Messaggio «disponibilità gratuita di oggi terminata», niente altri tentativi fino alle 00:00 UTC (per istanza) e per il resto della sessione nel browser. |
+| 429 senza codice quota | «Servizio occupato», risposta del motore a regole. |
+| 401 / 403 | «Credenziali non valide o senza permessi», nessun nuovo tentativo nella sessione. |
+| Timeout (20 s) o errore di rete | Risposta del motore a regole. |
+
+## Limiti noti
+
+- Nella demo il ruolo è simulato nel browser e il contesto è costruito nel browser: il filtro per
+  ruolo **non** è un'autorizzazione verificata sul server. Prima di usare dati aziendali reali
+  servono autenticazione (Supabase Auth) e costruzione del contesto sul server.
+- Il limite di frequenza (6 domande/minuto per IP, 30/minuto per istanza) e il blocco della quota
+  sono in memoria della singola istanza Vercel: sono una protezione di base, non un contatore
+  globale della quota.
+- Non esiste un contatore affidabile dei Neurons residui: il consumo reale si legge nella
+  dashboard Cloudflare.
