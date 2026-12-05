@@ -28,7 +28,7 @@ export function StateCard({
     <div
       role={tone === "danger" ? "alert" : undefined}
       className={cn(
-        "mx-auto mt-6 max-w-md rounded-lg border bg-card px-6 py-8 text-center md:mt-10",
+        "mx-auto mt-6 max-w-md rounded-lg border bg-card shadow-xs px-6 py-8 text-center md:mt-10",
         tone === "danger" && "border-danger/30",
         className,
       )}

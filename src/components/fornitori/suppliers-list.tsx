@@ -28,7 +28,8 @@ export function SuppliersList() {
   const db = useDb();
   const can = usePermission();
   const [q, setQ] = useState("");
-  const [state, setState] = useState("attivi");
+  // Stato: il valore iniziale (ALL) mostra solo i fornitori attivi; il filtro risulta attivo solo se cambiato.
+  const [state, setState] = useState(ALL);
   const [category, setCategory] = useState(ALL);
 
   if (!can("suppliers.manage")) return <AccessDenied message="L'anagrafica fornitori è riservata al titolare." />;
@@ -45,7 +46,7 @@ export function SuppliersList() {
   });
 
   const filtered = rows.filter(({ supplier: s }) => {
-    if (state === "attivi" && !s.active) return false;
+    if (state === ALL && !s.active) return false;
     if (state === "inattivi" && s.active) return false;
     if (category !== ALL && !s.categories.includes(category as ProductCategory)) return false;
     if (q) {
@@ -56,6 +57,12 @@ export function SuppliersList() {
   });
 
   const cats = (s: Supplier) => s.categories.map((c) => PRODUCT_CATEGORY[c]).join(", ");
+  const activeCount = [state !== ALL, category !== ALL].filter(Boolean).length;
+  const resetFilters = () => {
+    setState(ALL);
+    setCategory(ALL);
+  };
+  const stateBadge = (r: Row) => <StatusBadge label={r.supplier.active ? "Attivo" : "Non attivo"} tone={r.supplier.active ? "success" : "neutral"} />;
 
   const columns: Column<Row>[] = [
     {
@@ -65,7 +72,7 @@ export function SuppliersList() {
       cell: (r) => (
         <div className="min-w-0">
           <p className="font-medium text-navy">{r.supplier.name}</p>
-          <p className="truncate text-xs text-muted-foreground">{cats(r.supplier) || "Nessuna categoria"}</p>
+          <p className="max-w-80 truncate text-xs text-muted-foreground">{cats(r.supplier) || "Nessuna categoria"}</p>
         </div>
       ),
     },
@@ -75,34 +82,45 @@ export function SuppliersList() {
       header: "Referente",
       sortValue: (r) => r.supplier.contactName,
       cell: (r) => (
-        <div className="text-sm">
+        <div className="min-w-0">
           <p>{r.supplier.contactName || "—"}</p>
-          <p className="text-xs text-muted-foreground tabular">{r.supplier.phone}</p>
+          {r.supplier.phone && <p className="text-xs whitespace-nowrap text-muted-foreground tabular">{r.supplier.phone}</p>}
         </div>
       ),
     },
-    { key: "products", header: "Prodotti", align: "right", sortValue: (r) => r.products, cell: (r) => <span className="tabular">{r.products}</span> },
-    { key: "orders", header: "Ordini", align: "right", sortValue: (r) => r.orders, cell: (r) => <span className="tabular">{r.orders}</span> },
-    { key: "ordered", header: "Ordinato", align: "right", sortValue: (r) => r.ordered, cell: (r) => <span className="tabular">{formatCurrency(r.ordered)}</span> },
-    { key: "open", header: "Da ricevere", align: "right", sortValue: (r) => r.open, cell: (r) => <span className="tabular">{r.open ? formatCurrency(r.open) : "—"}</span> },
-    { key: "state", header: "Stato", sortValue: (r) => Number(r.supplier.active), cell: (r) => <StatusBadge label={r.supplier.active ? "Attivo" : "Non attivo"} tone={r.supplier.active ? "success" : "neutral"} /> },
+    { key: "products", header: "Prodotti", align: "right", sortValue: (r) => r.products, cell: (r) => r.products },
+    { key: "orders", header: "Ordini", align: "right", sortValue: (r) => r.orders, cell: (r) => r.orders },
+    { key: "ordered", header: "Ordinato", align: "right", sortValue: (r) => r.ordered, cell: (r) => <span className="font-medium whitespace-nowrap">{formatCurrency(r.ordered)}</span> },
+    {
+      key: "open",
+      header: "Da ricevere",
+      align: "right",
+      sortValue: (r) => r.open,
+      cell: (r) => <span className="whitespace-nowrap text-muted-foreground">{r.open ? formatCurrency(r.open) : "—"}</span>,
+    },
+    { key: "state", header: "Stato", sortValue: (r) => Number(r.supplier.active), cell: stateBadge },
   ];
 
   return (
     <>
       <PageHeader
         title="Fornitori"
-        description={`${rows.filter((r) => r.supplier.active).length} attivi su ${rows.length} · dati dimostrativi`}
+        description="Anagrafica dei fornitori con ordini, impegni aperti e prodotti forniti. Dati dimostrativi."
         actions={<SupplierFormDialog trigger={<Button><Plus /> Nuovo fornitore</Button>} />}
       />
-      <FilterBar>
-        <SearchInput value={q} onChange={setQ} placeholder="Cerca ragione sociale, referente, città…" className="sm:w-72" />
+      <FilterBar
+        search={<SearchInput value={q} onChange={setQ} placeholder="Cerca ragione sociale, referente, città…" />}
+        activeCount={activeCount}
+        onReset={resetFilters}
+        resultCount={filtered.length}
+        summary={`${filtered.length} di ${rows.length} fornitori`}
+      >
         <FilterSelect
           label="Stato"
           value={state}
           onChange={setState}
-          options={[{ value: "attivi", label: "Solo attivi" }, { value: "inattivi", label: "Solo non attivi" }]}
-          allLabel="Attivi e non attivi"
+          options={[{ value: "tutti", label: "Attivi e non attivi" }, { value: "inattivi", label: "Solo non attivi" }]}
+          allLabel="Solo attivi"
         />
         <FilterSelect
           label="Categoria"
@@ -120,17 +138,17 @@ export function SuppliersList() {
         initialSort={{ key: "name", dir: "asc" }}
         empty={<EmptyState icon={Truck} title="Nessun fornitore" description="Modifica i filtri o crea un nuovo fornitore." />}
         mobileCard={(r) => (
-          <div className="space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-semibold text-navy">{r.supplier.name}</p>
-                <p className="text-xs text-muted-foreground">{r.supplier.city || "—"} · {r.supplier.contactName || "nessun referente"}</p>
-              </div>
-              <StatusBadge label={r.supplier.active ? "Attivo" : "Non attivo"} tone={r.supplier.active ? "success" : "neutral"} />
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-semibold text-navy">{r.supplier.name}</p>
+              {stateBadge(r)}
             </div>
-            <p className="truncate text-xs text-muted-foreground">{cats(r.supplier)}</p>
-            <p className="text-xs text-muted-foreground">
-              {r.orders} ordini · {formatCurrency(r.ordered)}{r.open ? ` · da ricevere ${formatCurrency(r.open)}` : ""}
+            <p className="truncate text-xs text-muted-foreground">
+              {r.supplier.city || "—"} · {r.supplier.contactName || "nessun referente"}
+            </p>
+            <p className="truncate text-xs text-muted-foreground tabular">
+              {r.orders} {r.orders === 1 ? "ordine" : "ordini"} · {formatCurrency(r.ordered)}
+              {r.open ? ` · da ricevere ${formatCurrency(r.open)}` : ""}
             </p>
           </div>
         )}

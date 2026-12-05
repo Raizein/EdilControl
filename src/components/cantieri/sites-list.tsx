@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { MapPin, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -16,6 +16,7 @@ import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { isSiteLate, siteCosts } from "@/lib/domain/metrics";
 import { employeeName } from "@/lib/domain/core";
 import { formatCurrency, formatDate } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 import type { Site, SiteStatus } from "@/types/domain";
 
 const STATUS_FILTERS = [
@@ -89,7 +90,9 @@ export function SitesList() {
       cell: (r) => (
         <div className="min-w-0">
           <p className="font-medium text-navy">{r.site.name}</p>
-          <p className="text-xs text-muted-foreground"><Mono>{r.site.code}</Mono> · {r.site.client}</p>
+          <p className="text-xs text-muted-foreground">
+            <Mono className="text-xs">{r.site.code}</Mono> · {r.site.client}
+          </p>
         </div>
       ),
     },
@@ -133,21 +136,37 @@ export function SitesList() {
       : []),
   ];
 
+  // Filtri attivi (ricerca esclusa): "Azzera" li riporta tutti a "Tutti".
+  const activeCount = [status, foreman, city].filter((v) => v !== ALL).length;
+  const resetFilters = () => {
+    setStatus(ALL);
+    setForeman(ALL);
+    setCity(ALL);
+  };
+  const summary = filtered.length === rows.length ? `${rows.length} ${rows.length === 1 ? "cantiere" : "cantieri"}` : `${filtered.length} di ${rows.length} cantieri`;
+
   return (
     <>
       <PageHeader
         title="Cantieri"
-        description={`${filtered.length} di ${rows.length} cantieri`}
+        description="Stato, avanzamento e scadenze dei cantieri."
         actions={
           can("sites.create") && (
             <Button asChild>
-              <Link href="/cantieri/nuovo"><Plus /> Nuovo cantiere</Link>
+              <Link href="/cantieri/nuovo">
+                <Plus /> Nuovo cantiere
+              </Link>
             </Button>
           )
         }
       />
-      <FilterBar>
-        <SearchInput value={q} onChange={setQ} placeholder="Cerca per nome, codice, cliente, indirizzo…" className="sm:w-80" />
+      <FilterBar
+        search={<SearchInput value={q} onChange={setQ} placeholder="Cerca per nome, codice, cliente, indirizzo…" className="sm:w-80" />}
+        activeCount={activeCount}
+        onReset={resetFilters}
+        summary={summary}
+        resultCount={filtered.length}
+      >
         <FilterSelect label="Stato" value={status} onChange={setStatus} options={STATUS_FILTERS} allLabel="Tutti gli stati" />
         {foremen.length > 1 && <FilterSelect label="Capocantiere" value={foreman} onChange={setForeman} options={foremen} allLabel="Tutti i capicantiere" />}
         {cities.length > 1 && <FilterSelect label="Città" value={city} onChange={setCity} options={cities} allLabel="Tutte le città" />}
@@ -158,24 +177,23 @@ export function SitesList() {
         rowKey={(r) => r.site.id}
         rowHref={(r) => `/cantieri/${r.site.id}`}
         initialSort={{ key: "end", dir: "asc" }}
-        empty={<EmptyState title="Nessun cantiere trovato" description="Modifica i filtri o crea un nuovo cantiere." />}
+        empty={<EmptyState title="Nessun cantiere trovato" description="Modifica i filtri o la ricerca." />}
         mobileCard={(r) => (
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-semibold text-navy">{r.site.name}</p>
-                <p className="text-xs text-muted-foreground"><Mono>{r.site.code}</Mono> · {r.site.client}</p>
-              </div>
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-semibold text-navy">{r.site.name}</p>
               <StatusBadge def={statusDef(r)} />
             </div>
-            <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3" /> {r.site.address}, {r.site.city}</p>
-            <div className="flex items-center gap-2">
-              <ProgressBar value={r.site.progress} tone={r.late ? "danger" : "navy"} className="flex-1" />
-              <span className="text-xs font-medium tabular">{r.site.progress}%</span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {r.foreman} · {formatDate(r.site.startDate)} → <span className={r.late ? "font-medium text-danger" : ""}>{formatDate(r.site.expectedEndDate)}</span>
+            <p className="truncate text-xs text-muted-foreground">
+              {r.site.city} · {r.site.client}
             </p>
+            <div className="flex items-center gap-2 pt-1">
+              <ProgressBar value={r.site.progress} tone={r.late ? "danger" : "navy"} className="flex-1" label={`Avanzamento ${r.site.name}`} />
+              <span className="text-xs font-medium tabular">{r.site.progress}%</span>
+              <span className={cn("shrink-0 text-xs tabular", r.late ? "font-medium text-danger" : "text-muted-foreground")}>
+                Fine {formatDate(r.site.expectedEndDate)}
+              </span>
+            </div>
           </div>
         )}
       />

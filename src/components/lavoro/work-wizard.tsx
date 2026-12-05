@@ -225,7 +225,7 @@ export function WorkWizard() {
   if (done) {
     return (
       <div className="mx-auto max-w-xl">
-        <div className="rounded-lg border bg-card p-6 text-center" role="status">
+        <div className="rounded-lg border bg-card shadow-xs p-6 text-center" role="status">
           <CheckCircle2 className="mx-auto size-12 text-success" aria-hidden />
           <h1 ref={headingRef} tabIndex={-1} className="mt-3 text-xl font-semibold text-navy outline-none">
             {done.corrected ? "Correzione inviata" : "Lavoro inviato"}
@@ -278,7 +278,7 @@ export function WorkWizard() {
     return (
       <div className="mx-auto max-w-xl">
         <PageHeader title="Registra lavoro" />
-        <div className="rounded-lg border bg-card">
+        <div className="rounded-lg border bg-card shadow-xs">
         <EmptyState title="Nessun lavoro da registrare" description="Non hai lavori aperti assegnati. Chiedi al capocantiere." action={<Button asChild variant="outline"><Link href="/dashboard">Torna alla home</Link></Button>} />
         </div>
       </div>
@@ -316,7 +316,7 @@ export function WorkWizard() {
         </div>
       )}
 
-      <section className="rounded-lg border bg-card p-4 sm:p-5" aria-labelledby="passo-titolo">
+      <section className="rounded-lg border bg-card shadow-xs p-4 sm:p-5" aria-labelledby="passo-titolo">
         <h1 id="passo-titolo" ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-navy outline-none">
           {current.title}
         </h1>

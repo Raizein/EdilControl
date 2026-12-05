@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Phone, Plus, UserRound } from "lucide-react";
+import { Plus, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type Column } from "@/components/shared/data-table";
@@ -70,23 +70,31 @@ export function EmployeesList() {
   const active = employees.filter((e) => e.status === "attivo").length;
   const assigned = employees.filter((e) => e.siteId && e.status !== "non_attivo").length;
 
+  const filters = [status, title, site].filter((v) => v !== ALL).length;
+  const count = (n: number) => `${n} ${n === 1 ? "dipendente" : "dipendenti"}`;
+
   const columns: Column<Employee>[] = [
     {
       key: "name",
       header: "Dipendente",
       sortValue: (e) => `${e.lastName} ${e.firstName}`,
       cell: (e) => (
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-navy/10 text-xs font-semibold text-navy">{e.firstName[0]}{e.lastName[0]}</span>
+        <div className="flex min-w-48 items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-navy-soft text-xs font-semibold text-navy" aria-hidden>
+            {e.firstName[0]}
+            {e.lastName[0]}
+          </span>
           <div className="min-w-0">
-            <p className="font-medium">{e.firstName} {e.lastName}</p>
+            <p className="font-medium text-foreground">
+              {e.firstName} {e.lastName}
+            </p>
             <p className="text-xs text-muted-foreground">{e.jobTitle}</p>
           </div>
         </div>
       ),
     },
-    { key: "site", header: "Cantiere attuale", sortValue: (e) => siteName(e.siteId), cell: (e) => <span className={e.siteId ? "text-sm" : "text-sm text-muted-foreground"}>{siteName(e.siteId)}</span> },
-    { key: "phone", header: "Telefono", cell: (e) => <span className="text-sm tabular">{e.phone || "—"}</span> },
+    { key: "site", header: "Cantiere attuale", sortValue: (e) => siteName(e.siteId), cell: (e) => <span className={e.siteId ? undefined : "text-muted-foreground"}>{siteName(e.siteId)}</span> },
+    { key: "phone", header: "Telefono", cell: (e) => <span className="whitespace-nowrap tabular">{e.phone || "—"}</span> },
     { key: "hours", header: "Ore 30 gg", align: "right", sortValue: (e) => hours30.get(e.id) ?? 0, cell: (e) => <span className="tabular">{formatNumber(hours30.get(e.id) ?? 0, 1)}</span> },
     ...(showCost
       ? [{ key: "cost", header: "Costo orario ind.", align: "right" as const, sortValue: (e: Employee) => e.hourlyCost, cell: (e: Employee) => <span className="tabular">{formatCurrency(e.hourlyCost)}</span> }]
@@ -100,11 +108,28 @@ export function EmployeesList() {
         title="Personale"
         description={`${active} attivi su ${employees.length} · ${assigned} assegnati a un cantiere`}
         actions={
-          can("employees.manage") && <EmployeeFormDialog trigger={<Button><Plus /> Nuovo dipendente</Button>} />
+          can("employees.manage") && (
+            <EmployeeFormDialog
+              trigger={
+                <Button>
+                  <Plus /> Nuovo dipendente
+                </Button>
+              }
+            />
+          )
         }
       />
-      <FilterBar>
-        <SearchInput value={q} onChange={setQ} placeholder="Cerca nome, mansione, competenza…" className="sm:w-72" />
+      <FilterBar
+        search={<SearchInput value={q} onChange={setQ} placeholder="Cerca nome, mansione, competenza…" />}
+        activeCount={filters}
+        onReset={() => {
+          setStatus(ALL);
+          setTitle(ALL);
+          setSite(ALL);
+        }}
+        summary={rows.length === employees.length ? count(employees.length) : `${rows.length} di ${count(employees.length)}`}
+        resultCount={rows.length}
+      >
         <FilterSelect label="Stato" value={status} onChange={setStatus} options={(Object.keys(EMPLOYEE_STATUS) as EmployeeStatus[]).map((s) => ({ value: s, label: EMPLOYEE_STATUS[s].label }))} allLabel="Tutti gli stati" />
         {titles.length > 1 && <FilterSelect label="Mansione" value={title} onChange={setTitle} options={titles} allLabel="Tutte le mansioni" />}
         <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
@@ -117,23 +142,24 @@ export function EmployeesList() {
         initialSort={{ key: "name", dir: "asc" }}
         empty={<EmptyState icon={UserRound} title="Nessun dipendente" description="Modifica i filtri di ricerca." />}
         mobileCard={(e) => (
-          <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-navy/10 text-sm font-semibold text-navy">{e.firstName[0]}{e.lastName[0]}</span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-navy">{e.firstName} {e.lastName}</p>
-                  <p className="text-xs text-muted-foreground">{e.jobTitle}</p>
-                </div>
-                <StatusBadge def={EMPLOYEE_STATUS[e.status]} />
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">{siteName(e.siteId)} · {formatNumber(hours30.get(e.id) ?? 0, 1)} h negli ultimi 30 gg</p>
-              {e.phone && <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Phone className="size-3" />{e.phone}</p>}
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-semibold text-navy">
+                {e.firstName} {e.lastName}
+              </p>
+              <StatusBadge def={EMPLOYEE_STATUS[e.status]} />
             </div>
+            <p className="truncate text-xs text-muted-foreground">
+              {e.jobTitle} · {siteName(e.siteId)}
+            </p>
+            <p className="truncate text-xs text-muted-foreground tabular">
+              {formatNumber(hours30.get(e.id) ?? 0, 1)} h negli ultimi 30 gg
+              {e.phone ? ` · ${e.phone}` : ""}
+            </p>
           </div>
         )}
       />
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-4 text-xs text-muted-foreground">
         Le ore indicate provengono dai rapportini inviati: non sono una rilevazione presenze certificata. La demo non gestisce paghe.
       </p>
     </>

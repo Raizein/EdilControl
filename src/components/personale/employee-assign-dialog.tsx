@@ -53,9 +53,9 @@ export function EmployeeAssignDialog({ employee, trigger }: { employee: Employee
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
-          <Field label="Nuovo cantiere">
+          <Field label="Nuovo cantiere" htmlFor="assign-site">
             <Select value={siteId} onValueChange={setSiteId}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="assign-site" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Nessun cantiere (disponibile)</SelectItem>
                 {sites.map((s) => (

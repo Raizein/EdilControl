@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/shared/data-table";
-import { ALL, FilterBar, FilterSelect, SearchInput } from "@/components/shared/filters";
+import { ALL, FilterBar, FilterSelect, FilterToggle, SearchInput } from "@/components/shared/filters";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Mono } from "@/components/shared/misc";
@@ -25,14 +25,19 @@ interface Row {
   value: number;
 }
 
-export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
+function ProductStatus({ row }: { row: Row }) {
+  if (!row.product.active) return <StatusBadge label="Non attivo" tone="neutral" />;
+  return row.low ? <StatusBadge label="Sotto scorta" tone="danger" /> : <StatusBadge label="Disponibile" tone="success" />;
+}
+
+/** Elenco prodotti con giacenze per magazzino. Il filtro "Sotto scorta" è controllato dalla pagina (URL). */
+export function ProductsTab({ lowOnly, onLowOnlyChange }: { lowOnly: boolean; onLowOnlyChange: (v: boolean) => void }) {
   const db = useDb();
   const can = usePermission();
   const showMoney = can("costs.view");
   const [q, setQ] = useState("");
   const [category, setCategory] = useState(ALL);
   const [warehouse, setWarehouse] = useState(ALL);
-  const [lowOnly, setLowOnly] = useState(initialLowOnly);
   const [showInactive, setShowInactive] = useState(false);
 
   const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
@@ -56,6 +61,14 @@ export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
   });
   const lowCount = rows.filter((r) => r.low).length;
   const totalValue = filtered.reduce((s, r) => s + r.value, 0);
+
+  const activeCount = [category !== ALL, warehouse !== ALL, lowOnly, showInactive].filter(Boolean).length;
+  const resetFilters = () => {
+    setCategory(ALL);
+    setWarehouse(ALL);
+    setShowInactive(false);
+    if (lowOnly) onLowOnlyChange(false);
+  };
 
   const exportCsv = () => {
     const headers = ["SKU", "Prodotto", "Categoria", "Unità", ...db.warehouses.map((w) => `Giacenza ${w.name}`), "Giacenza totale", "Scorta minima", "Sotto scorta", "Ubicazione"];
@@ -85,8 +98,10 @@ export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
       sortValue: (r) => r.product.name,
       cell: (r) => (
         <div className="min-w-0">
-          <p className={cn("font-medium", !r.product.active && "text-muted-foreground")}>{r.product.name}</p>
-          <p className="text-xs text-muted-foreground"><Mono>{r.product.sku}</Mono> · {PRODUCT_CATEGORY[r.product.category]}</p>
+          <p className={cn("font-medium text-navy", !r.product.active && "text-muted-foreground")}>{r.product.name}</p>
+          <p className="text-xs text-muted-foreground">
+            <Mono>{r.product.sku}</Mono> · {PRODUCT_CATEGORY[r.product.category]}
+          </p>
         </div>
       ),
     },
@@ -95,32 +110,47 @@ export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
       header: w.name,
       align: "right",
       sortValue: (r) => r.byWh[w.id] ?? 0,
-      cell: (r) => <span className={cn("tabular", (r.byWh[w.id] ?? 0) === 0 && "text-muted-foreground")}>{formatQty(r.byWh[w.id] ?? 0, r.product.unit)}</span>,
+      cell: (r) => <span className={cn("whitespace-nowrap", (r.byWh[w.id] ?? 0) === 0 && "text-muted-foreground")}>{formatQty(r.byWh[w.id] ?? 0, r.product.unit)}</span>,
     })),
     {
       key: "total",
       header: "Totale",
       align: "right",
       sortValue: (r) => r.total,
-      cell: (r) => <span className={cn("font-semibold tabular", r.low && "text-danger")}>{formatQty(r.total, r.product.unit)}</span>,
+      cell: (r) => <span className={cn("font-semibold whitespace-nowrap text-navy", r.low && "text-danger")}>{formatQty(r.total, r.product.unit)}</span>,
     },
-    { key: "min", header: "Scorta min.", align: "right", sortValue: (r) => r.product.minStock, cell: (r) => <span className="text-muted-foreground tabular">{formatQty(r.product.minStock, r.product.unit)}</span> },
+    {
+      key: "min",
+      header: "Scorta minima",
+      align: "right",
+      sortValue: (r) => r.product.minStock,
+      cell: (r) => <span className="whitespace-nowrap text-muted-foreground">{formatQty(r.product.minStock, r.product.unit)}</span>,
+    },
+    ...(showMoney
+      ? [{ key: "value", header: "Valore", align: "right" as const, sortValue: (r: Row) => r.value, cell: (r: Row) => <span className="whitespace-nowrap">{formatCurrency(r.value)}</span> }]
+      : []),
     {
       key: "status",
       header: "Stato",
       sortValue: (r) => (r.low ? 0 : r.product.active ? 1 : 2),
-      cell: (r) =>
-        !r.product.active ? <StatusBadge label="Non attivo" tone="neutral" /> : r.low ? <StatusBadge label="Sotto scorta" tone="danger" /> : <StatusBadge label="Disponibile" tone="success" />,
+      cell: (r) => <ProductStatus row={r} />,
     },
-    ...(showMoney
-      ? [{ key: "value", header: "Valore", align: "right" as const, sortValue: (r: Row) => r.value, cell: (r: Row) => <span className="tabular">{formatCurrency(r.value)}</span> }]
-      : []),
   ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <FilterBar>
-        <SearchInput value={q} onChange={setQ} placeholder="Cerca per codice, nome, ubicazione…" className="sm:w-72" />
+    <>
+      <FilterBar
+        search={<SearchInput value={q} onChange={setQ} placeholder="Cerca per codice, nome, ubicazione…" />}
+        activeCount={activeCount}
+        onReset={resetFilters}
+        resultCount={filtered.length}
+        summary={`${filtered.length} ${filtered.length === 1 ? "prodotto" : "prodotti"}${showMoney ? ` · valore a costo ${formatCurrency(totalValue)}` : ""}`}
+        actions={
+          <Button variant="outline" onClick={exportCsv} disabled={filtered.length === 0}>
+            <Download /> Esporta CSV
+          </Button>
+        }
+      >
         <FilterSelect
           label="Categoria"
           value={category}
@@ -129,19 +159,9 @@ export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
           allLabel="Tutte le categorie"
         />
         <FilterSelect label="Magazzino" value={warehouse} onChange={setWarehouse} options={db.warehouses.map((w) => ({ value: w.id, label: `Presenti in ${w.name}` }))} allLabel="Tutti i magazzini" />
-        <Button variant={lowOnly ? "default" : "outline"} onClick={() => setLowOnly((v) => !v)} aria-pressed={lowOnly}>
-          <AlertTriangle /> Sotto scorta ({lowCount})
-        </Button>
-        <Button variant={showInactive ? "default" : "outline"} onClick={() => setShowInactive((v) => !v)} aria-pressed={showInactive}>
-          Mostra non attivi
-        </Button>
-        <Button variant="outline" onClick={exportCsv} disabled={filtered.length === 0}>
-          <Download /> Esporta CSV
-        </Button>
+        <FilterToggle pressed={lowOnly} onPressedChange={onLowOnlyChange} label="Sotto scorta" icon={AlertTriangle} count={lowCount} />
+        <FilterToggle pressed={showInactive} onPressedChange={setShowInactive} label="Mostra non attivi" />
       </FilterBar>
-      <p className="text-xs text-muted-foreground">
-        {filtered.length} prodotti{showMoney ? ` · valore giacenze filtrate ${formatCurrency(totalValue)} (a costo unitario)` : ""}. La giacenza è calcolata dai movimenti registrati.
-      </p>
       <DataTable
         rows={filtered}
         columns={columns}
@@ -151,24 +171,22 @@ export function ProductsTab({ initialLowOnly }: { initialLowOnly: boolean }) {
         pageSize={15}
         empty={<EmptyState title="Nessun prodotto" description="Modifica i filtri o aggiungi un prodotto." />}
         mobileCard={(r) => (
-          <div className="space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-medium">{r.product.name}</p>
-                <p className="text-xs text-muted-foreground"><Mono>{r.product.sku}</Mono> · {PRODUCT_CATEGORY[r.product.category]}</p>
-              </div>
-              <div className="text-right">
-                <p className={cn("font-semibold tabular", r.low && "text-danger")}>{formatQty(r.total, r.product.unit)}</p>
-                <p className="text-xs text-muted-foreground">min {formatQty(r.product.minStock, r.product.unit)}</p>
-              </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <p className={cn("truncate text-sm font-semibold text-navy", !r.product.active && "text-muted-foreground")}>{r.product.name}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                <Mono>{r.product.sku}</Mono> · {PRODUCT_CATEGORY[r.product.category]}
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {db.warehouses.map((w) => `${w.name}: ${formatQty(r.byWh[w.id] ?? 0, r.product.unit)}`).join(" · ")}
-            </p>
-            {r.low && <StatusBadge label="Sotto scorta" tone="danger" />}
+            <div className="shrink-0 space-y-1 text-right">
+              <p className={cn("text-sm font-semibold whitespace-nowrap text-navy tabular", r.low && "text-danger")}>{formatQty(r.total, r.product.unit)}</p>
+              <p className={cn("text-xs whitespace-nowrap", r.low ? "font-medium text-danger" : "text-muted-foreground")}>
+                {r.low ? "Sotto scorta" : r.product.active ? `min ${formatQty(r.product.minStock, r.product.unit)}` : "Non attivo"}
+              </p>
+            </div>
           </div>
         )}
       />
-    </div>
+    </>
   );
 }

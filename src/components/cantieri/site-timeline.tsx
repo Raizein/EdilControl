@@ -9,16 +9,20 @@ import type { TimelineEvent, TimelineKind } from "@/features/sites/timeline";
 import { formatDateTime } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
-const KIND: Record<TimelineKind, { label: string; icon: typeof Building2; className: string }> = {
-  cantiere: { label: "Cantiere", icon: Building2, className: "bg-navy text-white" },
-  rapportino: { label: "Rapportini", icon: ClipboardList, className: "bg-info-soft text-info" },
-  attivita: { label: "Attività", icon: ListChecks, className: "bg-success-soft text-success" },
-  materiale: { label: "Materiali", icon: Package, className: "bg-amber-soft text-amber-ink" },
-  segnalazione: { label: "Segnalazioni", icon: AlertTriangle, className: "bg-danger-soft text-danger" },
-  richiesta: { label: "Richieste", icon: PackagePlus, className: "bg-muted text-foreground" },
-  documento: { label: "Documenti", icon: FileText, className: "bg-muted text-foreground" },
-  spesa: { label: "Spese", icon: Receipt, className: "bg-muted text-foreground" },
+/** Tipo di evento: icona sobria su fondo neutro; colore solo per le segnalazioni (richiedono attenzione). */
+const KIND: Record<TimelineKind, { label: string; icon: typeof Building2; className?: string }> = {
+  cantiere: { label: "Cantiere", icon: Building2, className: "text-navy" },
+  rapportino: { label: "Rapportini", icon: ClipboardList },
+  attivita: { label: "Attività", icon: ListChecks },
+  materiale: { label: "Materiali", icon: Package },
+  segnalazione: { label: "Segnalazioni", icon: AlertTriangle, className: "border-danger/30 bg-danger-soft text-danger" },
+  richiesta: { label: "Richieste", icon: PackagePlus },
+  documento: { label: "Documenti", icon: FileText },
+  spesa: { label: "Spese", icon: Receipt },
 };
+
+/** Filtro a pillola: stesso aspetto dei filtri attivi (navy tenue) quando è premuto. */
+const CHIP = "shrink-0 rounded-full bg-card aria-pressed:border-navy/70 aria-pressed:bg-navy-soft/60 aria-pressed:font-semibold aria-pressed:text-navy";
 
 /** Cronologia verticale filtrabile per tipo di evento. */
 export function SiteTimeline({ events, initial = 12 }: { events: TimelineEvent[]; initial?: number }) {
@@ -29,10 +33,17 @@ export function SiteTimeline({ events, initial = 12 }: { events: TimelineEvent[]
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filtra cronologia">
-        <Button size="sm" variant={filter === "tutti" ? "default" : "outline"} onClick={() => setFilter("tutti")}>Tutti</Button>
+      {/* Su smartphone la riga di filtri scorre in orizzontale invece di andare su tre righe. */}
+      <div
+        className="scrollbar-none -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
+        role="group"
+        aria-label="Filtra cronologia"
+      >
+        <Button size="sm" variant="outline" aria-pressed={filter === "tutti"} className={CHIP} onClick={() => setFilter("tutti")}>
+          Tutti
+        </Button>
         {kinds.map((k) => (
-          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => setFilter(k)}>
+          <Button key={k} size="sm" variant="outline" aria-pressed={filter === k} className={CHIP} onClick={() => setFilter(k)}>
             {KIND[k].label}
           </Button>
         ))}
@@ -45,8 +56,8 @@ export function SiteTimeline({ events, initial = 12 }: { events: TimelineEvent[]
             const k = KIND[e.kind];
             const body = (
               <>
-                <p className="text-sm font-medium leading-snug">{e.title}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm leading-snug font-medium text-foreground">{e.title}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   {formatDateTime(e.at)}
                   {e.detail ? ` · ${e.detail}` : ""}
                 </p>
@@ -54,11 +65,21 @@ export function SiteTimeline({ events, initial = 12 }: { events: TimelineEvent[]
             );
             return (
               <li key={e.id} className="relative pb-4 pl-6 last:pb-0">
-                <span className={cn("absolute -left-[0.8rem] top-0 flex size-6 items-center justify-center rounded-full ring-4 ring-card", k.className)}>
+                <span
+                  className={cn(
+                    "absolute top-0 -left-[0.8rem] flex size-6 items-center justify-center rounded-full border bg-surface-subtle text-muted-foreground-strong ring-4 ring-card",
+                    k.className,
+                  )}
+                >
                   <k.icon className="size-3.5" aria-hidden />
                 </span>
                 {e.href ? (
-                  <Link href={e.href} className="block rounded-sm hover:underline hover:decoration-border">{body}</Link>
+                  <Link
+                    href={e.href}
+                    className="block rounded-sm outline-none hover:underline hover:decoration-border focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {body}
+                  </Link>
                 ) : (
                   body
                 )}
@@ -68,7 +89,7 @@ export function SiteTimeline({ events, initial = 12 }: { events: TimelineEvent[]
         </ol>
       )}
       {shown.length > limit && (
-        <Button variant="ghost" size="sm" className="mt-2" onClick={() => setLimit((l) => l + 20)}>
+        <Button variant="outline" size="sm" className="mt-4 w-full max-md:h-11 sm:w-auto" onClick={() => setLimit((l) => l + 20)}>
           Mostra altri ({shown.length - limit})
         </Button>
       )}

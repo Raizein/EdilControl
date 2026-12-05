@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import { CalendarClock, ChevronRight, FileText, ListChecks, Wrench, type LucideIcon } from "lucide-react";
+import { AlertCircle, CalendarClock, FileText, ListChecks, Wrench, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FilterBar, FilterSelect, ALL } from "@/components/shared/filters";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { KpiCard } from "@/components/shared/kpi-card";
+import { KpiStrip, KpiStripItem } from "@/components/shared/kpi-strip";
+import { ListGroup, ListRow } from "@/components/shared/list-row";
 import { AccessDenied } from "@/components/shared/misc";
 import { DOCUMENT_CATEGORY, type Tone } from "@/config/labels";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
@@ -128,16 +128,23 @@ export function DeadlinesView() {
       <PageHeader
         eyebrow="Documenti"
         title="Scadenze"
-        description="Documenti in scadenza, manutenzioni dei mezzi e attività con termine vicino, in un unico elenco ordinato per urgenza."
+        description="Documenti, manutenzioni dei mezzi e attività con termine vicino, in un unico elenco ordinato per urgenza."
       />
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <KpiCard label="Scadute" value={overdue} icon={CalendarClock} tone={overdue ? "danger" : "neutral"} emphasis={overdue > 0} hint="Da gestire subito" />
-        <KpiCard label="Entro 7 giorni" value={week} icon={CalendarClock} tone={week ? "warning" : "neutral"} hint="Da pianificare questa settimana" />
-        <KpiCard label="Entro 30 giorni" value={month} icon={CalendarClock} tone="neutral" hint="Da tenere sotto controllo" />
-      </div>
+      <KpiStrip cols={3} label="Riepilogo delle scadenze">
+        <KpiStripItem label="Scadute" value={overdue} hint="Da gestire subito" tone={overdue ? "danger" : undefined} emphasis={overdue > 0} />
+        <KpiStripItem label="Entro 7 giorni" value={week} hint="Da pianificare questa settimana" tone={week ? "warning" : undefined} />
+        <KpiStripItem label="Entro 30 giorni" value={month} hint="Da tenere sotto controllo" />
+      </KpiStrip>
 
-      <FilterBar>
+      <FilterBar
+        activeCount={(kind !== ALL ? 1 : 0) + (horizon !== ALL ? 1 : 0)}
+        onReset={() => {
+          setKind(ALL);
+          setHorizon(ALL);
+        }}
+        summary={`${rows.length} ${rows.length === 1 ? "scadenza" : "scadenze"}`}
+      >
         <FilterSelect
           label="Tipo di scadenza"
           value={kind}
@@ -146,49 +153,69 @@ export function DeadlinesView() {
           options={(Object.keys(KIND) as Kind[]).filter((k) => k !== "manutenzione" || can("equipment.view")).map((k) => ({ value: k, label: KIND[k].label }))}
         />
         <FilterSelect label="Periodo" value={horizon} onChange={setHorizon} allLabel="Prossimi 60 giorni" options={HORIZONS} />
-        <p className="text-xs text-muted-foreground sm:ml-auto">{rows.length} scadenze</p>
       </FilterBar>
 
       {groups.length === 0 ? (
-        <EmptyState icon={CalendarClock} title="Nessuna scadenza nel periodo" description="Allarga il periodo o cambia il tipo di scadenza." className="rounded-lg border bg-card" />
+        <div className="rounded-lg border bg-card shadow-xs">
+          <EmptyState icon={CalendarClock} title="Nessuna scadenza nel periodo" description="Allarga il periodo o cambia il tipo di scadenza." />
+        </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-4 md:space-y-6">
           {groups.map((g) => {
             const b = bucket(g.items[0].days);
             return (
-              <SectionCard key={g.key} title={<span className="flex items-center gap-2">{b.label} <StatusBadge label={String(g.items.length)} tone={b.tone} dot={false} /></span>} contentClassName="p-0">
-                <ul className="divide-y">
+              <SectionCard
+                key={g.key}
+                id={`scadenze-${g.key}`}
+                title={
+                  <span className="flex items-center gap-2">
+                    {b.label}
+                    <StatusBadge label={String(g.items.length)} tone={b.tone} dot={false} className="h-5 px-1.5 tabular" />
+                  </span>
+                }
+                contentClassName="p-0"
+              >
+                <ListGroup>
                   {g.items.map((d) => {
                     const Icon = KIND[d.kind].icon;
                     return (
-                      <li key={d.id}>
-                        <Link
-                          href={d.href}
-                          className="flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                        >
-                          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-foreground">{d.title}</span>
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {KIND[d.kind].label} · {d.detail}
-                              {d.siteName && ` · ${d.siteName}`}
-                            </span>
+                      <ListRow
+                        key={d.id}
+                        href={d.href}
+                        leading={<Icon className="size-4 text-muted-foreground" aria-hidden />}
+                        title={d.title}
+                        meta={`${KIND[d.kind].label} · ${d.detail}${d.siteName ? ` · ${d.siteName}` : ""}`}
+                        trailing={
+                          <span className="hidden text-right md:block">
+                            <When days={d.days} className="justify-end" />
+                            <span className="block text-xs text-muted-foreground tabular">{formatDate(d.date)}</span>
                           </span>
-                          <span className="shrink-0 text-right">
-                            <span className={cn("block text-xs font-semibold", d.days < 0 ? "text-danger" : d.days <= 7 ? "text-warning" : "text-foreground")}>{whenLabel(d.days)}</span>
-                            <span className="tabular block text-xs text-muted-foreground">{formatDate(d.date)}</span>
-                          </span>
-                          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                        </Link>
-                      </li>
+                        }
+                      >
+                        <span className="mt-1 flex items-center gap-1.5 text-xs md:hidden">
+                          <When days={d.days} />
+                          <span className="text-muted-foreground tabular">· {formatDate(d.date)}</span>
+                        </span>
+                      </ListRow>
                     );
                   })}
-                </ul>
+                </ListGroup>
               </SectionCard>
             );
           })}
         </div>
       )}
     </>
+  );
+}
+
+/** Quando scade: testo e colore, più l'icona di allarme per quelle già scadute (mai solo colore). */
+function When({ days, className }: { days: number; className?: string }) {
+  const overdue = days < 0;
+  return (
+    <span className={cn("flex items-center gap-1 text-xs font-semibold", overdue ? "text-danger" : days <= 7 ? "text-warning" : "text-foreground", className)}>
+      {overdue && <AlertCircle className="size-3.5 shrink-0" aria-hidden />}
+      {whenLabel(days)}
+    </span>
   );
 }

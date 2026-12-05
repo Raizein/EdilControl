@@ -6,13 +6,15 @@ import { useSearchParams } from "next/navigation";
 import { ClipboardList, ClipboardPen, Inbox } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FilterBar, FilterSelect, ALL } from "@/components/shared/filters";
+import { CountBadge } from "@/components/shared/status-badge";
 import { WorkEntryCard } from "@/components/lavori-operai/work-entry-card";
 import { importableWorkEntries, visibleWorkEntries, workerEntryState } from "@/features/worker/service";
 import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
+import { cn } from "@/lib/utils";
 import type { WorkEntryStatus } from "@/types/domain";
 
 const TABS: { key: WorkEntryStatus; label: string; empty: string }[] = [
@@ -66,7 +68,7 @@ export function WorkEntriesView() {
           title="I miei lavori registrati"
           description="Qui vedi se il capocantiere ha controllato i lavori che hai inviato."
           actions={
-            <Button asChild size="lg" className="w-full sm:w-auto">
+            <Button asChild size="lg">
               <Link href="/lavoro">
                 <ClipboardPen /> Registra lavoro
               </Link>
@@ -79,11 +81,11 @@ export function WorkEntriesView() {
           </p>
         )}
         {all.length === 0 ? (
-          <div className="rounded-lg border bg-card">
+          <div className="rounded-lg border bg-card shadow-xs">
             <EmptyState icon={Inbox} title="Non hai ancora registrato lavori" description="Quando registri un lavoro lo trovi qui con il suo stato." />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {[...all]
               .sort((a, b) => Number(workerEntryState(b) === "da_correggere") - Number(workerEntryState(a) === "da_correggere") || b.createdAt.localeCompare(a.createdAt))
               .map((w) => (
@@ -103,14 +105,10 @@ export function WorkEntriesView() {
       <PageHeader
         eyebrow="Operatività"
         title="Lavori degli operai"
-        description={
-          <>
-            {pendingTotal === 0 ? "Nessun lavoro da verificare." : pendingTotal === 1 ? "1 lavoro da verificare." : `${pendingTotal} lavori da verificare.`} Confermare un lavoro non scarica il magazzino e non conta le ore: succede solo con il rapportino.
-          </>
-        }
+        description="Confermare un lavoro non scarica il magazzino e non conta le ore: succede solo con il rapportino."
         actions={
           importable.length > 0 && (
-            <Button asChild size="lg" className="w-full sm:w-auto">
+            <Button asChild>
               <Link href={`/rapportini/nuovo?cantiere=${reportSite}&lavori=${importable.map((w) => w.id).join(",")}`}>
                 <ClipboardList /> Rapportino con {importable.length === 1 ? "1 lavoro confermato" : `${importable.length} lavori confermati`}
               </Link>
@@ -119,16 +117,25 @@ export function WorkEntriesView() {
         }
       />
 
-      <FilterBar>
+      <FilterBar
+        summary={pendingTotal === 0 ? "Nessun lavoro da verificare" : pendingTotal === 1 ? "1 lavoro da verificare in totale" : `${pendingTotal} lavori da verificare in totale`}
+      >
         {sites.length > 1 && <FilterSelect label="Cantiere" value={site} onChange={setSite} allLabel="Tutti i cantieri" options={sites.map((s) => ({ value: s.id, label: s.name }))} />}
         <FilterSelect label="Operaio" value={worker} onChange={setWorker} allLabel="Tutti gli operai" options={authors.map((u) => ({ value: u.id, label: u.fullName }))} />
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <label htmlFor="filtro-data" className="sr-only">
             Data del lavoro
           </label>
-          <Input id="filtro-data" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-9 w-full sm:w-44" aria-label="Data del lavoro" />
+          <Input
+            id="filtro-data"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className={cn("min-w-0 flex-1 bg-card shadow-xs sm:w-44 sm:flex-none", date && "border-navy/70 bg-navy-soft/60 text-navy")}
+            aria-label="Data del lavoro"
+          />
           {date && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setDate("")}>
+            <Button type="button" variant="ghost" onClick={() => setDate("")} className="shrink-0 text-muted-foreground-strong">
               Tutte le date
             </Button>
           )}
@@ -136,43 +143,32 @@ export function WorkEntriesView() {
       </FilterBar>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as WorkEntryStatus)} className="gap-4">
-        <div className="scrollbar-thin -mx-3 overflow-x-auto px-3 md:mx-0 md:px-0">
-          <TabsList className="w-max" aria-label="Stato delle registrazioni">
-            {TABS.map((t) => (
-              <TabsTrigger key={t.key} value={t.key} className="gap-1.5 px-3">
-                {t.label}
-                <span
-                  className={
-                    t.key === "da_verificare" && counts[t.key] > 0
-                      ? "tabular rounded-full bg-amber px-1.5 text-xs font-semibold text-navy"
-                      : "tabular rounded-full bg-muted px-1.5 text-xs font-medium text-muted-foreground-strong"
-                  }
-                >
-                  {counts[t.key]}
-                </span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+        <TabsList aria-label="Stato delle registrazioni">
+          {TABS.map((t) => (
+            <TabsTrigger key={t.key} value={t.key}>
+              {t.label}
+              <CountBadge value={counts[t.key]} strong={t.key === "da_verificare" && counts[t.key] > 0} />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={tab}>
+          {rows.length === 0 ? (
+            <div className="rounded-lg border bg-card shadow-xs">
+              <EmptyState
+                icon={Inbox}
+                title={current.empty}
+                description={all.length === 0 ? "Quando un operaio usa «Registra lavoro» la registrazione compare qui." : undefined}
+              />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {rows.map((w) => (
+                <WorkEntryCard key={w.id} db={db} entry={w} perspective="staff" />
+              ))}
+            </div>
+          )}
+        </TabsContent>
       </Tabs>
-
-      <div className="mt-4" role="region" aria-label={current.label}>
-        {rows.length === 0 ? (
-          <div className="rounded-lg border bg-card">
-            <EmptyState
-              icon={Inbox}
-              title={current.empty}
-              description={all.length === 0 ? "Quando un operaio usa «Registra lavoro» la registrazione compare qui." : undefined}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {rows.map((w) => (
-              <WorkEntryCard key={w.id} db={db} entry={w} perspective="staff" />
-            ))}
-          </div>
-        )}
-      </div>
     </>
   );
 }

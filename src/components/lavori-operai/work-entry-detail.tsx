@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/shared/page-header";
-import { SectionCard } from "@/components/shared/section-card";
+import { InfoItem, SectionCard } from "@/components/shared/section-card";
+import { InlineNote } from "@/components/shared/inline-note";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PhotoGallery } from "@/components/shared/photos";
 import { Field } from "@/components/shared/form-field";
@@ -19,6 +21,7 @@ import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
 import { userName } from "@/lib/domain/core";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { formatDate, formatDateTime, formatQty } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 import type { PhotoRecord, WorkEntry } from "@/types/domain";
 
 function CorrectionDialog({ entry }: { entry: WorkEntry }) {
@@ -50,7 +53,7 @@ function CorrectionDialog({ entry }: { entry: WorkEntry }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="lg">
+        <Button variant="outline">
           <Undo2 /> Richiedi correzione
         </Button>
       </DialogTrigger>
@@ -105,8 +108,15 @@ export function WorkEntryDetail({ id }: { id: string }) {
   const photos = entry.photoIds.map((pid) => db.photos.find((p) => p.id === pid)).filter((p): p is PhotoRecord => Boolean(p));
   const state = workerEntryState(entry);
   const isAuthor = entry.authorId === user.id;
+  const lines = entry.materials.map((m) => {
+    const p = db.products.find((x) => x.id === m.productId);
+    const available = entry.warehouseId ? stockFromIndex(stock, m.productId, entry.warehouseId) : null;
+    return { m, p, available, short: available !== null && available < m.quantity };
+  });
 
   const confirm = () => run(confirmWorkEntry, { id: entry.id }, { success: "Lavoro confermato: ora puoi usarlo nel rapportino" }).ok;
+  // Azione della fase di verifica: su smartphone in una barra fissa in basso, da desktop nella testata.
+  const phase = !reviewer ? null : entry.status === "da_verificare" ? "conferma" : entry.status === "verificato" && !report ? "rapportino" : null;
 
   return (
     <>
@@ -116,92 +126,15 @@ export function WorkEntryDetail({ id }: { id: string }) {
         title={`Lavoro ${entry.number}`}
         description={activity?.title}
         meta={user.role === "operaio" ? <StatusBadge def={WORKER_ENTRY_STATE[state]} /> : <StatusBadge def={WORK_ENTRY_STATUS[entry.status]} />}
-      />
-
-      {entry.status === "da_correggere" && (
-        <div className="mb-4 rounded-lg border border-danger/25 bg-danger-soft p-4 text-sm">
-          <p className="font-semibold text-danger">Correzione richiesta</p>
-          <p className="mt-0.5">{entry.correctionReason}</p>
-          {isAuthor && (
-            <Button asChild className="mt-3">
-              <Link href={`/lavoro?modifica=${entry.id}`}>Correggi e invia di nuovo</Link>
-            </Button>
-          )}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-2">
-          <SectionCard title="Cosa è stato fatto">
-            <p className="text-sm whitespace-pre-line">{entry.description}</p>
-            {entry.notes && (
-              <div className="mt-4 rounded-md border border-warning/25 bg-warning-soft px-3 py-2 text-sm">
-                <p className="flex items-center gap-1 text-xs font-semibold text-warning">
-                  <MessageSquareWarning className="size-3.5" aria-hidden /> Note e problemi segnalati
-                </p>
-                <p className="mt-0.5 whitespace-pre-line">{entry.notes}</p>
-              </div>
-            )}
-          </SectionCard>
-
-          <SectionCard
-            title="Materiali dichiarati"
-            description={entry.materials.length ? `Presi da: ${warehouse?.name ?? "magazzino non indicato"}` : undefined}
-            contentClassName="p-0"
-          >
-            {entry.materials.length === 0 ? (
-              <p className="px-4 py-4 text-sm text-muted-foreground">Nessun materiale dichiarato.</p>
-            ) : (
-              <table className="w-full text-sm">
-                <caption className="sr-only">Materiali dichiarati dall&apos;operaio</caption>
-                <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground-strong">
-                    <th scope="col" className="px-4 py-2 font-medium">Materiale</th>
-                    <th scope="col" className="px-4 py-2 text-right font-medium">Quantità</th>
-                    {reviewer && <th scope="col" className="hidden px-4 py-2 text-right font-medium sm:table-cell">In magazzino ora</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {entry.materials.map((m) => {
-                    const p = db.products.find((x) => x.id === m.productId);
-                    const available = entry.warehouseId ? stockFromIndex(stock, m.productId, entry.warehouseId) : null;
-                    return (
-                      <tr key={m.id}>
-                        <td className="px-4 py-2.5">
-                          <span className="font-medium">{p?.name ?? "Prodotto non trovato"}</span>
-                          {p && <span className="block text-xs text-muted-foreground">{p.sku}</span>}
-                        </td>
-                        <td className="tabular px-4 py-2.5 text-right">{p ? formatQty(m.quantity, p.unit) : m.quantity}</td>
-                        {reviewer && (
-                          <td className={`tabular hidden px-4 py-2.5 text-right sm:table-cell ${available !== null && available < m.quantity ? "font-medium text-danger" : ""}`}>
-                            {p && available !== null ? formatQty(available, p.unit) : "—"}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-            <p className="flex items-start gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
-              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Dichiarazione dell&apos;operaio: il magazzino viene scaricato solo all&apos;invio del rapportino che usa questa registrazione.
-            </p>
-          </SectionCard>
-
-          <SectionCard title={`Fotografie (${photos.length})`}>
-            <PhotoGallery photos={photos} empty={<p className="text-sm text-muted-foreground">Nessuna foto allegata.</p>} />
-          </SectionCard>
-        </div>
-
-        <div className="grid min-w-0 content-start grid-cols-1 gap-4">
-          {reviewer && (
-            <SectionCard title="Verifica">
-              {entry.status === "da_verificare" && (
-                <div className="grid gap-2">
+        actions={
+          phase && (
+            <>
+              <CorrectionDialog entry={entry} />
+              <StickyActionBar>
+                {phase === "conferma" ? (
                   <ConfirmDialog
                     trigger={
-                      <Button size="lg">
+                      <Button className="flex-1">
                         <CheckCircle2 /> Conferma lavoro
                       </Button>
                     }
@@ -210,74 +143,190 @@ export function WorkEntryDetail({ id }: { id: string }) {
                     confirmLabel="Conferma"
                     onConfirm={confirm}
                   />
-                  <CorrectionDialog entry={entry} />
-                </div>
-              )}
-              {entry.status === "verificato" && !report && (
-                <div className="grid gap-2">
-                  <p className="text-sm">Confermato. Puoi usarlo per compilare il rapportino del cantiere.</p>
-                  <Button asChild size="lg">
+                ) : (
+                  <Button asChild className="flex-1">
                     <Link href={`/rapportini/nuovo?cantiere=${entry.siteId}&lavori=${entry.id}`}>
                       <ClipboardList /> Usa nel rapportino
                     </Link>
                   </Button>
-                  <CorrectionDialog entry={entry} />
-                </div>
+                )}
+              </StickyActionBar>
+            </>
+          )
+        }
+      />
+
+      <div className={cn("space-y-4 md:space-y-6", phase && "pb-20 lg:pb-0")}>
+        {entry.status === "da_correggere" && (
+          <InlineNote
+            tone="danger"
+            icon={Undo2}
+            title="Correzione richiesta"
+            action={
+              isAuthor && (
+                <Button asChild className="w-full sm:w-auto">
+                  <Link href={`/lavoro?modifica=${entry.id}`}>Correggi e invia di nuovo</Link>
+                </Button>
+              )
+            }
+          >
+            {entry.correctionReason}
+          </InlineNote>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 content-start gap-4 xl:col-span-2">
+            <SectionCard title="Cosa è stato fatto">
+              <p className="text-sm whitespace-pre-line">{entry.description}</p>
+              {entry.notes && (
+                <InlineNote tone="warning" icon={MessageSquareWarning} title="Note e problemi segnalati" className="mt-4">
+                  <p className="whitespace-pre-line">{entry.notes}</p>
+                </InlineNote>
               )}
-              {report && (
-                <p className="text-sm">
-                  Usato nel rapportino{" "}
-                  <Link href={`/rapportini/${report.id}`} className="font-medium text-navy underline underline-offset-2">
-                    {report.number}
-                  </Link>
-                  . Per modificarlo, toglilo prima dal rapportino.
-                </p>
+            </SectionCard>
+
+            <SectionCard
+              title="Materiali dichiarati"
+              description={entry.materials.length ? `Presi da: ${warehouse?.name ?? "magazzino non indicato"}` : undefined}
+              contentClassName="p-0"
+            >
+              {entry.materials.length === 0 ? (
+                <p className="px-4 py-4 text-sm text-muted-foreground md:px-5">Nessun materiale dichiarato.</p>
+              ) : (
+                <>
+                  {/* Da tablet: tabella. */}
+                  <div className="hidden md:block">
+                    <table className="w-full text-sm">
+                      <caption className="sr-only">Materiali dichiarati dall&apos;operaio</caption>
+                      <thead>
+                        <tr className="border-b bg-surface-subtle/80 text-left text-xs font-semibold text-muted-foreground-strong">
+                          <th scope="col" className="h-10 px-5">Materiale</th>
+                          <th scope="col" className={cn("h-10 text-right", reviewer ? "px-3" : "pr-5 pl-3")}>Quantità</th>
+                          {reviewer && <th scope="col" className="h-10 pr-5 pl-3 text-right">In magazzino ora</th>}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {lines.map(({ m, p, available, short }) => (
+                          <tr key={m.id}>
+                            <td className="px-5 py-2.5">
+                              <span className="font-medium text-foreground">{p?.name ?? "Prodotto non trovato"}</span>
+                              {p && <span className="block text-xs text-muted-foreground">{p.sku}</span>}
+                            </td>
+                            <td className={cn("py-2.5 text-right tabular", reviewer ? "px-3" : "pr-5 pl-3")}>{p ? formatQty(m.quantity, p.unit) : m.quantity}</td>
+                            {reviewer && (
+                              <td className={cn("py-2.5 pr-5 pl-3 text-right tabular", short && "font-medium text-danger")}>
+                                {p && available !== null ? formatQty(available, p.unit) : "—"}
+                                {short && <span className="block text-xs">Non sufficiente</span>}
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {/* Smartphone: una riga per materiale. */}
+                  <ul className="divide-y md:hidden" aria-label="Materiali dichiarati dall'operaio">
+                    {lines.map(({ m, p, available, short }) => (
+                      <li key={m.id} className="px-4 py-3">
+                        <p className="text-sm font-medium text-foreground">{p?.name ?? "Prodotto non trovato"}</p>
+                        <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                          <div className="flex min-w-0 gap-1">
+                            <dt className="text-muted-foreground">Quantità</dt>
+                            <dd className="font-medium text-foreground tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</dd>
+                          </div>
+                          {reviewer && (
+                            <div className="flex min-w-0 gap-1">
+                              <dt className="text-muted-foreground">In magazzino</dt>
+                              <dd className={cn("tabular", short ? "font-medium text-danger" : "text-foreground")}>
+                                {p && available !== null ? formatQty(available, p.unit) : "—"}
+                                {short && " · non basta"}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
-              {entry.status === "da_correggere" && <p className="text-sm text-muted-foreground">In attesa della correzione dell&apos;operaio.</p>}
+              <p className="flex items-start gap-2 border-t px-4 py-3 text-xs text-muted-foreground md:px-5">
+                <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                Dichiarazione dell&apos;operaio: il magazzino viene scaricato solo all&apos;invio del rapportino che usa questa registrazione.
+              </p>
             </SectionCard>
-          )}
 
-          {!reviewer && report && (
-            <SectionCard title="Rapportino">
-              <p className="text-sm">Il lavoro è stato inserito nel rapportino {report.number} del {formatDate(report.date)}.</p>
+            <SectionCard title={`Fotografie (${photos.length})`}>
+              <PhotoGallery photos={photos} empty={<p className="text-sm text-muted-foreground">Nessuna foto allegata.</p>} />
             </SectionCard>
-          )}
+          </div>
 
-          <SectionCard title="Riepilogo">
-            <dl className="grid grid-cols-1 gap-3 text-sm">
-              {[
-                ["Operaio", userName(db, entry.authorId)],
-                ["Cantiere", site?.name ?? "—"],
-                ["Attività", activity?.title ?? "—"],
-                ["Inviato il", formatDateTime(entry.createdAt)],
-                ["Ore dichiarate", `${entry.hours.toLocaleString("it-IT")} h`],
-                ["Avanzamento", `${entry.progressBefore}% → ${entry.progressAfter}%`],
-                ["Materiali", entry.materials.length ? `${entry.materials.length}` : "Nessuno"],
-              ].map(([k, v]) => (
-                <div key={k} className="flex items-start justify-between gap-3">
-                  <dt className="text-muted-foreground-strong">{k}</dt>
-                  <dd className="text-right font-medium">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </SectionCard>
+          <div className="grid min-w-0 grid-cols-1 content-start gap-4">
+            {reviewer && (
+              <SectionCard title="Verifica">
+                {entry.status === "da_verificare" && (
+                  <p className="text-sm">Controlla descrizione, ore, materiali e foto, poi conferma il lavoro o chiedi una correzione all&apos;operaio.</p>
+                )}
+                {entry.status === "verificato" && !report && <p className="text-sm">Confermato. Puoi usarlo per compilare il rapportino del cantiere.</p>}
+                {report && (
+                  <p className="text-sm">
+                    Usato nel rapportino{" "}
+                    <Link href={`/rapportini/${report.id}`} className="font-medium text-navy underline underline-offset-2">
+                      {report.number}
+                    </Link>
+                    . Per modificarlo, toglilo prima dal rapportino.
+                  </p>
+                )}
+                {entry.status === "da_correggere" && <p className="text-sm text-muted-foreground">In attesa della correzione dell&apos;operaio.</p>}
+              </SectionCard>
+            )}
 
-          <SectionCard title="Storico della verifica">
-            <ol className="grid gap-3">
-              {[...entry.reviews].reverse().map((r, i) => (
-                <li key={`${r.at}-${i}`} className="border-l-2 border-muted pl-3">
-                  <p className="text-sm font-medium">
-                    {WORK_ENTRY_REVIEW_ACTION[r.action]}
-                    {r.action === "usata_nel_rapportino" || r.action === "scollegata_dal_rapportino" ? ` ${r.note}` : ""}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {userName(db, r.userId)} · <time dateTime={r.at}>{formatDateTime(r.at)}</time>
-                  </p>
-                  {r.note && r.action !== "usata_nel_rapportino" && r.action !== "scollegata_dal_rapportino" && <p className="mt-0.5 text-sm">{r.note}</p>}
-                </li>
-              ))}
-            </ol>
-          </SectionCard>
+            {!reviewer && report && (
+              <SectionCard title="Rapportino">
+                <p className="text-sm">Il lavoro è stato inserito nel rapportino {report.number} del {formatDate(report.date)}.</p>
+              </SectionCard>
+            )}
+
+            <SectionCard title="Riepilogo">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+                <InfoItem label="Operaio">{userName(db, entry.authorId)}</InfoItem>
+                <InfoItem label="Inviato il">
+                  <span className="tabular">{formatDateTime(entry.createdAt)}</span>
+                </InfoItem>
+                <InfoItem label="Cantiere" className="col-span-2">
+                  {site?.name ?? "—"}
+                </InfoItem>
+                <InfoItem label="Attività" className="col-span-2">
+                  {activity?.title ?? "—"}
+                </InfoItem>
+                <InfoItem label="Ore dichiarate">
+                  <span className="tabular">{entry.hours.toLocaleString("it-IT")} h</span>
+                </InfoItem>
+                <InfoItem label="Avanzamento">
+                  <span className="tabular">
+                    {entry.progressBefore}% → {entry.progressAfter}%
+                  </span>
+                </InfoItem>
+                <InfoItem label="Materiali">{entry.materials.length ? `${entry.materials.length}` : "Nessuno"}</InfoItem>
+              </dl>
+            </SectionCard>
+
+            <SectionCard title="Storico della verifica">
+              <ol className="grid gap-3">
+                {[...entry.reviews].reverse().map((r, i) => (
+                  <li key={`${r.at}-${i}`} className="border-l-2 border-border pl-3">
+                    <p className="text-sm font-medium">
+                      {WORK_ENTRY_REVIEW_ACTION[r.action]}
+                      {r.action === "usata_nel_rapportino" || r.action === "scollegata_dal_rapportino" ? ` ${r.note}` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {userName(db, r.userId)} · <time dateTime={r.at}>{formatDateTime(r.at)}</time>
+                    </p>
+                    {r.note && r.action !== "usata_nel_rapportino" && r.action !== "scollegata_dal_rapportino" && <p className="mt-0.5 text-sm">{r.note}</p>}
+                  </li>
+                ))}
+              </ol>
+            </SectionCard>
+          </div>
         </div>
       </div>
     </>

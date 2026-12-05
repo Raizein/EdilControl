@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared/page-header";
 import { Field, FormSection } from "@/components/shared/form-field";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Combobox } from "@/components/shared/combobox";
 import { AccessDenied, NotFoundState } from "@/components/shared/misc";
 import { orderSchema, type OrderInput } from "@/lib/validation/schemas";
@@ -108,7 +109,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
               )}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Data ordine" required error={e.orderDate?.message} htmlFor="o-date">
               <Input id="o-date" type="date" {...register("orderDate")} aria-invalid={Boolean(e.orderDate)} />
             </Field>
@@ -119,14 +120,14 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
         </div>
       </FormSection>
 
-      <FormSection title="Righe ordine" description={`Totale ordine: ${formatCurrency(total)} (IVA esclusa, importi dimostrativi)`}>
+      <FormSection title="Righe ordine" description="Prezzi IVA esclusa, importi dimostrativi. I prodotti abituali del fornitore scelto compaiono per primi.">
         <ul className="grid grid-cols-1 gap-3">
           {items.fields.map((f, i) => {
             const product = db.products.find((p) => p.id === watched?.[i]?.productId);
             const line = watched?.[i];
             const amount = line && Number.isFinite(line.quantity) && Number.isFinite(line.unitPrice) ? line.quantity * line.unitPrice : 0;
             return (
-              <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
+              <li key={f.id} className="grid grid-cols-1 gap-3 rounded-md border bg-surface-subtle/60 p-3">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <Controller
@@ -152,7 +153,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
                     <Trash2 className="text-muted-foreground" />
                   </Button>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_9rem_1fr]">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8rem_9rem_1fr]">
                   <div>
                     <div className="relative">
                       <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantity)} />
@@ -167,15 +168,21 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
                     </div>
                     {e.items?.[i]?.unitPrice && <p className="mt-1 text-xs text-danger">{e.items[i]?.unitPrice?.message}</p>}
                   </div>
-                  <p className="col-span-2 self-center text-right text-sm font-medium tabular sm:col-span-1">{formatCurrency(amount)}</p>
+                  <p className="col-span-2 self-center text-right text-sm font-medium text-foreground tabular sm:col-span-1">
+                    <span className="mr-1.5 text-xs font-normal text-muted-foreground sm:sr-only">Importo riga</span>
+                    {formatCurrency(amount)}
+                  </p>
                 </div>
               </li>
             );
           })}
         </ul>
         {e.items?.message && <p className="text-xs font-medium text-danger" role="alert">{e.items.message}</p>}
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <Button type="button" variant="outline" onClick={() => items.append({ productId: "", quantity: Number.NaN, unitPrice: Number.NaN })}><Plus /> Aggiungi riga</Button>
+          <p className="text-sm text-muted-foreground">
+            Totale ordine <span className="ml-1 text-base font-semibold text-navy tabular">{formatCurrency(total)}</span>
+          </p>
         </div>
       </FormSection>
 
@@ -183,12 +190,10 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Es. consegna con gru, scarico a cura del fornitore" />
       </FormSection>
 
-      <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-        <div className="flex gap-2 lg:justify-end">
-          <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
-          <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting}>{order ? "Salva modifiche" : "Crea ordine (bozza)"}</Button>
-        </div>
-      </div>
+      <StickyActionBar className="lg:[&>div]:justify-end">
+        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
+        <Button type="submit" size="lg" className="flex-[2] lg:flex-none" disabled={formState.isSubmitting}>{order ? "Salva modifiche" : "Crea ordine (bozza)"}</Button>
+      </StickyActionBar>
     </form>
   );
 }

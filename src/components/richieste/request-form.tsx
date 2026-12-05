@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared/page-header";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Field, FormSection } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
 import { AccessDenied, NotFoundState } from "@/components/shared/misc";
@@ -126,7 +127,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
             {items.fields.map((f, i) => {
               const product = db.products.find((p) => p.id === watched?.[i]?.productId);
               return (
-                <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
+                <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-surface-subtle p-3">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <Controller
@@ -169,12 +170,10 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
           <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Es. consegna in cantiere entro le 8, accesso dal cancello laterale" />
         </FormSection>
 
-        <div className="bottom-mobile-nav fixed inset-x-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-          <div className="flex gap-2 lg:justify-end">
-            <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
-            <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> {editing ? "Salva modifiche" : "Invia richiesta"}</Button>
-          </div>
-        </div>
+        <StickyActionBar className="lg:[&>div]:justify-end">
+          <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
+          <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> {editing ? "Salva modifiche" : "Invia richiesta"}</Button>
+        </StickyActionBar>
       </form>
     </>
   );

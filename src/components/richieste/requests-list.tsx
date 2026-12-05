@@ -3,14 +3,15 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { PackagePlus } from "lucide-react";
+import { PackagePlus, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { ALL, FilterBar, FilterSelect, SearchInput } from "@/components/shared/filters";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { StatusBadge, TONE_TEXT } from "@/components/shared/status-badge";
+import { StatTile } from "@/components/shared/stat-tile";
 import { EmptyState } from "@/components/shared/empty-state";
-import { AccessDenied, Mono, ProgressBar } from "@/components/shared/misc";
+import { AccessDenied, ProgressBar } from "@/components/shared/misc";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { PRIORITY, REQUEST_STATUS } from "@/config/labels";
 import { userName } from "@/lib/domain/core";
@@ -20,8 +21,10 @@ import { cn } from "@/lib/utils";
 import type { MaterialRequest, Priority, RequestStatus } from "@/types/domain";
 
 const OPEN: RequestStatus[] = ["in_attesa", "approvata", "in_ordine", "parzialmente_consegnata"];
+const TO_DELIVER: RequestStatus[] = ["approvata", "in_ordine", "parzialmente_consegnata"];
 const STATUS_OPTIONS = [
   { value: "aperte", label: "Aperte (da gestire o consegnare)" },
+  { value: "da_consegnare", label: "Da consegnare (approvate, in ordine, parziali)" },
   ...(Object.keys(REQUEST_STATUS) as RequestStatus[]).map((s) => ({ value: s, label: REQUEST_STATUS[s].label })),
 ];
 const PRIORITY_ORDER: Priority[] = ["urgente", "alta", "media", "bassa"];
@@ -51,10 +54,12 @@ export function RequestsList() {
   const all = db.materialRequests.filter((r) => !visible || visible.has(r.siteId));
   const siteName = (id: string) => db.sites.find((s) => s.id === id)?.name ?? "—";
   const productName = (id: string) => db.products.find((p) => p.id === id)?.name ?? "";
+  const sites = [...new Set(all.map((r) => r.siteId))].map((id) => ({ value: id, label: siteName(id) }));
 
   const rows = all.filter((r) => {
     if (status === "aperte" && !OPEN.includes(r.status)) return false;
-    if (status !== ALL && status !== "aperte" && r.status !== status) return false;
+    if (status === "da_consegnare" && !TO_DELIVER.includes(r.status)) return false;
+    if (status !== ALL && status !== "aperte" && status !== "da_consegnare" && r.status !== status) return false;
     if (site !== ALL && r.siteId !== site) return false;
     if (priority !== ALL && r.priority !== priority) return false;
     if (q) {
@@ -65,25 +70,53 @@ export function RequestsList() {
   });
 
   const pending = all.filter((r) => r.status === "in_attesa").length;
-  const toDeliver = all.filter((r) => ["approvata", "in_ordine", "parzialmente_consegnata"].includes(r.status)).length;
+  const toDeliver = all.filter((r) => TO_DELIVER.includes(r.status)).length;
   const late = (r: MaterialRequest) => OPEN.includes(r.status) && isPastDate(r.neededBy, now);
+  const products = (r: MaterialRequest) => r.items.map((it) => productName(it.productId)).filter(Boolean).join(", ");
+  /** Priorità da segnalare anche nell'elenco su smartphone (alta e urgente). */
+  const pressing = (r: MaterialRequest) => r.priority === "urgente" || r.priority === "alta";
+
+  const activeCount = [status !== ALL, site !== ALL, priority !== ALL].filter(Boolean).length;
+  const resetFilters = () => {
+    setStatus(ALL);
+    setSite(ALL);
+    setPriority(ALL);
+  };
+  const noun = (n: number) => (n === 1 ? "richiesta" : "richieste");
+  const summary = rows.length === all.length ? `${all.length} ${noun(all.length)}` : `${rows.length} di ${all.length} ${noun(all.length)}`;
+  const filtered = activeCount > 0 || q !== "";
 
   const columns: Column<MaterialRequest>[] = [
-    { key: "number", header: "Numero", sortValue: (r) => r.number, cell: (r) => <Mono>{r.number}</Mono> },
-    { key: "date", header: "Data", sortValue: (r) => r.createdAt, cell: (r) => <span className="tabular">{formatDate(r.requestDate)}</span> },
     {
       key: "site",
       header: "Cantiere",
       sortValue: (r) => siteName(r.siteId),
       cell: (r) => (
-        <div className="min-w-0">
-          <p className="font-medium">{siteName(r.siteId)}</p>
-          <p className="truncate text-xs text-muted-foreground">{r.items.map((it) => productName(it.productId)).join(", ")}</p>
+        <div className="max-w-72 min-w-0 2xl:max-w-md">
+          <p className="truncate font-medium text-navy">{siteName(r.siteId)}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {r.number} · {products(r)}
+          </p>
         </div>
       ),
     },
-    { key: "requester", header: "Richiedente", sortValue: (r) => userName(db, r.requesterId), cell: (r) => <span className="text-sm">{userName(db, r.requesterId)}</span> },
-    { key: "needed", header: "Serve entro", sortValue: (r) => r.neededBy, cell: (r) => <span className={cn("tabular", late(r) && "font-medium text-danger")}>{formatDate(r.neededBy)}</span> },
+    { key: "date", header: "Data", sortValue: (r) => r.createdAt, cell: (r) => <span className="whitespace-nowrap tabular">{formatDate(r.requestDate)}</span> },
+    { key: "requester", header: "Richiedente", sortValue: (r) => userName(db, r.requesterId), cell: (r) => <span className="whitespace-nowrap">{userName(db, r.requesterId)}</span> },
+    {
+      key: "needed",
+      header: "Serve entro",
+      sortValue: (r) => r.neededBy,
+      cell: (r) =>
+        late(r) ? (
+          <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-danger tabular">
+            <TriangleAlert className="size-3.5" aria-hidden />
+            {formatDate(r.neededBy)}
+            <span className="sr-only"> (scaduta)</span>
+          </span>
+        ) : (
+          <span className="whitespace-nowrap tabular">{formatDate(r.neededBy)}</span>
+        ),
+    },
     { key: "priority", header: "Priorità", sortValue: (r) => PRIORITY_ORDER.indexOf(r.priority), cell: (r) => <StatusBadge def={PRIORITY[r.priority]} dot={false} /> },
     {
       key: "progress",
@@ -92,7 +125,7 @@ export function RequestsList() {
       className: "w-32",
       cell: (r) => (
         <div className="flex items-center gap-2">
-          <ProgressBar value={deliveryProgress(r)} tone={r.status === "consegnata" ? "success" : "navy"} className="w-14" />
+          <ProgressBar value={deliveryProgress(r)} tone={r.status === "consegnata" ? "success" : "navy"} className="w-14" label="Consegnato" />
           <span className="text-xs tabular">{Math.round(deliveryProgress(r))}%</span>
         </div>
       ),
@@ -100,59 +133,101 @@ export function RequestsList() {
     { key: "status", header: "Stato", sortValue: (r) => OPEN.indexOf(r.status), cell: (r) => <StatusBadge def={REQUEST_STATUS[r.status]} /> },
   ];
 
-  const chip = (label: string, value: number, filter: string, tone: string) => (
-    <button
-      type="button"
-      onClick={() => setStatus(status === filter ? ALL : filter)}
-      aria-pressed={status === filter}
-      className={cn("flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-left text-sm hover:border-navy/30", status === filter && "border-navy ring-1 ring-navy")}
-    >
-      <span className={cn("text-lg font-semibold tabular", value ? tone : "text-navy")}>{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </button>
-  );
+  const quick = [
+    { label: "In attesa di approvazione", value: pending, filter: "in_attesa", tone: pending ? ("warning" as const) : undefined },
+    { label: "Da consegnare", value: toDeliver, filter: "da_consegnare", tone: toDeliver ? ("info" as const) : undefined },
+  ];
 
   return (
     <>
       <PageHeader
         title="Richieste materiali"
-        description="L'approvazione non sposta materiale: la giacenza diminuisce solo quando la consegna al cantiere viene registrata."
+        description="L'approvazione non sposta materiale: la giacenza cambia solo quando si registra la consegna in cantiere."
         actions={
           can("requests.create") && (
-            <Button asChild><Link href="/richieste/nuova"><PackagePlus /> Nuova richiesta</Link></Button>
+            <Button asChild>
+              <Link href="/richieste/nuova">
+                <PackagePlus /> Nuova richiesta
+              </Link>
+            </Button>
           )
         }
       />
-      <div className="mb-3 flex flex-wrap gap-2">
-        {chip("in attesa di approvazione", pending, "in_attesa", "text-warning")}
-        {chip("da consegnare", toDeliver, "aperte", "text-info")}
+
+      <div role="group" aria-label="Filtri rapidi per stato" className="mb-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap md:gap-4">
+        {quick.map((t) => (
+          <StatTile
+            key={t.filter}
+            label={t.label}
+            value={t.value}
+            tone={t.tone}
+            pressed={status === t.filter}
+            onClick={() => setStatus(status === t.filter ? ALL : t.filter)}
+            className="sm:min-w-48"
+          />
+        ))}
       </div>
-      <FilterBar>
-        <SearchInput value={q} onChange={setQ} placeholder="Cerca numero, cantiere o prodotto…" className="sm:w-72" />
+
+      <FilterBar
+        search={<SearchInput value={q} onChange={setQ} placeholder="Cerca numero, cantiere o prodotto…" />}
+        activeCount={activeCount}
+        onReset={resetFilters}
+        summary={summary}
+        resultCount={rows.length}
+      >
         <FilterSelect label="Stato" value={status} onChange={setStatus} options={STATUS_OPTIONS} allLabel="Tutti gli stati" />
-        <FilterSelect label="Cantiere" value={site} onChange={setSite} options={[...new Set(all.map((r) => r.siteId))].map((id) => ({ value: id, label: siteName(id) }))} allLabel="Tutti i cantieri" />
+        {(sites.length > 1 || site !== ALL) && <FilterSelect label="Cantiere" value={site} onChange={setSite} options={sites} allLabel="Tutti i cantieri" />}
         <FilterSelect label="Priorità" value={priority} onChange={setPriority} options={PRIORITY_ORDER.map((p) => ({ value: p, label: PRIORITY[p].label }))} allLabel="Tutte le priorità" />
       </FilterBar>
+
       <DataTable
         rows={rows}
         columns={columns}
         rowKey={(r) => r.id}
         rowHref={(r) => `/richieste/${r.id}`}
         initialSort={{ key: "date", dir: "desc" }}
-        empty={<EmptyState title="Nessuna richiesta" description="Modifica i filtri o crea una nuova richiesta." />}
+        empty={
+          filtered ? (
+            <EmptyState
+              title="Nessuna richiesta con questi filtri"
+              description="Cambia la ricerca o azzera i filtri per vedere tutte le richieste."
+              action={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    resetFilters();
+                    setQ("");
+                  }}
+                >
+                  Azzera ricerca e filtri
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="Ancora nessuna richiesta"
+              description={can("requests.create") ? "Quando serve materiale in cantiere, crealo con «Nuova richiesta»." : "Le richieste di materiale dei cantieri compariranno qui."}
+            />
+          )
+        }
         mobileCard={(r) => (
-          <div className="space-y-1.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-semibold text-navy">{siteName(r.siteId)}</p>
-                <p className="text-xs text-muted-foreground"><Mono>{r.number}</Mono> · {userName(db, r.requesterId)}</p>
-              </div>
+          <div className="space-y-1">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-semibold text-navy">{siteName(r.siteId)}</p>
               <StatusBadge def={REQUEST_STATUS[r.status]} />
             </div>
-            <p className="line-clamp-2 text-sm">{r.items.map((it) => productName(it.productId)).join(", ")}</p>
-            <div className="flex items-center gap-2">
-              <ProgressBar value={deliveryProgress(r)} className="flex-1" tone={r.status === "consegnata" ? "success" : "navy"} />
-              <span className={cn("text-xs", late(r) ? "font-medium text-danger" : "text-muted-foreground")}>entro {formatDate(r.neededBy)}</span>
+            <p className="truncate text-xs text-muted-foreground">
+              {products(r) || "Nessun prodotto"} · {userName(db, r.requesterId)} · {r.number}
+            </p>
+            <div className="flex items-center gap-2 text-xs">
+              <ProgressBar value={deliveryProgress(r)} tone={r.status === "consegnata" ? "success" : "navy"} className="w-14 shrink-0" label="Consegnato" />
+              <span className="text-muted-foreground tabular">{Math.round(deliveryProgress(r))}%</span>
+              <span className="ml-auto flex min-w-0 items-center gap-1">
+                {pressing(r) && <span className={cn("shrink-0 font-medium", TONE_TEXT[PRIORITY[r.priority].tone])}>{PRIORITY[r.priority].label} ·</span>}
+                <span className={cn("truncate tabular", late(r) ? "font-medium text-danger" : "text-muted-foreground")}>
+                  {late(r) ? `Scaduta il ${formatDate(r.neededBy)}` : `Entro ${formatDate(r.neededBy)}`}
+                </span>
+              </span>
             </div>
           </div>
         )}
