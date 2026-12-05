@@ -33,14 +33,8 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     next = addNotification(next, ctx, {
       type: "documento_scadenza",
       title: days < 0 ? `Documento scaduto: ${d.name}` : `Documento in scadenza: ${d.name}`,
-      message:
-        days < 0
-          ? `Scaduto il ${formatDate(d.expiryDate)}`
-          : days === 0
-            ? `Scade oggi (${formatDate(d.expiryDate)})`
-            : days === 1
-              ? `Scade domani (${formatDate(d.expiryDate)})`
-              : `Scade il ${formatDate(d.expiryDate)}, tra ${days} giorni`,
+      // Testo salvato una volta sola: solo date assolute, mai «oggi» o «domani».
+      message: days < 0 ? `Scaduto il ${formatDate(d.expiryDate)}` : `Scade il ${formatDate(d.expiryDate)}`,
       href: `/documenti?documento=${d.id}`,
       audience: ["admin"],
       siteId: d.siteId,
@@ -56,7 +50,7 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     next = addNotification(next, ctx, {
       type: "consegna_prevista",
       title: `Consegna prevista: ordine ${o.number}`,
-      message: `${supplier} · ${days === 0 ? "prevista per oggi" : days === 1 ? "prevista per domani" : `prevista il ${formatDate(o.expectedDate)}`}`,
+      message: `${supplier} · prevista il ${formatDate(o.expectedDate)}`,
       href: `/acquisti/${o.id}`,
       audience: ["admin"],
       siteId: o.siteId,

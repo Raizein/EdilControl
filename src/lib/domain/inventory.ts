@@ -163,7 +163,7 @@ export function applyMovements(
       skipped.push(existing);
       continue;
     }
-    if (seenKeys.has(d.operationKey)) throw new DomainError("Errore interno: operazione non registrata. Riprova.");
+    if (seenKeys.has(d.operationKey)) throw new DomainError("Errore interno: operazione non registrata. Ricarica la pagina e ripeti l'operazione.");
     seenKeys.add(d.operationKey);
 
     validateDraftStructure(db, d);

@@ -129,7 +129,8 @@ function AssistantConversation() {
     setDraft("");
     // Domanda inviata da un pulsante con la tastiera: il fuoco torna al campo (il pulsante può sparire).
     if (fromKeyboard) inputRef.current?.focus({ preventScroll: true });
-    const local = answerQuestion(db, user, text, new Date());
+    // Stessa data della risposta mostrata, così annuncio e card coincidono.
+    const local = answerQuestion(db, user, text, now);
 
     // Richiesta interrotta ancora aperta sul server: nessuna seconda chiamata in parallelo.
     if (busy.current) {
