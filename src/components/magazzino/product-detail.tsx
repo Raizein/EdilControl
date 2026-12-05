@@ -170,7 +170,7 @@ export function ProductDetail({ id }: { id: string }) {
             description="Saldo progressivo sulla giacenza totale (i trasferimenti tra magazzini non la modificano)."
             action={
               <Button variant="ghost" size="sm" onClick={exportCsv} disabled={ledger.length === 0}>
-                <Download /> CSV
+                <Download /> Esporta CSV
               </Button>
             }
             contentClassName="p-0"
@@ -231,7 +231,7 @@ export function ProductDetail({ id }: { id: string }) {
             </dl>
           </SectionCard>
 
-          <SectionCard title="Consumi per cantiere" description="Scarichi meno resi, da sempre." contentClassName="p-0">
+          <SectionCard title="Consumi per cantiere" description="Scarichi al netto dei resi, dal primo movimento." contentClassName="p-0">
             {siteRows.length === 0 ? (
               <EmptyState compact title="Nessun consumo registrato" />
             ) : (

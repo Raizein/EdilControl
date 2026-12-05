@@ -95,9 +95,9 @@ export function EmployeesList() {
     },
     { key: "site", header: "Cantiere attuale", sortValue: (e) => siteName(e.siteId), cell: (e) => <span className={e.siteId ? undefined : "text-muted-foreground"}>{siteName(e.siteId)}</span> },
     { key: "phone", header: "Telefono", cell: (e) => <span className="whitespace-nowrap tabular">{e.phone || "—"}</span> },
-    { key: "hours", header: "Ore 30 gg", align: "right", sortValue: (e) => hours30.get(e.id) ?? 0, cell: (e) => <span className="tabular">{formatNumber(hours30.get(e.id) ?? 0, 1)}</span> },
+    { key: "hours", header: "Ore ultimi 30 giorni", align: "right", sortValue: (e) => hours30.get(e.id) ?? 0, cell: (e) => <span className="tabular">{formatNumber(hours30.get(e.id) ?? 0, 1)}</span> },
     ...(showCost
-      ? [{ key: "cost", header: "Costo orario ind.", align: "right" as const, sortValue: (e: Employee) => e.hourlyCost, cell: (e: Employee) => <span className="tabular">{formatCurrency(e.hourlyCost)}</span> }]
+      ? [{ key: "cost", header: "Costo orario (stima)", align: "right" as const, sortValue: (e: Employee) => e.hourlyCost, cell: (e: Employee) => <span className="tabular">{formatCurrency(e.hourlyCost)}</span> }]
       : []),
     { key: "status", header: "Stato", sortValue: (e) => e.status, cell: (e) => <StatusBadge def={EMPLOYEE_STATUS[e.status]} /> },
   ];
@@ -153,7 +153,7 @@ export function EmployeesList() {
               {e.jobTitle} · {siteName(e.siteId)}
             </p>
             <p className="truncate text-xs text-muted-foreground tabular">
-              {formatNumber(hours30.get(e.id) ?? 0, 1)} h negli ultimi 30 gg
+              {formatNumber(hours30.get(e.id) ?? 0, 1)} h negli ultimi 30 giorni
               {e.phone ? ` · ${e.phone}` : ""}
             </p>
           </div>

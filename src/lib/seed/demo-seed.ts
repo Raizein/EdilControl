@@ -663,7 +663,7 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
     issues,
     photos: [...db.photos, { id: issuePhoto, siteId: SITE.villa, reportId: null, issueId: issues[0].id, caption: "Solaio bagno piano primo", fileName: `foto-dimostrativa-${photoN}.jpg`, sizeBytes: 0, width: null, height: null, storage: "placeholder", uploadedBy: USER.giuseppe, takenAt: at(-3, 10, 15), createdAt: at(-3, 10, 20) }],
   };
-  notify(issues[0].createdAt, { type: "segnalazione", title: "Segnalazione: infiltrazione solaio bagno", message: "Villa Rossi · severità alta · da Giuseppe Esposito", href: `/cantieri/${SITE.villa}?tab=panoramica`, audience: ["admin", "capocantiere"], siteId: SITE.villa });
+  notify(issues[0].createdAt, { type: "segnalazione", title: "Segnalazione: infiltrazione solaio bagno", message: "Villa Rossi · gravità alta · da Giuseppe Esposito", href: `/cantieri/${SITE.villa}?tab=panoramica`, audience: ["admin", "capocantiere"], siteId: SITE.villa });
   audit(issues[0].createdAt, USER.giuseppe, "segnalazione.creata", "site_issue", issues[0].id, "Aperta segnalazione: infiltrazione dal solaio bagno");
 
   // -------------------------------------------------------------------------

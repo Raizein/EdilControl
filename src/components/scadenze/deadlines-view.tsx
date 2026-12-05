@@ -126,7 +126,7 @@ export function DeadlinesView() {
   return (
     <>
       <PageHeader
-        eyebrow="Documenti"
+        eyebrow="Risorse"
         title="Scadenze"
         description="Documenti, manutenzioni dei mezzi e attività con termine vicino, in un unico elenco ordinato per urgenza."
       />

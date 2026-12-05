@@ -135,7 +135,7 @@ export function CostsView() {
     },
     { key: "budget", header: "Budget", align: "right", sortValue: (r) => r.c.budget, cell: (r) => money(r.c.budget) },
     { ...detail, key: "materials", header: "Materiali", align: "right", sortValue: (r) => r.c.materials, cell: (r) => money(r.c.materials) },
-    { ...detail, key: "labor", header: "Manodopera stim.", align: "right", sortValue: (r) => r.c.labor, cell: (r) => money(r.c.labor) },
+    { ...detail, key: "labor", header: "Manodopera (stima)", align: "right", sortValue: (r) => r.c.labor, cell: (r) => money(r.c.labor) },
     { ...detail, key: "suppliers", header: "Fornitori", align: "right", sortValue: (r) => r.c.suppliers, cell: (r) => money(r.c.suppliers) },
     { ...detail, key: "equipment", header: "Mezzi", align: "right", sortValue: (r) => r.c.equipment, cell: (r) => money(r.c.equipment) },
     { ...detail, key: "others", header: "Altri", align: "right", sortValue: (r) => r.c.others, cell: (r) => money(r.c.others) },
@@ -293,7 +293,7 @@ export function CostsView() {
         }
       />
 
-      <FilterBar summary={`${plural(rows.length, "cantiere", "cantieri")} · impegni sempre aggiornati agli ordini di oggi`}>
+      <FilterBar summary={`${plural(rows.length, "cantiere", "cantieri")} · impegni calcolati sugli ordini aperti a oggi`}>
         <PeriodSelect value={period} onChange={setPeriod} />
         <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
       </FilterBar>
@@ -392,7 +392,7 @@ export function CostsView() {
               </div>
               <div>
                 <dt className="font-semibold text-navy">Margini</dt>
-                <dd className="mt-0.5 text-muted-foreground">Previsto = importo contrattuale − budget. Proiettato = importo contrattuale − costi totali ÷ avanzamento dichiarato: proiezione lineare, calcolata solo su “Tutto il periodo”.</dd>
+                <dd className="mt-0.5 text-muted-foreground">Previsto = importo contrattuale − budget. Proiettato = importo contrattuale − costi totali ÷ avanzamento dichiarato: proiezione lineare, calcolata solo su «Tutto il periodo».</dd>
               </div>
             </dl>
             <p className="mt-4 flex gap-2 rounded-md border bg-surface-subtle px-3 py-2.5 text-xs text-muted-foreground-strong">
@@ -434,7 +434,7 @@ export function CostsView() {
             columns={expenseColumns}
             rowKey={(x) => x.id}
             initialSort={{ key: "date", dir: "desc" }}
-            empty={<EmptyState compact title="Nessuna spesa nel periodo" description={canManage ? "Usa “Nuova spesa” per registrarne una." : undefined} />}
+            empty={<EmptyState compact title="Nessuna spesa nel periodo" description={canManage ? "Usa «Nuova spesa» per registrarne una." : undefined} />}
             mobileCard={(x) => (
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1 space-y-1">
@@ -499,7 +499,7 @@ function TotalItem({ label, value, strong }: { label: string; value: number | nu
 /** Azioni di riga della spesa: l'eliminazione sta nel menu ⋯, con il testo, e chiede conferma. */
 function ExpenseActions({ expense, onDelete }: { expense: Expense; onDelete: () => boolean }) {
   return (
-    <MoreActions label={`Azioni per la spesa “${expense.description}”`}>
+    <MoreActions label={`Azioni per la spesa «${expense.description}»`}>
       <ConfirmDialog
         trigger={
           <DropdownMenuItem variant="destructive" onSelect={(e) => e.preventDefault()}>
@@ -507,7 +507,7 @@ function ExpenseActions({ expense, onDelete }: { expense: Expense; onDelete: () 
           </DropdownMenuItem>
         }
         title="Eliminare la spesa?"
-        description={`“${expense.description}” (${formatCurrency(expense.amount)}) verrà rimossa dai costi del cantiere. L'operazione resta nello storico attività.`}
+        description={`«${expense.description}» (${formatCurrency(expense.amount)}) verrà rimossa dai costi del cantiere. L'eliminazione resta nel registro delle operazioni.`}
         confirmLabel="Elimina"
         destructive
         onConfirm={onDelete}

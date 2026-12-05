@@ -96,7 +96,7 @@ export function SitesList() {
         </div>
       ),
     },
-    { key: "city", header: "Località", sortValue: (r) => r.site.city, cell: (r) => <span className="text-sm">{r.site.city}</span> },
+    { key: "city", header: "Città", sortValue: (r) => r.site.city, cell: (r) => <span className="text-sm">{r.site.city}</span> },
     { key: "status", header: "Stato", sortValue: (r) => statusDef(r).label, cell: (r) => <StatusBadge def={statusDef(r)} /> },
     {
       key: "progress",
@@ -191,7 +191,7 @@ export function SitesList() {
               <ProgressBar value={r.site.progress} tone={r.late ? "danger" : "navy"} className="flex-1" label={`Avanzamento ${r.site.name}`} />
               <span className="text-xs font-medium tabular">{r.site.progress}%</span>
               <span className={cn("shrink-0 text-xs tabular", r.late ? "font-medium text-danger" : "text-muted-foreground")}>
-                Fine {formatDate(r.site.expectedEndDate)}
+                Fine prevista {formatDate(r.site.expectedEndDate)}
               </span>
             </div>
           </div>

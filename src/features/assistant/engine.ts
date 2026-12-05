@@ -214,8 +214,8 @@ function answerActiveSites(ctx: Ctx): AssistantAnswer {
     "Cantieri attivi",
     active.length
       ? own
-        ? `Hai ${plural(active.length, "cantiere attivo", "cantieri attivi")} sui ${sites.length} assegnati a te.`
-        : `L'impresa ha ${plural(active.length, "cantiere attivo", "cantieri attivi")} (attivi o in ritardo) su ${sites.length} in archivio operativo.`
+        ? `Hai ${plural(active.length, "cantiere aperto", "cantieri aperti")} (attivi o in ritardo) sui ${sites.length} assegnati a te.`
+        : `${plural(active.length, "cantiere è aperto", "cantieri sono aperti")} (attivi o in ritardo) su ${sites.length} gestiti, esclusi gli archiviati.`
       : own
         ? "Al momento non hai cantieri attivi assegnati."
         : "Al momento non ci sono cantieri attivi.",
@@ -249,7 +249,7 @@ function answerSitesAttention(ctx: Ctx): AssistantAnswer {
     alerts.length ? "answer" : "empty",
     "Cantieri che richiedono attenzione",
     alerts.length
-      ? `${plural(alerts.length, "cantiere presenta", "cantieri presentano")} criticità: ritardi, ${money ? "budget, " : ""}attività bloccate o scadute, segnalazioni aperte.`
+      ? `${plural(alerts.length, "cantiere ha", "cantieri hanno")} almeno una criticità. Motivi controllati: ritardo del cantiere, ${money ? "budget, " : ""}attività bloccate o scadute, segnalazioni aperte.`
       : `Nessun cantiere presenta criticità: nessun ritardo, ${money ? "budget nei limiti, " : ""}nessuna attività bloccata o scaduta e nessuna segnalazione aperta.`,
   );
   a.kpis = [
@@ -281,8 +281,8 @@ function answerLateActivities(ctx: Ctx): AssistantAnswer {
     mine ? "Le tue attività in ritardo" : "Attività in ritardo",
     late.length
       ? late.length === 1
-        ? "1 attività ha superato la data di scadenza senza essere completata."
-        : `${late.length} attività hanno superato la data di scadenza senza essere completate.`
+        ? "1 attività ha superato la scadenza e non è completata."
+        : `${late.length} attività hanno superato la scadenza e non sono completate. In elenco dalla scadenza più vecchia.`
       : mine
         ? "Nessuna delle tue attività è in ritardo."
         : "Nessuna attività è in ritardo: tutte le attività aperte sono entro la scadenza.",
@@ -310,8 +310,8 @@ function answerPendingRequests(ctx: Ctx): AssistantAnswer {
     "Richieste di materiale in attesa",
     pending.length
       ? approver
-        ? `${plural(pending.length, "richiesta attende", "richieste attendono")} la tua approvazione.`
-        : `${plural(pending.length, "richiesta dei tuoi cantieri attende", "richieste dei tuoi cantieri attendono")} l'approvazione del titolare.`
+        ? `${plural(pending.length, "richiesta attende", "richieste attendono")} la tua approvazione. In elenco per priorità e data di consegna.`
+        : `${plural(pending.length, "richiesta dei tuoi cantieri attende", "richieste dei tuoi cantieri attendono")} l'approvazione del titolare. In elenco per priorità e data di consegna.`
       : "Nessuna richiesta di materiale è in attesa di approvazione.",
   );
   a.kpis = [
@@ -340,7 +340,7 @@ function answerLowStock(ctx: Ctx): AssistantAnswer {
     low.length ? "answer" : "empty",
     "Prodotti sotto la scorta minima",
     low.length
-      ? `${plural(low.length, "prodotto ha", "prodotti hanno")} una giacenza totale inferiore alla scorta minima. Giacenze calcolate dai movimenti registrati.`
+      ? `${plural(low.length, "prodotto è", "prodotti sono")} sotto la scorta minima (giacenza totale). In elenco dal più critico. Le giacenze sono calcolate dai movimenti registrati.`
       : "Nessun prodotto è sotto la scorta minima.",
   );
   a.kpis = [
@@ -376,7 +376,7 @@ function answerReports(ctx: Ctx): AssistantAnswer {
         ? `${plural(toReview.length, "rapportino attende", "rapportini attendono")} la tua verifica.`
         : "Nessun rapportino attende la tua verifica."
       : total
-        ? `${plural(toReview.length, "rapportino dei tuoi cantieri è", "rapportini dei tuoi cantieri sono")} in verifica dal titolare; ${plural(toFix.length, "tuo rapportino è", "tuoi rapportini sono")} da completare o correggere.`
+        ? `Da completare o correggere: ${plural(toFix.length, "tuo rapportino", "tuoi rapportini")}. In verifica dal titolare: ${plural(toReview.length, "rapportino dei tuoi cantieri", "rapportini dei tuoi cantieri")}.`
         : "Nessun rapportino dei tuoi cantieri è in verifica e non hai rapportini da correggere.",
   );
   a.kpis = reviewer
@@ -444,7 +444,7 @@ function answerWorkEntries(ctx: Ctx): AssistantAnswer {
     pending.length ? "answer" : "empty",
     "Lavori degli operai da verificare",
     pending.length
-      ? `${plural(pending.length, "registrazione attende", "registrazioni attendono")} la verifica. Confermare un lavoro non scarica il magazzino: succede solo con l'invio del rapportino.`
+      ? `${plural(pending.length, "lavoro degli operai attende", "lavori degli operai attendono")} la verifica. Confermare un lavoro non scarica il magazzino: lo scarico avviene solo all'invio del rapportino.`
       : "Nessun lavoro degli operai è da verificare.",
   );
   a.kpis = [
@@ -501,7 +501,7 @@ function answerDeadlines(ctx: Ctx): AssistantAnswer {
     upcoming.length ? "answer" : "empty",
     mine ? "Le tue prossime scadenze" : "Prossime scadenze",
     upcoming.length
-      ? `${plural(upcoming.length, "scadenza", "scadenze")} nei prossimi ${DEADLINE_HORIZON_DAYS} giorni${mine ? " sulle tue attività" : ": documenti, manutenzioni e attività"}.`
+      ? `${plural(upcoming.length, "scadenza", "scadenze")} nei prossimi ${DEADLINE_HORIZON_DAYS} giorni${mine ? " sulle tue attività" : ": documenti, manutenzioni e attività"}. Quelle già superate non sono in elenco: sono contate in «Già scadute».`
       : `Nessuna scadenza nei prossimi ${DEADLINE_HORIZON_DAYS} giorni.`,
   );
   a.kpis = [
@@ -537,7 +537,7 @@ function answerToday(ctx: Ctx): AssistantAnswer {
       todo.length ? "answer" : "empty",
       "Da gestire oggi",
       todo.length
-        ? "Come titolare, oggi hai queste situazioni in attesa di una tua decisione o da controllare."
+        ? "Situazioni che aspettano una tua decisione o un controllo."
         : "Oggi non ci sono richieste, rapportini o lavori in attesa e nessuna attività bloccata o in ritardo.",
     );
     a.kpis = [
@@ -545,7 +545,7 @@ function answerToday(ctx: Ctx): AssistantAnswer {
       { label: "Rapportini da verificare", value: String(reports), tone: reports ? "warning" : undefined },
       { label: "Lavori da verificare", value: String(work), tone: work ? "warning" : undefined },
     ];
-    a.links = [{ label: "Apri Panoramica", href: "/dashboard" }];
+    a.links = [{ label: "Apri la home", href: "/dashboard" }];
     return withItems(a, todo);
   }
 
@@ -570,7 +570,7 @@ function answerToday(ctx: Ctx): AssistantAnswer {
       acts.length || late ? "answer" : "empty",
       "Le tue attività di oggi",
       acts.length
-        ? `Oggi hai ${plural(acts.length, "attività prevista", "attività previste")} (in corso o in programma).${lateNote} A fine lavoro usa «Registra lavoro».`
+        ? `Oggi hai ${plural(acts.length, "attività prevista", "attività previste")} (in corso o in programma).${lateNote} A fine giornata usa «Registra lavoro».`
         : `Oggi non hai attività previste.${lateNote}${late ? "" : " Chiedi al capocantiere se devi iniziare un nuovo lavoro."}`,
     );
     a.kpis = [
@@ -618,7 +618,7 @@ function answerWarehouse(ctx: Ctx): AssistantAnswer {
     "magazzino",
     "answer",
     "Situazione del magazzino",
-    `${plural(active, "prodotto attivo", "prodotti attivi")} in ${plural(ctx.db.warehouses.length, "magazzino", "magazzini")}; ${low.length ? `${plural(low.length, "è sotto", "sono sotto")} la scorta minima` : "nessuno è sotto la scorta minima"}. Valori calcolati dai movimenti registrati, senza modificarli.`,
+    `${plural(active, "prodotto attivo", "prodotti attivi")} in ${plural(ctx.db.warehouses.length, "magazzino", "magazzini")}; ${low.length ? `${plural(low.length, "è sotto", "sono sotto")} la scorta minima` : "nessuno è sotto la scorta minima"}. Le giacenze sono calcolate dai movimenti registrati e non vengono modificate.`,
   );
   a.kpis = [
     // Valore economico solo con `costs.view`, come nella pagina Magazzino.
@@ -831,8 +831,8 @@ export function answerQuestion(db: DemoDatabase, user: DemoUser, question: strin
     const a = base(
       null,
       "read_only",
-      "L'assistente è in sola lettura",
-      "Non posso eseguire operazioni: niente scarichi, rapportini, approvazioni, conferme o modifiche ai dati. Posso solo rispondere, riepilogare e aprire la sezione giusta, dove l'operazione si fa con i controlli abituali.",
+      "Questa operazione non si fa qui",
+      "Posso consultare i dati, non eseguire operazioni: non approvo, non invio, non scarico materiali, non confermo e non modifico nulla. Fai l'operazione nella sezione del gestionale, con i controlli abituali.",
     );
     a.suggestions = suggestions;
     return a;
@@ -845,9 +845,9 @@ export function answerQuestion(db: DemoDatabase, user: DemoUser, question: strin
       "Informazione non disponibile per il tuo ruolo",
       restricted === "economic"
         ? `Costi, budget, margini, guadagni, prezzi, valori economici e stipendi sono visibili solo a chi ha accesso a «Costi e contabilità». ${
-            ctx.role === "operaio" ? "Posso risponderti sulle tue attività e sui tuoi lavori registrati." : "Posso risponderti su attività, materiali, richieste e rapportini dei tuoi cantieri."
+            ctx.role === "operaio" ? "Posso dirti le tue attività e i tuoi lavori registrati." : "Posso dirti attività, materiali, richieste e rapportini dei tuoi cantieri."
           }`
-        : "Le attività, i lavori registrati e le informazioni personali degli altri dipendenti non sono visibili con il ruolo di operaio. Posso risponderti sulle tue attività e sui tuoi lavori registrati.",
+        : "Le attività, i lavori registrati e le informazioni personali degli altri dipendenti non sono visibili con il ruolo di operaio. Posso dirti le tue attività e i tuoi lavori registrati.",
     );
     a.suggestions = suggestions;
     return a;
@@ -857,8 +857,8 @@ export function answerQuestion(db: DemoDatabase, user: DemoUser, question: strin
     const a = base(
       null,
       "unsupported",
-      "Domanda non ancora supportata",
-      "Non posso ancora rispondere a questa domanda: in questa anteprima riconosco solo un insieme definito di domande sui dati del gestionale, senza inventare risposte. Prova una delle domande disponibili.",
+      "Domanda non riconosciuta",
+      "Non so ancora calcolare una risposta a questa domanda sui dati del gestionale e non invento risposte. Scegli una delle domande proposte o usa parole come «oggi», «in ritardo» o «scadenze».",
     );
     a.suggestions = suggestions;
     return a;
@@ -893,7 +893,7 @@ export function welcomeMessage(db: DemoDatabase, user: DemoUser, now: Date = new
       null,
       "welcome",
       `${greeting}, ${first}`,
-      `Rispondo a domande sui dati di ${db.organization.name}: cantieri, attività, magazzino, richieste, rapportini e lavori degli operai. Ogni numero è calcolato sui dati registrati in questo momento.`,
+      `Consulto i dati di ${db.organization.name}: cantieri e criticità, attività di oggi e in ritardo, richieste di materiale, magazzino, rapportini, lavori degli operai e scadenze dei prossimi ${DEADLINE_HORIZON_DAYS} giorni. I numeri sono calcolati sui dati registrati in questo momento.`,
     );
     const pending = db.materialRequests.filter((r) => r.status === "in_attesa").length;
     const reports = db.dailyReports.filter((r) => r.status === "inviato" || r.status === "da_revisionare").length;
@@ -915,8 +915,8 @@ export function welcomeMessage(db: DemoDatabase, user: DemoUser, now: Date = new
       "welcome",
       `${greeting}, ${first}`,
       sites.length
-        ? `Rispondo sui cantieri assegnati a te (${sites.map((s) => s.name).join(", ")}) e sulle registrazioni dei loro operai, con i dati registrati in questo momento.`
-        : "Non hai cantieri assegnati: posso risponderti solo quando il titolare te ne assegnerà uno.",
+        ? `Consulto i cantieri assegnati a te (${sites.map((s) => s.name).join(", ")}): attività, richieste di materiale, magazzino, rapportini, lavori dei tuoi operai e scadenze. I dati economici non sono disponibili con il tuo ruolo.`
+        : "Non hai cantieri assegnati: potrò risponderti quando il titolare te ne assegnerà uno.",
     );
     const today = scopedActivities(ctx).filter((x) => isToday(ctx, x)).length;
     const work = visibleWorkEntries(db, user, ctx.sites).filter((e) => e.status === "da_verificare").length;
@@ -935,7 +935,7 @@ export function welcomeMessage(db: DemoDatabase, user: DemoUser, now: Date = new
     null,
     "welcome",
     `${greeting}, ${first}`,
-    "Rispondo sulle tue attività, sulle tue scadenze e sui lavori che hai registrato. Non vedo i dati degli altri dipendenti né quelli generali dell'impresa.",
+    "Ti aiuto a vedere le tue attività di oggi, quelle in ritardo, le tue prossime scadenze e i lavori che hai registrato. Non vedo i dati dei colleghi né quelli generali dell'impresa.",
   );
   const open = mine.filter((x) => x.status !== "completata").length;
   const late = mine.filter((x) => isOverdue(ctx, x)).length;

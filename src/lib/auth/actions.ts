@@ -17,15 +17,15 @@ export interface AuthFormState {
   email?: string;
 }
 
-const NOT_CONFIGURED = "Accesso non disponibile: Supabase non è configurato su questo server.";
+const NOT_CONFIGURED = "Accesso non ancora configurato su questo server. Contatta chi gestisce l'installazione.";
 const UNREACHABLE = "Servizio di accesso non raggiungibile. Riprova tra qualche istante.";
 
-const emailField = z.string().trim().toLowerCase().min(1, "Inserisci l'email").max(254).email("Email non valida");
+const emailField = z.string().trim().toLowerCase().min(1, "Inserisci l'email").max(254, "L'email può avere al massimo 254 caratteri").email("Email non valida: controlla di averla scritta per intero");
 
 const newPasswordField = z
   .string()
-  .min(PASSWORD_MIN_LENGTH, `Almeno ${PASSWORD_MIN_LENGTH} caratteri`)
-  .max(72, "Massimo 72 caratteri");
+  .min(PASSWORD_MIN_LENGTH, `La password deve avere almeno ${PASSWORD_MIN_LENGTH} caratteri`)
+  .max(72, "La password può avere al massimo 72 caratteri");
 
 function guard(): string | null {
   if (!isAuthEnabled) return "Accesso disattivato nella modalità demo.";
@@ -51,7 +51,7 @@ export async function signIn(_prev: AuthFormState, formData: FormData): Promise<
 
   const rawEmail = String(formData.get("email") ?? "");
   const parsed = z
-    .object({ email: emailField, password: z.string().min(1, "Inserisci la password").max(72) })
+    .object({ email: emailField, password: z.string().min(1, "Inserisci la password").max(72, "La password può avere al massimo 72 caratteri") })
     .safeParse({ email: rawEmail, password: formData.get("password") ?? "" });
   if (!parsed.success) {
     const f = parsed.error.flatten().fieldErrors;
@@ -64,7 +64,7 @@ export async function signIn(_prev: AuthFormState, formData: FormData): Promise<
     const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
     if (error || !data.user) {
       if (isNetworkError(error)) return { email: rawEmail, error: UNREACHABLE };
-      if (error?.code === "email_not_confirmed") return { email: rawEmail, error: "Email non ancora confermata: apri il link ricevuto per email." };
+      if (error?.code === "email_not_confirmed") return { email: rawEmail, error: "Email non ancora confermata: apri il link che hai ricevuto per email." };
       if (error?.status === 429) return { email: rawEmail, error: "Troppi tentativi. Attendi qualche minuto e riprova." };
       // Messaggio unico: non rivela se l'email esiste.
       return { email: rawEmail, error: "Email o password non corretti." };

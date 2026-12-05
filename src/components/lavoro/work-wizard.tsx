@@ -25,7 +25,7 @@ import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
-  { key: "attivita", title: "Quale lavoro?" },
+  { key: "attivita", title: "Su quale attività hai lavorato?" },
   { key: "descrizione", title: "Cosa hai fatto?" },
   { key: "quantita", title: "A che punto sei?" },
   { key: "materiali", title: "Materiali usati" },
@@ -131,7 +131,7 @@ export function WorkWizard() {
   const validate = (s: number): string | null => {
     switch (STEPS[s].key) {
       case "attivita":
-        return activity ? null : "Scegli il lavoro su cui hai lavorato.";
+        return activity ? null : "Scegli l'attività su cui hai lavorato.";
       case "descrizione": {
         const t = description.trim();
         if (t.length < 3) return "Scrivi in poche parole cosa hai fatto (almeno 3 lettere).";
@@ -140,9 +140,9 @@ export function WorkWizard() {
         return null;
       }
       case "quantita": {
-        if (hours.trim() === "") return "Indica quante ore hai lavorato su questo lavoro.";
+        if (hours.trim() === "") return "Indica quante ore hai lavorato oggi su questa attività.";
         const h = toNumber(hours);
-        if (!Number.isFinite(h) || h < 0 || h > 16) return "Le ore devono essere tra 0 e 16.";
+        if (!Number.isFinite(h) || h < 0 || h > 16) return "Inserisci un numero di ore tra 0 e 16.";
         return null;
       }
       case "materiali": {
@@ -153,7 +153,7 @@ export function WorkWizard() {
         for (const l of filledLines) {
           const p = productOf(l.productId);
           const q = toNumber(l.quantity);
-          if (!Number.isFinite(q) || q <= 0) return `Indica quanti ${p ? UNIT[p.unit].short : ""} di ${p?.name ?? "materiale"} hai usato.`;
+          if (!Number.isFinite(q) || q <= 0) return `Scrivi la quantità di ${p?.name ?? "materiale"} che hai usato.`;
         }
         return null;
       }
@@ -235,7 +235,7 @@ export function WorkWizard() {
           </p>
           <dl className="mt-4 grid grid-cols-2 gap-2 text-left text-sm">
             <div className="col-span-2 rounded-md bg-muted/50 p-3">
-              <dt className="text-xs text-muted-foreground-strong">Lavoro</dt>
+              <dt className="text-xs text-muted-foreground-strong">Attività</dt>
               <dd className="font-medium">{done.title}</dd>
             </div>
             <div className="rounded-md bg-muted/50 p-3">
@@ -279,7 +279,7 @@ export function WorkWizard() {
       <div className="mx-auto max-w-xl">
         <PageHeader title="Registra lavoro" />
         <div className="rounded-lg border bg-card shadow-xs">
-        <EmptyState title="Nessun lavoro da registrare" description="Non hai lavori aperti assegnati. Chiedi al capocantiere." action={<Button asChild variant="outline"><Link href="/dashboard">Torna alla home</Link></Button>} />
+        <EmptyState title="Nessuna attività assegnata" description="Non hai attività aperte assegnate a te. Chiedi al capocantiere." action={<Button asChild variant="outline"><Link href="/dashboard">Torna alla home</Link></Button>} />
         </div>
       </div>
     );
@@ -385,7 +385,7 @@ export function WorkWizard() {
             <div>
               <div className="flex items-baseline justify-between gap-2">
                 <label htmlFor="avanzamento" className="text-sm font-medium">
-                  Il lavoro è completato al
+                  L&apos;attività è completata al
                 </label>
                 <span className="tabular text-2xl font-semibold text-navy">{progress}%</span>
               </div>
@@ -409,12 +409,12 @@ export function WorkWizard() {
               <p className="mt-2 text-xs text-muted-foreground">
                 Prima era al {activity.progress}%.
                 {progress < activity.progress && " Stai abbassando l'avanzamento: va bene se prima era stato segnato troppo alto."}
-                {progress === 100 && " Il lavoro risulterà completato."}
+                {progress === 100 && " L'attività risulterà completata."}
               </p>
             </div>
             <div>
               <label htmlFor="ore" className="text-sm font-medium">
-                Ore lavorate oggi su questo lavoro
+                Ore lavorate oggi su questa attività
               </label>
               <div className="mt-2 flex items-center gap-2">
                 <Button type="button" variant="outline" size="icon" className="size-12" aria-label="Meno mezz'ora" onClick={() => setHours(String(Math.max(0, (Number.isFinite(h) ? h : 0) - 0.5)))}>
@@ -557,10 +557,10 @@ export function WorkWizard() {
         {current.key === "riepilogo" && activity && (
           <dl className="mt-4 divide-y rounded-md border">
             {[
-              { label: "Lavoro", value: activity.title, step: 0 },
+              { label: "Attività", value: activity.title, step: 0 },
               { label: "Cosa hai fatto", value: description.trim(), step: 1 },
               { label: "Note", value: notes.trim() || "Nessuna", step: 1 },
-              { label: "Avanzamento", value: `${activity.progress}% → ${progress}%${progress === 100 ? " (completato)" : ""}`, step: 2 },
+              { label: "Avanzamento", value: `${activity.progress}% → ${progress}%${progress === 100 ? " (completata)" : ""}`, step: 2 },
               { label: "Ore", value: `${h.toLocaleString("it-IT")} h`, step: 2 },
               {
                 label: "Materiali",
@@ -605,7 +605,7 @@ export function WorkWizard() {
           </Button>
           {isLast ? (
             <Button type="button" size="lg" onClick={send}>
-              <Send /> Invia
+              <Send /> Invia il lavoro
             </Button>
           ) : (
             <Button type="button" size="lg" onClick={next}>

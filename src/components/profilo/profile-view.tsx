@@ -86,7 +86,7 @@ export function ProfileView() {
                   <p className="tabular text-xl font-semibold text-navy">{myActivities}</p>
                 </div>
                 <div className="rounded-md border bg-muted/30 p-3">
-                  <p className="text-xs text-muted-foreground-strong">Ore registrate (7 gg)</p>
+                  <p className="text-xs text-muted-foreground-strong">Ore registrate negli ultimi 7 giorni</p>
                   <p className="tabular text-xl font-semibold text-navy">{weekHours.toLocaleString("it-IT")}</p>
                 </div>
               </div>

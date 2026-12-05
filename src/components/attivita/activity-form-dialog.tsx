@@ -110,7 +110,7 @@ export function ActivityFormDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{activity ? "Modifica attività" : "Nuova attività"}</DialogTitle>
-          <DialogDescription>Ogni attività è legata a un cantiere e, se possibile, a un responsabile.</DialogDescription>
+          <DialogDescription>Collega l&apos;attività a un cantiere e, se possibile, a un responsabile.</DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-6" id="activity-form">
           <FieldGroup title="Attività">
@@ -200,13 +200,13 @@ export function ActivityFormDialog({
                 )}
               />
             </Field>
-            <Field label="Completamento (%)" error={e.progress?.message} htmlFor="act-progress">
+            <Field label="Avanzamento (%)" error={e.progress?.message} htmlFor="act-progress">
               <Input id="act-progress" type="number" min={0} max={100} {...register("progress", { valueAsNumber: true })} aria-invalid={Boolean(e.progress)} />
             </Field>
             <Field label="Ore previste" required error={e.plannedHours?.message} htmlFor="act-ph">
               <Input id="act-ph" type="number" min={0} step="0.5" inputMode="decimal" {...register("plannedHours", { valueAsNumber: true })} aria-invalid={Boolean(e.plannedHours)} />
             </Field>
-            <Field label="Ore effettive" error={e.actualHours?.message} htmlFor="act-ah">
+            <Field label="Ore lavorate" error={e.actualHours?.message} htmlFor="act-ah">
               <Input id="act-ah" type="number" min={0} step="0.5" inputMode="decimal" {...register("actualHours", { valueAsNumber: true })} aria-invalid={Boolean(e.actualHours)} />
             </Field>
           </FieldGroup>
@@ -224,7 +224,7 @@ export function ActivityFormDialog({
             <ConfirmDialog
               trigger={<Button variant="ghost" type="button" className="text-danger hover:text-danger sm:mr-auto">Elimina</Button>}
               title="Eliminare l'attività?"
-              description="Se l'attività è citata in un rapportino non può essere eliminata: impostala come completata."
+              description="L'attività verrà eliminata. Se compare in un rapportino non si può eliminare: impostala come completata."
               confirmLabel="Elimina"
               destructive
               onConfirm={() => {
@@ -235,7 +235,7 @@ export function ActivityFormDialog({
             />
           )}
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="activity-form">{activity ? "Salva" : "Crea attività"}</Button>
+          <Button type="submit" form="activity-form">{activity ? "Salva modifiche" : "Crea attività"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

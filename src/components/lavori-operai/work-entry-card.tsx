@@ -54,7 +54,7 @@ export function WorkEntryCard({ db, entry, perspective }: { db: DemoDatabase; en
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {perspective === "staff" ? <StatusBadge def={WORK_ENTRY_STATUS[entry.status]} /> : <StatusBadge def={WORKER_ENTRY_STATE[workerState]} />}
-          {unseen && <span className="text-xs font-semibold tracking-wide text-amber-ink uppercase">Nuova</span>}
+          {unseen && <span className="text-xs font-semibold tracking-wide text-amber-ink uppercase">Nuovo</span>}
         </div>
       </div>
 
@@ -128,7 +128,7 @@ export function WorkEntryCard({ db, entry, perspective }: { db: DemoDatabase; en
 
         {report && (
           <p className="text-xs text-muted-foreground">
-            Usata nel rapportino{" "}
+            Usato nel rapportino{" "}
             <Link href={`/rapportini/${report.id}`} className="font-medium text-navy underline underline-offset-2">
               {report.number}
             </Link>

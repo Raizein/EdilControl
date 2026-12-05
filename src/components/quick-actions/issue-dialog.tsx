@@ -76,7 +76,7 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
               name="siteId"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona cantiere" /></SelectTrigger>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                   <SelectContent position="popper">
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                   </SelectContent>
@@ -114,7 +114,7 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
         </form>
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => { void discard(); setOpen(false); }}>Annulla</Button>
-          <Button type="submit" form="issue-form">Invia</Button>
+          <Button type="submit" form="issue-form">Invia segnalazione</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

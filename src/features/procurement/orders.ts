@@ -34,7 +34,7 @@ export const createOrder: Action<OrderInput, ID> = (db, input, ctx) =>
     const v = parseInput(orderSchema, input);
     findOrThrow(db.suppliers, v.supplierId, "Fornitore");
     for (const it of v.items) findOrThrow(db.products, it.productId, "Prodotto");
-    if (v.expectedDate < v.orderDate) throw new DomainError("La consegna prevista non può precedere la data ordine.");
+    if (v.expectedDate < v.orderDate) throw new DomainError("La consegna prevista non può essere precedente alla data dell'ordine.");
     const [numbered, number] = nextNumber(db, "ord", "ORD", ctx.now);
     let next = numbered;
     const order: PurchaseOrder = {
@@ -92,9 +92,9 @@ export const setOrderStatus: Action<{ id: ID; status: OrderStatus }> = (db, { id
     assertCan(ctx.user, "orders.manage");
     const order = findOrThrow(db.purchaseOrders, id, "Ordine");
     if (!TRANSITIONS[order.status].includes(status)) {
-      throw new DomainError(`Passaggio da "${ORDER_STATUS[order.status].label}" a "${ORDER_STATUS[status].label}" non consentito.`);
+      throw new DomainError(`Non puoi passare l'ordine da «${ORDER_STATUS[order.status].label}» a «${ORDER_STATUS[status].label}».`);
     }
-    if (status === "annullato" && order.deliveries.length > 0) throw new DomainError("L'ordine ha consegne registrate.");
+    if (status === "annullato" && order.deliveries.length > 0) throw new DomainError("Impossibile annullare: l'ordine ha già consegne registrate.");
     const label =
       status === "inviato"
         ? "Ordine segnato come inviato (demo: nessun invio reale)"
@@ -143,10 +143,10 @@ export const receiveOrder: Action<
     const lines = input.lines.filter((l) => l.quantity > 0);
     if (lines.length === 0) throw new DomainError("Indica almeno una quantità ricevuta.");
     // Una riga ordine per volta: righe duplicate eluderebbero il controllo sul residuo e produrrebbero chiavi operazione uguali.
-    if (new Set(lines.map((l) => l.itemId)).size !== lines.length) throw new DomainError("Riga ordine ripetuta nel ricevimento.");
+    if (new Set(lines.map((l) => l.itemId)).size !== lines.length) throw new DomainError("La stessa riga dell'ordine compare due volte: controlla le quantità ricevute.");
     for (const l of lines) {
       const item = order.items.find((it) => it.id === l.itemId);
-      if (!item) throw new DomainError("Riga ordine non trovata.");
+      if (!item) throw new DomainError("Riga dell'ordine non trovata: ricarica la pagina e riprova.");
       if (l.quantity > roundQty(item.quantity - item.quantityReceived)) throw new DomainError("La quantità ricevuta supera il residuo dell'ordine.");
     }
     const res = applyMovements(
@@ -200,6 +200,6 @@ export const receiveOrder: Action<
       history: [...order.history, event(ctx, `${complete ? "Consegna completata" : "Consegna parziale"} (DDT ${input.ddtNumber.trim()})`)],
     };
     let next: DemoDatabase = { ...res.db, purchaseOrders: replaceById(res.db.purchaseOrders, updated) };
-    next = addAudit(next, ctx, { action: "ordine.ricevuto", entityType: "purchase_order", entityId: order.id, summary: `Ricevuta merce per ${order.number} (${res.value.created.length} carichi)` });
+    next = addAudit(next, ctx, { action: "ordine.ricevuto", entityType: "purchase_order", entityId: order.id, summary: `Ricevuta merce per ${order.number} (${res.value.created.length} ${res.value.created.length === 1 ? "carico" : "carichi"})` });
     return ok(next, { movements: res.value.created.length, duplicate: false });
   });

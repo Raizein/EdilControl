@@ -108,16 +108,16 @@ export function ActivitiesBoard() {
   const move = (a: Activity, to: ActivityStatus): boolean => {
     if (a.status === to) return false;
     if (!canMove(a)) {
-      setMoveNotice(`Non puoi spostare "${a.title}".`);
+      setMoveNotice(`Non puoi cambiare lo stato di «${a.title}»: puoi aggiornare solo le attività assegnate a te.`);
       return false;
     }
     // Riaprire un'attività al 100% senza abbassarne la percentuale la farebbe tornare subito "completata".
     const progress = to === "completata" ? 100 : to === "da_iniziare" ? 0 : to === "in_corso" ? Math.min(a.progress, 95) : a.progress;
     const res = run(updateActivityProgress, { id: a.id, status: to, progress }, {
-      success: `"${a.title}" spostata in ${ACTIVITY_STATUS[to].label} (${progress}%)`,
+      success: `Stato di «${a.title}» aggiornato: ${ACTIVITY_STATUS[to].label} (${progress}%)`,
     });
     // In caso di errore il messaggio è già mostrato e la scheda resta nella colonna di partenza (store invariato).
-    setMoveNotice(res.ok ? `"${a.title}" spostata in ${ACTIVITY_STATUS[to].label}.` : `Spostamento non riuscito: ${res.error}`);
+    setMoveNotice(res.ok ? `Stato di «${a.title}» aggiornato: ${ACTIVITY_STATUS[to].label}.` : `Stato non aggiornato: ${res.error}`);
     return res.ok;
   };
 
@@ -143,8 +143,8 @@ export function ActivitiesBoard() {
     },
     { key: "assignee", header: "Responsabile", sortValue: (a) => (a.assigneeId ? employeeName(db, a.assigneeId) : "~"), cell: (a) => (a.assigneeId ? employeeName(db, a.assigneeId) : <span className="text-muted-foreground">Non assegnata</span>) },
     { key: "priority", header: "Priorità", sortValue: (a) => PRIORITY_ORDER.indexOf(a.priority), cell: (a) => <StatusBadge def={PRIORITY[a.priority]} dot={false} /> },
-    { key: "due", header: "Scadenza", sortValue: (a) => a.dueDate, cell: (a) => <span className={cn("tabular", isOverdue(a) && "font-medium text-danger")}>{formatDate(a.dueDate)}{isOverdue(a) ? " · scaduta" : ""}</span> },
-    { key: "hours", header: "Ore eff./prev.", align: "right", sortValue: (a) => a.actualHours, cell: (a) => <span className="tabular">{formatNumber(a.actualHours, 1)} / {formatNumber(a.plannedHours, 1)}</span> },
+    { key: "due", header: "Scadenza", sortValue: (a) => a.dueDate, cell: (a) => <span className={cn("tabular", isOverdue(a) && "font-medium text-danger")}>{formatDate(a.dueDate)}{isOverdue(a) ? " · in ritardo" : ""}</span> },
+    { key: "hours", header: "Ore lavorate / previste", align: "right", sortValue: (a) => a.actualHours, cell: (a) => <span className="tabular">{formatNumber(a.actualHours, 1)} / {formatNumber(a.plannedHours, 1)}</span> },
     {
       key: "progress",
       header: "Avanzamento",
@@ -161,12 +161,12 @@ export function ActivitiesBoard() {
   ];
 
   const viewSwitch = (
-    <div className="flex rounded-md border bg-card p-px shadow-xs" role="group" aria-label="Vista">
+    <div className="flex rounded-md border bg-card p-px shadow-xs" role="group" aria-label="Modalità di visualizzazione">
       <Button aria-pressed={view === "elenco"} size="sm" variant={view === "elenco" ? "default" : "ghost"} onClick={() => setView("elenco")}>
         <List aria-hidden /> Elenco
       </Button>
       <Button aria-pressed={view === "kanban"} size="sm" variant={view === "kanban" ? "default" : "ghost"} onClick={() => setView("kanban")}>
-        <Columns3 aria-hidden /> Kanban
+        <Columns3 aria-hidden /> Colonne
       </Button>
     </div>
   );
@@ -203,7 +203,7 @@ export function ActivitiesBoard() {
         )}
         <FilterSelect label="Responsabile" value={assignee} onChange={setAssignee} options={people} allLabel="Tutti i responsabili" />
         <FilterSelect label="Priorità" value={priority} onChange={setPriority} options={PRIORITY_ORDER.map((p) => ({ value: p, label: PRIORITY[p].label }))} allLabel="Tutte le priorità" />
-        <FilterToggle pressed={onlyOverdue} onPressedChange={setOnlyOverdue} label="Solo scadute" icon={CalendarClock} />
+        <FilterToggle pressed={onlyOverdue} onPressedChange={setOnlyOverdue} label="Solo in ritardo" icon={CalendarClock} />
       </FilterBar>
 
       {view === "elenco" ? (
@@ -226,7 +226,7 @@ export function ActivitiesBoard() {
                 <ProgressBar value={a.progress} tone={a.status === "bloccata" ? "danger" : "navy"} className="flex-1" label={`Avanzamento ${a.title}`} />
                 <span className="text-xs font-medium tabular">{a.progress}%</span>
                 <span className={cn("shrink-0 text-xs tabular", isOverdue(a) ? "font-medium text-danger" : "text-muted-foreground")}>
-                  {isOverdue(a) ? "Scaduta il" : "Scadenza"} {formatDate(a.dueDate)}
+                  {isOverdue(a) ? "In ritardo · scadenza" : "Scadenza"} {formatDate(a.dueDate)}
                 </span>
               </div>
               <ActivityActions activity={a} stacked className="pt-2" />
@@ -322,7 +322,7 @@ export function ActivitiesBoard() {
                             {a.priority !== "media" && a.priority !== "bassa" && <StatusBadge def={PRIORITY[a.priority]} dot={false} />}
                             <span className={cn("tabular", isOverdue(a) ? "font-medium text-danger" : "text-muted-foreground")}>
                               {formatDate(a.dueDate, "dd/MM")}
-                              {isOverdue(a) && <span className="sr-only"> (scaduta)</span>}
+                              {isOverdue(a) && <span className="sr-only"> (in ritardo)</span>}
                             </span>
                             <span className="ml-auto min-w-0 truncate text-muted-foreground">{a.assigneeId ? employeeName(db, a.assigneeId) : "—"}</span>
                           </div>

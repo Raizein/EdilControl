@@ -267,7 +267,7 @@ export function EmployeeDetail({ id }: { id: string }) {
                         <>
                           {overdue && <AlertCircle className="mr-1 inline size-3.5 align-[-0.125rem]" aria-hidden />}
                           {siteLabel(a.siteId)} · scadenza {formatDate(a.dueDate)}
-                          {overdue ? " (scaduta)" : ""}
+                          {overdue ? " (in ritardo)" : ""}
                         </>
                       }
                       metaClassName={overdue ? "font-medium text-danger" : undefined}

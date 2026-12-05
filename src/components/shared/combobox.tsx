@@ -22,7 +22,7 @@ export function Combobox({
   options,
   placeholder = "Seleziona…",
   searchPlaceholder = "Cerca…",
-  emptyText = "Nessun risultato",
+  emptyText = "Nessun risultato: prova con un'altra parola",
   id,
   invalid,
   disabled,

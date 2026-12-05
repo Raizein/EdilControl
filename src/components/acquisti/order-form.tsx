@@ -94,7 +94,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
               )}
             />
           </Field>
-          <Field label="Destinazione / cantiere" hint="Facoltativo: la merce viene comunque caricata in magazzino.">
+          <Field label="Cantiere di destinazione" hint="Facoltativo: la merce viene comunque caricata in magazzino.">
             <Controller
               control={control}
               name="siteId"
@@ -113,7 +113,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
             <Field label="Data ordine" required error={e.orderDate?.message} htmlFor="o-date">
               <Input id="o-date" type="date" {...register("orderDate")} aria-invalid={Boolean(e.orderDate)} />
             </Field>
-            <Field label="Consegna" required error={e.expectedDate?.message} htmlFor="o-exp">
+            <Field label="Consegna prevista" required error={e.expectedDate?.message} htmlFor="o-exp">
               <Input id="o-exp" type="date" {...register("expectedDate")} aria-invalid={Boolean(e.expectedDate)} />
             </Field>
           </div>
@@ -192,7 +192,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
 
       <StickyActionBar className="lg:[&>div]:justify-end">
         <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
-        <Button type="submit" size="lg" className="flex-[2] lg:flex-none" disabled={formState.isSubmitting}>{order ? "Salva modifiche" : "Crea ordine (bozza)"}</Button>
+        <Button type="submit" size="lg" className="flex-[2] lg:flex-none" disabled={formState.isSubmitting}>{order ? "Salva modifiche" : "Crea ordine in bozza"}</Button>
       </StickyActionBar>
     </form>
   );
@@ -215,7 +215,7 @@ export function EditOrderView({ id }: { id: string }) {
   const order = db.purchaseOrders.find((o) => o.id === id);
   if (!can("orders.manage")) return <AccessDenied message="Gli ordini sono gestiti dal titolare." />;
   if (!order) return <NotFoundState what="Ordine" backHref="/acquisti" backLabel="Torna agli ordini" />;
-  if (order.status !== "bozza") return <AccessDenied message="Solo gli ordini in bozza sono modificabili." />;
+  if (order.status !== "bozza") return <AccessDenied message="Questo ordine non è più modificabile: si possono modificare solo gli ordini in bozza." />;
   return (
     <>
       <PageHeader back={{ href: `/acquisti/${order.id}`, label: order.number }} title={`Modifica ${order.number}`} />

@@ -10,10 +10,10 @@ export async function compressImage(
   maxDim = 1600,
   quality = 0.8,
 ): Promise<{ blob: Blob; width: number; height: number }> {
-  if (!file.type.startsWith("image/")) throw new Error("Il file selezionato non è un'immagine.");
-  if (file.size > MAX_INPUT_IMAGE_BYTES) throw new Error("Immagine troppo grande (massimo 15 MB).");
+  if (!file.type.startsWith("image/")) throw new Error("Il file selezionato non è una foto: scegli un'immagine.");
+  if (file.size > MAX_INPUT_IMAGE_BYTES) throw new Error("Foto troppo grande (massimo 15 MB): scegline un'altra.");
   const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error("Formato immagine non supportato da questo browser.");
+    throw new Error("Formato della foto non supportato da questo browser: scegline un'altra.");
   });
   const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
   const width = Math.round(bitmap.width * scale);
@@ -22,11 +22,11 @@ export async function compressImage(
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Impossibile elaborare l'immagine.");
+  if (!ctx) throw new Error("Impossibile preparare la foto. Riprova o scegline un'altra.");
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Compressione non riuscita."))), "image/jpeg", quality),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Impossibile preparare la foto. Riprova o scegline un'altra."))), "image/jpeg", quality),
   );
   return { blob, width, height };
 }

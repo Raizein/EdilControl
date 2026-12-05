@@ -112,7 +112,7 @@ export function AdminDashboard() {
     .filter((a) => a.status !== "completata" && db.sites.some((s) => s.id === a.siteId && !s.deletedAt && s.status !== "archiviato"))
     .map((a) => ({
       activity: a,
-      reason: a.status === "bloccata" ? "Bloccata" : isPastDate(a.dueDate, now) ? "Scaduta" : a.priority === "urgente" ? "Urgente" : "",
+      reason: a.status === "bloccata" ? "Bloccata" : isPastDate(a.dueDate, now) ? "In ritardo" : a.priority === "urgente" ? "Urgente" : "",
     }))
     .filter((x) => x.reason)
     .sort((x, y) => Number(y.activity.status === "bloccata") - Number(x.activity.status === "bloccata") || x.activity.dueDate.localeCompare(y.activity.dueDate));
@@ -122,13 +122,13 @@ export function AdminDashboard() {
 
   const urgentPending = pending.filter((r) => r.priority === "urgente" || isPastDate(r.neededBy, now)).length;
   const blocked = critical.filter((c) => c.activity.status === "bloccata").length;
-  const overdue = critical.filter((c) => c.reason === "Scaduta").length;
+  const overdue = critical.filter((c) => c.reason === "In ritardo").length;
   const attention: AttentionItem[] = [
     {
       key: "lavori",
       count: workPending,
       label: workPending === 1 ? "lavoro degli operai da verificare" : "lavori degli operai da verificare",
-      hint: "Registrazioni dal cantiere: ore e materiali da confermare",
+      hint: "Lavori registrati in cantiere: ore e materiali da confermare",
       href: "/lavori-operai",
       icon: ClipboardCheck,
       tone: "amber",
@@ -155,7 +155,7 @@ export function AdminDashboard() {
       key: "ritardo",
       count: kpi.lateSites,
       label: kpi.lateSites === 1 ? "cantiere in ritardo" : "cantieri in ritardo",
-      hint: "Oltre la data di fine prevista",
+      hint: "Fine lavori prevista superata",
       href: "/cantieri?stato=in_ritardo",
       icon: AlertOctagon,
       tone: "danger",
@@ -163,8 +163,8 @@ export function AdminDashboard() {
     {
       key: "scadute",
       count: overdue,
-      label: overdue === 1 ? "attività scaduta" : "attività scadute",
-      hint: "Data prevista superata, non completate",
+      label: "attività in ritardo",
+      hint: "Scadenza superata e non ancora completate",
       href: "/attivita?scadute=1",
       icon: CalendarX2,
       tone: "warning",
@@ -172,7 +172,7 @@ export function AdminDashboard() {
     {
       key: "rapportini",
       count: kpi.reportsToReview,
-      label: kpi.reportsToReview === 1 ? "rapportino da revisionare" : "rapportini da revisionare",
+      label: kpi.reportsToReview === 1 ? "rapportino da approvare" : "rapportini da approvare",
       href: "/rapportini?stato=inviato",
       icon: ClipboardList,
       tone: "info",
@@ -180,7 +180,7 @@ export function AdminDashboard() {
     {
       key: "scorte",
       count: kpi.lowStock,
-      label: kpi.lowStock === 1 ? "materiale sotto scorta" : "materiali sotto scorta",
+      label: kpi.lowStock === 1 ? "prodotto sotto scorta" : "prodotti sotto scorta",
       hint: "Da riordinare",
       href: "/magazzino?scorta=bassa",
       icon: Boxes,
@@ -224,16 +224,16 @@ export function AdminDashboard() {
       <h2 className="sr-only">Indicatori principali</h2>
       <KpiStrip cols={4} className="mt-4 mb-0 md:mb-0" label="Indicatori principali">
         <KpiStripItem label="Cantieri attivi" value={kpi.activeSites} hint={`${kpi.planningSites} in pianificazione · ${kpi.completedSites} completati`} href="/cantieri?stato=operativi" />
-        <KpiStripItem label="Cantieri in ritardo" value={kpi.lateSites} hint="Oltre la data di fine prevista" tone={kpi.lateSites ? "danger" : undefined} emphasis={kpi.lateSites > 0} href="/cantieri?stato=in_ritardo" />
+        <KpiStripItem label="Cantieri in ritardo" value={kpi.lateSites} hint="Fine lavori prevista superata" tone={kpi.lateSites ? "danger" : undefined} emphasis={kpi.lateSites > 0} href="/cantieri?stato=in_ritardo" />
         <KpiStripItem label="Valore magazzino" value={formatCurrency(kpi.inventoryValue, { compact: true })} hint={`${kpi.lowStock} prodotti sotto scorta`} tone={kpi.lowStock ? "warning" : undefined} href="/magazzino" />
-        <KpiStripItem label="Consumi ultimi 30 giorni" value={formatCurrency(monthConsumption, { compact: true })} hint={`${kpi.activeEmployees} dipendenti attivi su ${kpi.totalEmployees}`} href="/report" />
+        <KpiStripItem label="Consumi degli ultimi 30 giorni" value={formatCurrency(monthConsumption, { compact: true })} hint="Valore dei materiali scaricati ai cantieri" href="/report" />
       </KpiStrip>
 
       <h2 className="eyebrow mt-6 mb-2 text-muted-foreground-strong">Dettaglio</h2>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <SectionCard
           title="Richieste da approvare"
-          description={pending.length ? "Per priorità e data di necessità" : undefined}
+          description={pending.length ? "Ordinate per priorità e data in cui servono" : undefined}
           viewAll={{ href: "/richieste?stato=in_attesa", label: "Tutte" }}
           contentClassName="p-0"
         >
@@ -260,7 +260,7 @@ export function AdminDashboard() {
 
         <SectionCard
           title="Attività critiche"
-          description="Bloccate, scadute o urgenti non completate"
+          description="Bloccate, in ritardo o urgenti, non ancora completate"
           viewAll={{ href: "/attivita", label: "Attività" }}
           contentClassName="p-0"
         >
@@ -283,7 +283,7 @@ export function AdminDashboard() {
 
         <SectionCard title="Cantieri con criticità" description="Ritardi, budget, attività e segnalazioni" className="lg:col-span-2 2xl:col-span-1" contentClassName="p-0">
           {alerts.length === 0 ? (
-            <EmptyState compact icon={CheckCircle2} title="Nessuna criticità" description="Tutti i cantieri sono nei parametri." />
+            <EmptyState compact icon={CheckCircle2} title="Nessuna criticità" description="Nessun cantiere in ritardo, oltre il budget, con attività in ritardo o con segnalazioni aperte." />
           ) : (
             <ListGroup>
               {alerts.map((a) => (
@@ -291,7 +291,7 @@ export function AdminDashboard() {
                   key={a.site.id}
                   href={`/cantieri/${a.site.id}`}
                   leading={<AlertOctagon className={cn("size-4", a.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />}
-                  title={<>{a.site.name}<span className="sr-only">: criticità {a.severity}</span></>}
+                  title={<>{a.site.name}<span className="sr-only">, criticità {a.severity}</span></>}
                   meta={a.reasons.join(" · ")}
                   metaClassName="whitespace-normal"
                 />
@@ -342,13 +342,13 @@ export function AdminDashboard() {
         </SectionCard>
 
         <SectionCard
-          title="Materiali sotto scorta"
+          title="Prodotti sotto scorta"
           description="Giacenza totale inferiore alla scorta minima"
           viewAll={{ href: "/magazzino?scorta=bassa", label: "Magazzino" }}
           contentClassName="p-0"
         >
           {low.length === 0 ? (
-            <EmptyState compact icon={CheckCircle2} title="Scorte regolari" />
+            <EmptyState compact icon={CheckCircle2} title="Nessun prodotto sotto scorta" />
           ) : (
             <ListGroup>
               {low.map(({ product, stock }) => (
@@ -360,7 +360,7 @@ export function AdminDashboard() {
                   trailing={
                     <span className="text-right">
                       <span className="block text-sm font-semibold text-danger tabular">{formatQty(stock, product.unit)}</span>
-                      <span className="block text-xs text-muted-foreground">min {formatQty(product.minStock, product.unit)}</span>
+                      <span className="block text-xs text-muted-foreground">scorta minima {formatQty(product.minStock, product.unit)}</span>
                     </span>
                   }
                 />
@@ -386,7 +386,7 @@ export function AdminDashboard() {
                 key={r.id}
                 href={`/rapportini/${r.id}`}
                 title={<>{r.number} · {siteName(r.siteId)}</>}
-                meta={<>{formatDate(r.date)} · {userName(db, r.authorId)} · {r.workers.length} persone</>}
+                meta={<>{formatDate(r.date)} · {userName(db, r.authorId)} · {r.workers.length} {r.workers.length === 1 ? "persona" : "persone"}</>}
                 trailing={<StatusBadge def={REPORT_STATUS[r.status]} />}
               />
             ))}
@@ -472,7 +472,7 @@ export function AdminDashboard() {
         </SectionCard>
       </div>
 
-      <SectionCard className="mt-4" title="Registro operazioni" description="Ultime operazioni salvate (audit log)" contentClassName="p-0">
+      <SectionCard className="mt-4" title="Registro operazioni" description="Ultime operazioni registrate, con autore e ora" contentClassName="p-0">
         <ul className="divide-y">
           {db.auditLogs.slice(0, 8).map((l) => (
             <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm md:px-5">

@@ -25,7 +25,7 @@ export function ActivityActions({ activity, stacked, className }: { activity: Ac
           activity={activity}
           trigger={
             <Button variant="outline" size={stacked ? "default" : "sm"} className={cn(stacked && "flex-1")}>
-              Aggiorna
+              Aggiorna avanzamento
             </Button>
           }
         />

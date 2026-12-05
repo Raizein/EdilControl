@@ -75,17 +75,17 @@ class AppStore {
       let notice: string | null = null;
       if (res.status === "ok") {
         db = res.db;
-        if (res.migratedFrom) notice = `Dati demo aggiornati dalla versione ${res.migratedFrom}.`;
+        if (res.migratedFrom) notice = "Dati demo aggiornati alla nuova versione dell'app.";
       } else {
         db = createDemoDatabase(new Date());
-        if (res.status === "invalid") notice = `${res.reason} Sono stati caricati i dati dimostrativi iniziali.`;
+        if (res.status === "invalid") notice = `I dati salvati in questo browser non erano leggibili (${res.reason}): sono stati ripristinati i dati dimostrativi iniziali.`;
       }
       db = this.withAuthUser(syncAlerts(db, { now: new Date(), newId: this.newId }));
       this.repo.saveSync(db);
       this.setState({ status: "ready", db, currentUserId: this.loadSession(db), notice });
       window.addEventListener("storage", this.onStorage);
     } catch (e) {
-      this.setState({ status: "error", error: e instanceof Error ? e.message : "Errore di inizializzazione" });
+      this.setState({ status: "error", error: e instanceof Error ? e.message : "Errore durante il caricamento dei dati" });
     }
   }
 
@@ -156,14 +156,14 @@ class AppStore {
   dispatch<I, T>(action: Action<I, T>, input: I): ActionResult<T> {
     const { db } = this.state;
     const user = this.currentUser();
-    if (!db || !user) return { ok: false, error: "Dati non ancora caricati." };
+    if (!db || !user) return { ok: false, error: "Dati non ancora caricati: attendi qualche secondo e riprova." };
     const now = new Date();
     let res: ActionResult<T>;
     try {
       res = action(db, input, { user, now, newId: this.newId });
     } catch (e) {
       console.error(e);
-      return { ok: false, error: "Errore imprevisto: l'operazione non è stata applicata." };
+      return { ok: false, error: "Errore imprevisto: l'operazione non è stata salvata. Riprova." };
     }
     if (!res.ok || res.db === db) return res;
     const next = syncAlerts(res.db, { now, newId: this.newId });
@@ -171,7 +171,7 @@ class AppStore {
       this.repo.saveSync(next);
     } catch {
       // Stato invariato: l'operazione viene annullata se non può essere salvata
-      return { ok: false, error: "Spazio di archiviazione del browser esaurito: operazione annullata." };
+      return { ok: false, error: "Memoria del browser piena: l'operazione non è stata salvata. Libera spazio (ad esempio eliminando foto) e riprova." };
     }
     this.setState({ db: next });
     return { ...res, db: next };

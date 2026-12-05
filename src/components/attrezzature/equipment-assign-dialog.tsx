@@ -40,7 +40,7 @@ export function EquipmentAssignDialog({ equipment, trigger }: { equipment: Equip
     const res = run(
       assignEquipment,
       { id: equipment.id, siteId: target, responsibleId: target && responsibleId !== NONE ? responsibleId : null, note: note.trim() },
-      { success: target ? `${equipment.code} trasferita a ${db.sites.find((s) => s.id === target)?.name}` : `${equipment.code} rientrata in deposito` },
+      { success: target ? `${equipment.code}: ora è in ${db.sites.find((s) => s.id === target)?.name}` : `${equipment.code}: rientro in deposito registrato` },
     );
     if (res.ok) setOpen(false);
   };

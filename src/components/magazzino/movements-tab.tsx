@@ -48,7 +48,7 @@ export function MovementsTab() {
   const exportCsv = () => {
     downloadCsv(
       `movimenti-magazzino-${todayISO()}.csv`,
-      ["Data", "Tipo", "SKU", "Prodotto", "Quantità", "Unità", "Segno", "Da magazzino", "A magazzino", "Cantiere", "Fornitore", "Causale", "Documento", "Utente", "Origine"],
+      ["Data", "Tipo", "Codice", "Prodotto", "Quantità", "Unità", "Segno", "Da magazzino", "A magazzino", "Cantiere", "Fornitore", "Causale", "Documento", "Utente", "Origine"],
       [...rows]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
         .map((m) => {

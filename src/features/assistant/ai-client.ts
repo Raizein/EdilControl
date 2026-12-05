@@ -20,10 +20,16 @@ export async function fetchAiStatus(signal?: AbortSignal): Promise<AssistantAiSt
   }
 }
 
-/** Una domanda = una sola richiesta. Nessun nuovo tentativo automatico in caso di errore. */
-export async function askAi(request: AssistantAiRequest): Promise<AssistantAiResponse> {
+/**
+ * Una domanda = una sola richiesta. Nessun nuovo tentativo automatico in caso di errore.
+ * `signal` (facoltativo) permette all'utente di smettere di attendere: la richiesta del browser
+ * viene annullata, ma il server può aver già interpellato il modello.
+ */
+export async function askAi(request: AssistantAiRequest, signal?: AbortSignal): Promise<AssistantAiResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+  const stop = () => controller.abort();
+  signal?.addEventListener("abort", stop, { once: true });
   try {
     const res = await fetch(ENDPOINT, {
       method: "POST",
@@ -39,5 +45,6 @@ export async function askAi(request: AssistantAiRequest): Promise<AssistantAiRes
     return { ok: false, reason: controller.signal.aborted ? "timeout" : "network" };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
 }

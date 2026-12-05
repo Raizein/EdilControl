@@ -59,7 +59,7 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
               ))}
             </div>
           </Field>
-          <Field label={`Completamento: ${progress}%`}>
+          <Field label={`Avanzamento: ${progress}%`}>
             <input
               type="range"
               min={0}
@@ -75,10 +75,10 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
                 if (value === 100 && status !== "bloccata") setStatus("completata");
               }}
               className="h-8 w-full accent-[#172638]"
-              aria-label="Percentuale di completamento"
+              aria-label="Percentuale di avanzamento"
             />
           </Field>
-          <Field label="Ore lavorate da aggiungere" hint={`Ore registrate finora: ${activity.actualHours} su ${activity.plannedHours} previste`}>
+          <Field label="Ore lavorate da aggiungere" hint={`Ore lavorate finora: ${activity.actualHours} su ${activity.plannedHours} previste`}>
             <Input type="number" inputMode="decimal" step="0.5" min={0} max={24} value={hours} onChange={(e) => setHours(e.target.value)} placeholder="0" />
           </Field>
         </div>

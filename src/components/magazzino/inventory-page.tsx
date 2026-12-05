@@ -92,7 +92,7 @@ export function InventoryPage() {
           href={low ? "/magazzino?scorta=bassa" : undefined}
           emphasis={low > 0}
         />
-        <KpiStripItem label="Movimenti ultimi 30 giorni" value={recent} />
+        <KpiStripItem label="Movimenti (30 giorni)" value={recent} />
         {can("costs.view") ? (
           <KpiStripItem label="Valore giacenze (a costo)" value={formatCurrency(inventoryValue(db, index), { compact: true })} />
         ) : (

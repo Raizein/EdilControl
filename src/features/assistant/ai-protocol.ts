@@ -69,20 +69,23 @@ export interface AssistantAiStatus {
   model: string;
 }
 
-/** Messaggi per l'utente, in italiano. */
+/**
+ * Causa per l'utente, in italiano. La pagina aggiunge il contesto («Risposta del motore locale»):
+ * qui solo il motivo e, quando serve, cosa fare.
+ */
 export const AI_REASON_MESSAGE: Record<AiUnavailableReason, string> = {
-  not_configured: "AI Cloud non ancora configurata: rispondo con il motore a regole.",
-  demo_only: "AI Cloud disponibile solo nella demo con dati dimostrativi: con dati reali serve prima l'autenticazione verificata sul server.",
-  disabled: "AI Cloud non attiva in questo ambiente: rispondo con il motore a regole.",
-  quota: "La disponibilità AI gratuita di oggi è terminata (si ripristina alle 00:00 UTC): rispondo con il motore a regole.",
-  busy: "Il servizio AI Cloudflare è momentaneamente occupato: rispondo con il motore a regole.",
-  rate_limited: "Troppe domande in poco tempo: attendi un minuto. Intanto rispondo con il motore a regole.",
-  auth: "Credenziali AI Cloud non valide o senza permessi: rispondo con il motore a regole.",
-  timeout: "L'AI Cloud non ha risposto in tempo: rispondo con il motore a regole.",
-  unavailable: "AI Cloud non raggiungibile in questo momento: rispondo con il motore a regole.",
-  invalid_request: "Domanda non valida per l'AI Cloud: rispondo con il motore a regole.",
-  forbidden: "Richiesta non consentita: rispondo con il motore a regole.",
-  network: "Connessione assente o instabile: rispondo con il motore a regole.",
+  not_configured: "AI Cloud non è ancora configurata in questo ambiente.",
+  demo_only: "AI Cloud è disponibile solo nella demo con dati dimostrativi: con dati reali serve prima l'accesso verificato sul server.",
+  disabled: "AI Cloud non è attiva in questo ambiente.",
+  quota: "Il limite gratuito giornaliero di AI Cloud è esaurito: torna disponibile alle 00:00 UTC (01:00 in Italia, 02:00 con l'ora legale).",
+  busy: "Il servizio AI Cloud è momentaneamente occupato. Riprova tra qualche minuto.",
+  rate_limited: "Hai inviato molte domande in poco tempo: attendi un minuto prima di usare di nuovo AI Cloud.",
+  auth: "Le credenziali di AI Cloud non sono valide o non hanno i permessi necessari.",
+  timeout: "AI Cloud non ha risposto in tempo.",
+  unavailable: "AI Cloud non è raggiungibile in questo momento.",
+  invalid_request: "AI Cloud non ha accettato la domanda.",
+  forbidden: "La richiesta ad AI Cloud non è consentita da questa pagina.",
+  network: "La connessione è assente o instabile.",
 };
 
 /** Motivi che rendono inutile riprovare nella stessa sessione (niente tentativi continui). */

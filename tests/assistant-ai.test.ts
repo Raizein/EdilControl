@@ -415,9 +415,10 @@ describe("Assistente digitale — AI Cloud", () => {
     expect(calls).toHaveLength(1);
     // La UI mostra il motore a regole per ogni risposta non riuscita e la nota per le risposte troncate
     const view = readFileSync(fileURLToPath(new URL("../src/components/assistente/assistant-view.tsx", import.meta.url)), "utf8");
+    const answers = readFileSync(fileURLToPath(new URL("../src/components/assistente/assistant-answers.tsx", import.meta.url)), "utf8");
     expect(view).toContain('update(id, { state: "fallback", reason: res.reason })');
     expect(view).toMatch(/m\.ai\.state === "fallback"[\s\S]*<AnswerCard answer=\{m\.answer\}/);
-    expect(view).toContain("Risposta interrotta per il limite di lunghezza.");
+    expect(answers).toContain("Risposta interrotta per il limite di lunghezza.");
   });
 
   it("valida richieste, dimensioni, origine e frequenza prima di chiamare Cloudflare", async () => {

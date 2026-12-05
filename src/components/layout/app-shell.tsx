@@ -30,7 +30,7 @@ function DemoBanner() {
       <div className={base} role="note">
         <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
         <span className="font-semibold">Dati di prova locali</span>
-        <span className="hidden sm:inline">· archivio Supabase non ancora collegato: non inserire dati reali</span>
+        <span className="hidden sm:inline">· i dati restano in questo browser e non sono ancora salvati sul server: non inserire dati reali</span>
       </div>
     );
   }
@@ -111,7 +111,7 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
                 <span className="max-w-full truncate px-0.5">{i.label}</span>
                 {count > 0 && (
                   <span className="sr-only">
-                    : {count} {i.counter === "work-pending" ? "da verificare" : i.counter === "work-to-fix" ? "da correggere" : "non lette"}
+                    , {count} {i.counter === "work-pending" ? "da verificare" : i.counter === "work-to-fix" ? "da correggere" : "non lette"}
                   </span>
                 )}
               </Link>
@@ -134,7 +134,7 @@ function LoadingShell() {
       <div className="min-w-0 flex-1">
         <div className="h-14 border-b bg-card md:h-16" />
         <div className="h-8 border-b border-amber/25 bg-amber-soft/70" />
-        <div className="mx-auto w-full max-w-content space-y-4 px-3 pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-7" aria-busy="true" aria-label="Caricamento dati">
+        <div className="mx-auto w-full max-w-content space-y-4 px-3 pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-7" role="status" aria-busy="true" aria-label="Caricamento dei dati in corso">
           <Skeleton className="h-7 w-56 md:h-8" />
           <Skeleton className="h-4 w-72 max-w-full" />
           <Skeleton className="h-36" />
@@ -186,8 +186,8 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
   if (state.status === "error") {
     return (
       <div role="alert" className="mx-auto mt-20 max-w-md rounded-lg border border-danger/30 bg-card p-6 text-center">
-        <h1 className="text-base font-semibold text-navy">Impossibile avviare la demo</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{state.error}. Verifica che il browser consenta l&apos;archiviazione locale (localStorage).</p>
+        <h1 className="text-base font-semibold text-navy">Impossibile caricare i dati</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{state.error?.replace(/\.$/, "")}. Il browser potrebbe bloccare il salvataggio dei dati (ad esempio in navigazione privata): usa una finestra normale e ricarica la pagina.</p>
       </div>
     );
   }

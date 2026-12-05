@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SEGMENT_LABELS, SEGMENT_LABELS_BY_ROLE } from "@/config/navigation";
+import { NEW_SEGMENT_LABELS, SEGMENT_LABELS, SEGMENT_LABELS_BY_ROLE } from "@/config/navigation";
 import { NOTIFICATION_TYPE, ROLE_LABELS } from "@/config/labels";
 import { isAuthEnabled } from "@/config/env";
 import { signOut } from "@/lib/auth/actions";
@@ -44,6 +44,7 @@ function useBreadcrumb() {
     return parts.map((seg, i) => {
       const href = "/" + parts.slice(0, i + 1).join("/");
       let label = byRole[seg] ?? SEGMENT_LABELS[seg] ?? seg;
+      if ((seg === "nuovo" || seg === "nuova") && NEW_SEGMENT_LABELS[parts[i - 1]]) label = NEW_SEGMENT_LABELS[parts[i - 1]];
       if (UUID.test(seg)) {
         const parent = parts[i - 1];
         label =
@@ -100,7 +101,7 @@ function GlobalSearch() {
         className="hidden h-9 w-64 justify-start gap-2 bg-surface-subtle px-2.5 font-normal text-muted-foreground shadow-none hover:bg-card lg:flex xl:w-72"
       >
         <Search className="size-4" aria-hidden />
-        <span className="flex-1 text-left">Cerca cantieri, rapportini…</span>
+        <span className="flex-1 text-left">Cerca…</span>
         <kbd className="rounded border bg-card px-1.5 font-mono text-xs text-muted-foreground-strong">Ctrl K</kbd>
       </Button>
       <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={show} onPointerDown={preload} aria-label="Cerca">
@@ -140,9 +141,9 @@ function NotificationBell() {
             <Button
               variant="ghost"
               size="xs"
-              onClick={() => run(markNotificationsRead, { ids: visibleNotifications(db, user, siteIds).map((n) => n.id) }, { success: "Notifiche segnate come lette" })}
+              onClick={() => run(markNotificationsRead, { ids: visibleNotifications(db, user, siteIds).map((n) => n.id) }, { success: "Notifiche segnate come lette." })}
             >
-              <Check /> Segna tutte lette
+              <Check /> Segna tutte come lette
             </Button>
           )}
         </div>
@@ -259,7 +260,7 @@ function RoleSwitcher() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          Simulazione ruolo — solo per la demo. In produzione i permessi sono verificati dal server.
+          Simulazione del ruolo, solo per la demo. Con l&apos;accesso reale i permessi sono verificati dal server.
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {db.users.map((u) => (
@@ -268,7 +269,7 @@ function RoleSwitcher() {
             onSelect={() => {
               if (u.id === user.id) return;
               if (!appStore.setCurrentUser(u.id)) {
-                toast.error("Impossibile cambiare profilo in questo browser.");
+                toast.error("Impossibile cambiare ruolo: il browser non permette di salvare la scelta. Ricarica la pagina e riprova.");
                 return;
               }
               router.push("/dashboard");
@@ -293,7 +294,7 @@ function RoleSwitcher() {
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/profilo" className="gap-2">
-            <UserRound className="size-4" /> Il mio profilo
+            <UserRound className="size-4" /> Profilo
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
@@ -350,11 +351,11 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
           <SidebarNav onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>
-      <Link href="/dashboard" className={cn("size-10 items-center justify-center lg:hidden", role === "admin" ? "flex" : "hidden sm:flex")} aria-label="Panoramica">
+      <Link href="/dashboard" className={cn("size-10 items-center justify-center lg:hidden", role === "admin" ? "flex" : "hidden sm:flex")} aria-label="Torna alla home">
         <BrandMark className="size-7" />
       </Link>
       <MobileContext />
-      <nav aria-label="Percorso" className={cn("hidden min-w-0 flex-1 md:block", crumbs.length < 2 && "md:invisible")}>
+      <nav aria-label="Percorso di navigazione" className={cn("hidden min-w-0 flex-1 md:block", crumbs.length < 2 && "md:invisible")}>
         <ol className="flex items-center gap-1.5 text-[0.8125rem]">
           {crumbs.map((c, i) => (
             <Fragment key={c.href}>

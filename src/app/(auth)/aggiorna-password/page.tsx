@@ -5,7 +5,7 @@ import { getAuthState } from "@/lib/auth/session";
 import { LOGIN_PATH, UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { AuthCard, UpdatePasswordForm } from "@/components/auth/auth-forms";
 
-export const metadata: Metadata = { title: "Imposta password" };
+export const metadata: Metadata = { title: "Imposta la password" };
 
 /**
  * Pagina raggiunta dal link di invito o di recupero (dopo /auth/confirm) oppure

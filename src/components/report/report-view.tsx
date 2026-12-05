@@ -238,7 +238,7 @@ export function ReportView() {
       <PageHeader
         title="Report e statistiche"
         description="Analisi calcolate da rapportini, movimenti di magazzino e spese registrate."
-        actions={<ExportMenu items={exportItems} scope={`${scopeText} · separatore “;”`} planned={["Report in PDF"]} />}
+        actions={<ExportMenu items={exportItems} scope={`${scopeText} · separatore «;»`} planned={["Report in PDF"]} />}
       />
 
       <FilterBar summary="Ore e manodopera: solo rapportini inviati, in revisione o approvati">

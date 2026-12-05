@@ -28,7 +28,7 @@ export function assignEmployeeInternal(
 ): DemoDatabase {
   const employee = findOrThrow(db.employees, employeeId, "Dipendente");
   if (employee.siteId === siteId) return db;
-  if (siteId && !db.sites.some((s) => s.id === siteId && !s.deletedAt)) throw new DomainError("Cantiere non valido.");
+  if (siteId && !db.sites.some((s) => s.id === siteId && !s.deletedAt)) throw new DomainError("Cantiere non valido: scegline uno dall'elenco.");
   const today = toISODate(ctx.now);
   const assignments = db.siteAssignments.map((a) =>
     a.employeeId === employeeId && a.endDate === null ? { ...a, endDate: today } : a,
@@ -75,13 +75,13 @@ export const assignEmployee: Action<{ employeeId: ID; siteId: ID | null; note: s
     if (input.siteId) {
       const site = findOrThrow(db.sites, input.siteId, "Cantiere");
       if (site.deletedAt || site.status === "completato" || site.status === "archiviato") {
-        throw new DomainError("Il cantiere selezionato non è operativo.");
+        throw new DomainError("Il cantiere selezionato è completato, archiviato o eliminato: scegline un altro.");
       }
       if (employee.status === "non_attivo") throw new DomainError("Il dipendente non è attivo: aggiornane lo stato prima di assegnarlo.");
     }
     if (employee.siteId === input.siteId) throw new DomainError("Il dipendente è già assegnato a questo cantiere.");
     let next = assignEmployeeInternal(db, ctx, input.employeeId, input.siteId, input.note.trim());
     const siteName = db.sites.find((s) => s.id === input.siteId)?.name ?? "nessun cantiere";
-    next = addAudit(next, ctx, { action: "dipendente.assegnato", entityType: "employee", entityId: employee.id, summary: `${employee.firstName} ${employee.lastName} assegnato a ${siteName}` });
+    next = addAudit(next, ctx, { action: "dipendente.assegnato", entityType: "employee", entityId: employee.id, summary: `Assegnazione: ${employee.firstName} ${employee.lastName} → ${siteName}` });
     return ok(next, undefined);
   });

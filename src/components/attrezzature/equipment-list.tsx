@@ -83,7 +83,7 @@ export function EquipmentList() {
     { key: "resp", header: "Responsabile", sortValue: (e) => employeeName(db, e.responsibleId), cell: (e) => employeeName(db, e.responsibleId) },
     { key: "maint", header: "Prossima manutenzione", sortValue: (e) => e.nextMaintenance ?? "9999", cell: (e) => <MaintenanceDate value={e.nextMaintenance} now={now} stacked /> },
     ...(showCost
-      ? [{ key: "cost", header: "Costo/giorno ind.", align: "right" as const, sortValue: (e: Equipment) => e.dailyCost, cell: (e: Equipment) => <span className="tabular">{formatCurrency(e.dailyCost)}</span> }]
+      ? [{ key: "cost", header: "Costo giornaliero (stima)", align: "right" as const, sortValue: (e: Equipment) => e.dailyCost, cell: (e: Equipment) => <span className="tabular">{formatCurrency(e.dailyCost)}</span> }]
       : []),
     ...(manage
       ? [
@@ -97,8 +97,8 @@ export function EquipmentList() {
                 <EquipmentAssignDialog
                   equipment={e}
                   trigger={
-                    <Button variant="outline" size="sm" aria-label={`Sposta ${e.name}`}>
-                      <ArrowRightLeft /> Sposta
+                    <Button variant="outline" size="sm" aria-label={`Assegna o trasferisci ${e.name}`}>
+                      <ArrowRightLeft /> Trasferisci
                     </Button>
                   }
                 />
@@ -119,7 +119,7 @@ export function EquipmentList() {
             <EquipmentFormDialog
               trigger={
                 <Button>
-                  <Plus /> Nuovo
+                  <Plus /> Nuovo mezzo
                 </Button>
               }
             />

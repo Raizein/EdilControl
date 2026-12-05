@@ -19,7 +19,7 @@ import type { WorkEntryStatus } from "@/types/domain";
 
 const TABS: { key: WorkEntryStatus; label: string; empty: string }[] = [
   { key: "da_verificare", label: "Da verificare", empty: "Nessun lavoro in attesa di verifica." },
-  { key: "verificato", label: "Verificati", empty: "Nessun lavoro verificato con questi filtri." },
+  { key: "verificato", label: "Confermati", empty: "Nessun lavoro confermato con questi filtri." },
   { key: "da_correggere", label: "Da correggere", empty: "Nessun lavoro rimandato all'operaio per una correzione." },
 ];
 
@@ -110,7 +110,7 @@ export function WorkEntriesView() {
           importable.length > 0 && (
             <Button asChild>
               <Link href={`/rapportini/nuovo?cantiere=${reportSite}&lavori=${importable.map((w) => w.id).join(",")}`}>
-                <ClipboardList /> Rapportino con {importable.length === 1 ? "1 lavoro confermato" : `${importable.length} lavori confermati`}
+                <ClipboardList /> Crea rapportino con {importable.length === 1 ? "1 lavoro confermato" : `${importable.length} lavori confermati`}
               </Link>
             </Button>
           )

@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export function DetailPageSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Caricamento" className="space-y-5 md:space-y-6">
+    <div role="status" aria-busy="true" aria-label="Caricamento della pagina in corso" className="space-y-5 md:space-y-6">
       <div className="space-y-2.5">
         <Skeleton className="h-5 w-24" />
         <Skeleton className="h-7 w-72 max-w-full md:h-8" />

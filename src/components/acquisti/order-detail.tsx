@@ -65,7 +65,7 @@ export function OrderDetail({ id }: { id: string }) {
           </DropdownMenuItem>
         }
         title="Annullare l'ordine?"
-        description={`L'ordine ${order.number} passerà allo stato "Annullato" e non potrà più ricevere merce.${request ? " La richiesta collegata tornerà disponibile per un nuovo ordine o per la consegna dal magazzino." : ""} Nella demo non viene inviata alcuna comunicazione al fornitore.`}
+        description={`L'ordine ${order.number} passerà allo stato «Annullato» e non potrà più ricevere merce.${request ? " La richiesta collegata tornerà disponibile per un nuovo ordine o per la consegna dal magazzino." : ""} Nella demo non viene inviata alcuna comunicazione al fornitore.`}
         confirmLabel="Annulla ordine"
         destructive
         onConfirm={() => setStatus("annullato", "Ordine annullato")}
@@ -112,9 +112,9 @@ export function OrderDetail({ id }: { id: string }) {
                 <ConfirmDialog
                   trigger={<Button><Send /> Segna come inviato</Button>}
                   title="Segnare l'ordine come inviato?"
-                  description="Demo: questa azione cambia solo lo stato dell'ordine in “Inviato”. Nessun ordine, email o PEC viene inviato al fornitore: l'invio va fatto con i vostri canali abituali. Dopo questo passaggio l'ordine non sarà più modificabile."
-                  confirmLabel="Cambia stato in Inviato"
-                  onConfirm={() => setStatus("inviato", "Stato aggiornato: inviato (demo, nessun invio reale)")}
+                  description="Demo: questa azione cambia solo lo stato dell'ordine in «Inviato». Al fornitore non arriva nulla (né ordine, né email, né PEC): invialo tu con i canali abituali. Dopo questo passaggio l'ordine non sarà più modificabile."
+                  confirmLabel="Segna come inviato"
+                  onConfirm={() => setStatus("inviato", "Ordine segnato come inviato. Al fornitore non è stato inviato nulla.")}
                 />
               )}
               {receivable && <ReceiveOrderDialog order={order} />}
@@ -126,7 +126,7 @@ export function OrderDetail({ id }: { id: string }) {
 
       {order.status === "bozza" && (
         <InlineNote className="mb-4 md:mb-6">
-          Ordine in bozza: puoi ancora modificarlo. “Segna come inviato” cambia solo lo stato nella demo, non invia nulla al fornitore.
+          Ordine in bozza: puoi ancora modificarlo. «Segna come inviato» cambia solo lo stato nella demo, non invia nulla al fornitore.
         </InlineNote>
       )}
       {order.status === "annullato" && (
@@ -169,7 +169,7 @@ export function OrderDetail({ id }: { id: string }) {
                         {p && (
                           <p className="text-xs text-muted-foreground">
                             <Mono className="text-xs">{p.sku}</Mono>
-                            {!p.active ? " · non attivo" : ""}
+                            {!p.active ? " · prodotto disattivato" : ""}
                           </p>
                         )}
                       </td>
@@ -178,7 +178,7 @@ export function OrderDetail({ id }: { id: string }) {
                       <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular">{formatCurrency(it.quantity * it.unitPrice)}</td>
                       <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
                         {fmt(it.quantityReceived)}
-                        {residual > 0 && receivable && <p className="text-xs text-muted-foreground">residuo {fmt(residual)}</p>}
+                        {residual > 0 && receivable && <p className="text-xs text-muted-foreground">da ricevere {fmt(residual)}</p>}
                       </td>
                       <td className="py-2.5 pr-5 pl-3">
                         <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="w-20" label={`Ricevuto ${Math.round(pct)}%`} />
@@ -212,7 +212,7 @@ export function OrderDetail({ id }: { id: string }) {
                   {p && (
                     <p className="text-xs text-muted-foreground">
                       <Mono className="text-xs">{p.sku}</Mono>
-                      {!p.active ? " · non attivo" : ""}
+                      {!p.active ? " · prodotto disattivato" : ""}
                     </p>
                   )}
                   <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
@@ -235,7 +235,7 @@ export function OrderDetail({ id }: { id: string }) {
                   </dl>
                   <div className="mt-2 flex items-center gap-2">
                     <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="flex-1" label={`Ricevuto ${Math.round(pct)}%`} />
-                    {residual > 0 && receivable && <span className="shrink-0 text-xs text-muted-foreground tabular">residuo {fmt(residual)}</span>}
+                    {residual > 0 && receivable && <span className="shrink-0 text-xs text-muted-foreground tabular">da ricevere {fmt(residual)}</span>}
                   </div>
                 </li>
               ))}

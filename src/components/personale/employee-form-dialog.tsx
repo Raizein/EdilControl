@@ -147,7 +147,7 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
             <Input id="emp-cost" type="number" inputMode="decimal" min={0} step="0.5" {...register("hourlyCost", { valueAsNumber: true })} aria-invalid={Boolean(e.hourlyCost)} />
           </Field>
           {!employee && (
-            <Field label="Cantiere iniziale" htmlFor="emp-site" className="sm:col-span-2" hint="Facoltativo. In seguito usa “Assegna / trasferisci” per tenere lo storico.">
+            <Field label="Cantiere iniziale" htmlFor="emp-site" className="sm:col-span-2" hint="Facoltativo. In seguito usa «Assegna / trasferisci» per tenere lo storico.">
               <Controller
                 control={control}
                 name="siteId"
@@ -172,7 +172,7 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="employee-form" disabled={formState.isSubmitting}>{employee ? "Salva" : "Crea dipendente"}</Button>
+          <Button type="submit" form="employee-form" disabled={formState.isSubmitting}>{employee ? "Salva modifiche" : "Crea dipendente"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

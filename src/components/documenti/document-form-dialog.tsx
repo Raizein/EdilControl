@@ -92,7 +92,7 @@ export function DocumentFormDialog({
     const res = run(
       createDocument,
       { values, file: { id, fileName: file.name, mimeType: file.type, sizeBytes: file.size } },
-      { success: `Documento “${values.name}” caricato` },
+      { success: `Documento «${values.name}» caricato` },
     );
     if (!res.ok) await blobRepository.delete(id).catch(() => undefined);
     setBusy(false);
@@ -122,7 +122,7 @@ export function DocumentFormDialog({
           <DialogDescription>
             {document
               ? document.fileName
-              : "Nella demo il file resta salvato solo in questo browser (IndexedDB). In produzione verrà archiviato in uno storage privato."}
+              : "Nella demo il file resta salvato solo in questo browser."}
           </DialogDescription>
         </DialogHeader>
         <form id="document-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -214,7 +214,7 @@ export function DocumentFormDialog({
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Annulla</Button>
-          <Button type="submit" form="document-form" busy={busy}>{document ? "Salva" : busy ? "Caricamento…" : "Carica documento"}</Button>
+          <Button type="submit" form="document-form" busy={busy}>{document ? "Salva modifiche" : busy ? "Caricamento…" : "Carica documento"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

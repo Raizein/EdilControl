@@ -106,7 +106,7 @@ export function WorkerHome() {
           )}
           {main && (
             <div className="mt-3 border-t pt-3">
-              <p className="eyebrow text-muted-foreground-strong">Lavoro principale</p>
+              <p className="eyebrow text-muted-foreground-strong">Attività principale</p>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate font-medium">{main.title}</p>
                 <span className="tabular shrink-0 text-sm font-semibold text-navy">{main.progress}%</span>
@@ -129,7 +129,7 @@ export function WorkerHome() {
             </Button>
           }
         >
-          Il capocantiere ti ha chiesto di sistemare qualcosa prima di approvarlo.
+          Il capocantiere ti ha chiesto di sistemare qualcosa prima di confermarlo.
         </InlineNote>
       )}
 
@@ -145,7 +145,7 @@ export function WorkerHome() {
             defaultSiteId={site?.id}
             trigger={
               <button type="button" className={tile}>
-                <BigAction icon={Camera} label="Aggiungi fotografie" hint="Lo stato dei lavori" />
+                <BigAction icon={Camera} label="Aggiungi foto" hint="Foto dei lavori in corso" />
               </button>
             }
           />
@@ -171,7 +171,7 @@ export function WorkerHome() {
         contentClassName="p-0"
       >
         {mine.length === 0 ? (
-          <EmptyState compact title="Nessun lavoro assegnato" description="Quando il capocantiere ti assegna un lavoro lo trovi qui." />
+          <EmptyState compact title="Nessuna attività assegnata" description="Quando il capocantiere ti assegna un'attività, la trovi qui." />
         ) : (
           <ul className="divide-y">
             {mine.slice(0, 4).map((a) => {
@@ -184,7 +184,7 @@ export function WorkerHome() {
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <StatusBadge def={ACTIVITY_STATUS[a.status]} />
                         <span className={cn("text-xs", overdue ? "font-medium text-danger" : "text-muted-foreground")}>
-                          {a.status === "completata" ? "Lavoro finito" : `${overdue ? "In ritardo: doveva finire il" : "Finire entro il"} ${formatDate(a.dueDate)}`}
+                          {a.status === "completata" ? "Completata" : `${overdue ? "In ritardo: doveva finire il" : "Da finire entro il"} ${formatDate(a.dueDate)}`}
                         </span>
                       </div>
                     </div>
@@ -196,7 +196,7 @@ export function WorkerHome() {
                       <Button asChild variant="outline">
                         <Link href={`/lavoro?attivita=${a.id}`}>Registra lavoro</Link>
                       </Button>
-                      {can("activities.update") && <ActivityProgressDialog activity={a} trigger={<Button variant="ghost">Solo avanzamento</Button>} />}
+                      {can("activities.update") && <ActivityProgressDialog activity={a} trigger={<Button variant="ghost">Aggiorna avanzamento</Button>} />}
                     </div>
                   )}
                 </li>
@@ -259,7 +259,7 @@ export function WorkerHome() {
         </div>
         <div className="p-4">
           <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground-strong">
-            <Clock className="size-3.5" aria-hidden /> Ultimi 7 giorni
+            <Clock className="size-3.5" aria-hidden /> Ore negli ultimi 7 giorni
           </p>
           <p className="text-kpi mt-1 text-navy">{weekHours.toLocaleString("it-IT")}</p>
         </div>
@@ -268,7 +268,7 @@ export function WorkerHome() {
       {/* Ultime operazioni */}
       <SectionCard className="mt-4" title="Le tue ultime operazioni" contentClassName="p-0">
         {recent.length === 0 ? (
-          <EmptyState compact title="Ancora niente registrato" description="Le cose che salvi compaiono qui." />
+          <EmptyState compact title="Nessuna operazione registrata" description="Qui trovi i lavori e le foto che salvi." />
         ) : (
           <ul className="divide-y">
             {recent.map((a) => (
