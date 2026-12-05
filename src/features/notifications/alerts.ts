@@ -6,7 +6,7 @@ import { formatDate, formatQty } from "@/lib/utils/format";
 
 /**
  * Genera gli avvisi derivati dallo stato dei dati (non da un'azione puntuale):
- * attività scadute, documenti in scadenza, consegne previste, scorte sotto soglia.
+ * attività in ritardo, documenti in scadenza, consegne previste, prodotti sotto scorta.
  * Ogni avviso ha una `dedupeKey`, quindi l'esecuzione ripetuta non crea duplicati.
  */
 export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => string }): DemoDatabase {
@@ -18,7 +18,7 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     next = addNotification(next, ctx, {
       type: "attivita_ritardo",
       title: `Attività in ritardo: ${a.title}`,
-      message: `${siteName(a.siteId)} · scadenza ${formatDate(a.dueDate)}`,
+      message: `${siteName(a.siteId)} · doveva finire il ${formatDate(a.dueDate)}`,
       href: `/attivita?attivita=${a.id}`,
       audience: ["admin", "capocantiere"],
       siteId: a.siteId,
@@ -33,7 +33,14 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     next = addNotification(next, ctx, {
       type: "documento_scadenza",
       title: days < 0 ? `Documento scaduto: ${d.name}` : `Documento in scadenza: ${d.name}`,
-      message: days < 0 ? `Scaduto il ${formatDate(d.expiryDate)}` : `Scade il ${formatDate(d.expiryDate)} (tra ${days} giorni)`,
+      message:
+        days < 0
+          ? `Scaduto il ${formatDate(d.expiryDate)}`
+          : days === 0
+            ? `Scade oggi (${formatDate(d.expiryDate)})`
+            : days === 1
+              ? `Scade domani (${formatDate(d.expiryDate)})`
+              : `Scade il ${formatDate(d.expiryDate)}, tra ${days} giorni`,
       href: `/documenti?documento=${d.id}`,
       audience: ["admin"],
       siteId: d.siteId,
@@ -49,7 +56,7 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     next = addNotification(next, ctx, {
       type: "consegna_prevista",
       title: `Consegna prevista: ordine ${o.number}`,
-      message: `${supplier} · prevista il ${formatDate(o.expectedDate)}`,
+      message: `${supplier} · ${days === 0 ? "prevista per oggi" : days === 1 ? "prevista per domani" : `prevista il ${formatDate(o.expectedDate)}`}`,
       href: `/acquisti/${o.id}`,
       audience: ["admin"],
       siteId: o.siteId,
@@ -63,8 +70,8 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     if (already) continue;
     next = addNotification(next, ctx, {
       type: "scorta_bassa",
-      title: `Scorta sotto soglia: ${product.name}`,
-      message: `Giacenza ${formatQty(stock, product.unit)} (minimo ${formatQty(product.minStock, product.unit)}).`,
+      title: `Sotto scorta: ${product.name}`,
+      message: `Giacenza ${formatQty(stock, product.unit)}, scorta minima ${formatQty(product.minStock, product.unit)}.`,
       href: `/magazzino/${product.id}`,
       audience: ["admin"],
       siteId: null,

@@ -64,7 +64,7 @@ export function SupplierDetail({ id }: { id: string }) {
     return res.ok;
   };
 
-  const siteName = (o: PurchaseOrder) => (o.siteId ? db.sites.find((s) => s.id === o.siteId)?.name ?? "—" : "Magazzino");
+  const siteName = (o: PurchaseOrder) => (o.siteId ? db.sites.find((s) => s.id === o.siteId)?.name ?? "—" : "Scorta di magazzino");
 
   const orderColumns: Column<PurchaseOrder>[] = [
     {

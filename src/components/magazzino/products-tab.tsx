@@ -71,7 +71,7 @@ export function ProductsTab({ lowOnly, onLowOnlyChange }: { lowOnly: boolean; on
   };
 
   const exportCsv = () => {
-    const headers = ["SKU", "Prodotto", "Categoria", "Unità", ...db.warehouses.map((w) => `Giacenza ${w.name}`), "Giacenza totale", "Scorta minima", "Sotto scorta", "Ubicazione"];
+    const headers = ["Codice", "Prodotto", "Categoria", "Unità", ...db.warehouses.map((w) => `Giacenza ${w.name}`), "Giacenza totale", "Scorta minima", "Sotto scorta", "Ubicazione"];
     if (showMoney) headers.push("Costo unitario (€)", "Valore (€)");
     downloadCsv(
       `giacenze-${todayISO()}.csv`,

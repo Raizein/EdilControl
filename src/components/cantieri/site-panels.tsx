@@ -86,7 +86,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
               {site.address}, {site.city}
             </InfoItem>
             <InfoItem label="Cliente">{site.client}</InfoItem>
-            <InfoItem label="Responsabile">{site.foremanId ? employeeName(db, site.foremanId) : "Non assegnato"}</InfoItem>
+            <InfoItem label="Capocantiere">{site.foremanId ? employeeName(db, site.foremanId) : "Non assegnato"}</InfoItem>
             <InfoItem label="Data inizio">
               <span className="tabular">{formatDate(site.startDate)}</span>
             </InfoItem>
@@ -152,7 +152,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
           <div className="flex items-end justify-between gap-3">
             <p className="text-3xl leading-none font-semibold tracking-tight text-navy tabular">{site.progress}%</p>
             <p className={cn("text-right text-xs", overdue ? "font-medium text-danger" : "text-muted-foreground")}>
-              {site.status === "completato" ? "Completato" : remaining >= 0 ? `${remaining} giorni alla fine` : `${-remaining} giorni di ritardo`}
+              {site.status === "completato" ? "Completato" : remaining === 0 ? "Fine prevista oggi" : remaining === 1 ? "1 giorno alla fine prevista" : remaining > 0 ? `${remaining} giorni alla fine prevista` : remaining === -1 ? "1 giorno di ritardo" : `${-remaining} giorni di ritardo`}
             </p>
           </div>
           <ProgressBar value={site.progress} tone={late ? "danger" : "navy"} className="mt-3 h-2" label="Avanzamento lavori" />
@@ -181,7 +181,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
           </SectionCard>
         )}
 
-        <SectionCard title="Materiali consumati" description="Netto scarichi meno resi" contentClassName="p-0">
+        <SectionCard title="Materiali consumati" description="Scaricati al cantiere, al netto dei resi" contentClassName="p-0">
           {materials.length === 0 ? (
             <EmptyState compact title="Nessun materiale scaricato" />
           ) : (
@@ -202,7 +202,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
         </SectionCard>
 
         <SectionCard
-          title="Problemi aperti"
+          title="Segnalazioni aperte"
           action={
             can("issues.create") && (
               <IssueDialog
@@ -218,7 +218,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
           contentClassName="p-0"
         >
           {issues.length === 0 ? (
-            <EmptyState compact title="Nessun problema aperto" />
+            <EmptyState compact title="Nessuna segnalazione aperta" />
           ) : (
             <ul className="divide-y">
               {issues.map((i) => (
@@ -236,7 +236,7 @@ export function OverviewPanel({ site, now }: { site: Site; now: Date }) {
                       issue={i}
                       trigger={
                         <Button variant="outline" size="sm" className="mt-3 w-full max-md:h-11 sm:w-auto">
-                          Chiudi segnalazione
+                          Segna come risolta
                         </Button>
                       }
                     />
@@ -294,7 +294,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
                 <p className="min-w-0 truncate text-xs font-medium text-foreground">{a.title}</p>
                 <p className="shrink-0 truncate text-xs text-muted-foreground tabular">
                   {formatDate(a.startDate, "dd/MM")} – {formatDate(a.dueDate, "dd/MM")}
-                  {overdue && <span className="font-medium text-danger"> · scaduta</span>}
+                  {overdue && <span className="font-medium text-danger"> · in ritardo</span>}
                 </p>
               </div>
               <div className="relative h-5 rounded-sm bg-muted/60 md:flex-1">
@@ -321,7 +321,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
         ))}
         <span className="flex items-center gap-1">
           <span className="size-2.5 rounded-sm ring-2 ring-danger" aria-hidden />
-          Scaduta
+          In ritardo
         </span>
         {showToday && (
           <span className="flex items-center gap-1">
@@ -329,7 +329,7 @@ function ActivityGantt({ activities, now }: { activities: Activity[]; now: Date 
             Oggi
           </span>
         )}
-        <span>Parte piena = completamento</span>
+        <span>Parte piena: avanzamento</span>
       </div>
     </div>
   );
@@ -417,7 +417,7 @@ export function ActivitiesPanel({ site, now }: { site: Site; now: Date }) {
             <p className="truncate text-xs text-muted-foreground">
               {assignee(a)} ·{" "}
               <span className={cn("tabular", isOverdue(a) && "font-medium text-danger")}>
-                {isOverdue(a) ? "scaduta il" : "scadenza"} {formatDate(a.dueDate)}
+                {isOverdue(a) ? "in ritardo · scadenza" : "scadenza"} {formatDate(a.dueDate)}
               </span>
             </p>
             <div className="flex items-center gap-2 pt-1">
@@ -668,7 +668,7 @@ export function PeoplePanel({ site }: { site: Site }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <SectionCard
         title="Squadra attuale"
-        description={site.foremanId ? `Responsabile: ${employeeName(db, site.foremanId)}` : "Nessun capocantiere assegnato"}
+        description={site.foremanId ? `Capocantiere: ${employeeName(db, site.foremanId)}` : "Nessun capocantiere assegnato"}
         action={
           can("sites.edit") && (
             <Button asChild variant="ghost" size="sm">
@@ -748,7 +748,7 @@ export function PhotosPanel({ site }: { site: Site }) {
     <div className="flex min-w-0 flex-col gap-4">
       <PanelHeading
         title={`Fotografie (${photos.length})`}
-        description="Foto allegate ai rapportini e alle segnalazioni. Le foto dimostrative del seed sono segnaposto; quelle caricate sono salvate nel browser (IndexedDB)."
+        description="Foto allegate ai rapportini e alle segnalazioni. Le foto di esempio sono segnaposto; quelle che carichi restano salvate solo in questo browser."
         actions={
           (canIssue || canReport) && (
             <>
@@ -765,7 +765,7 @@ export function PhotosPanel({ site }: { site: Site }) {
               {canReport && (
                 <Button asChild variant="outline">
                   <Link href={`/rapportini/nuovo?cantiere=${site.id}`}>
-                    <ClipboardPlus /> Rapportino
+                    <ClipboardPlus /> Nuovo rapportino
                   </Link>
                 </Button>
               )}
@@ -927,7 +927,7 @@ export function CostsPanel({ site, now }: { site: Site; now: Date }) {
         <SectionCard
           className="min-w-0 xl:col-span-2"
           title="Spese del cantiere"
-          viewAll={{ href: `/costi?cantiere=${site.id}`, label: "Gestisci in Costi" }}
+          viewAll={{ href: `/costi?cantiere=${site.id}`, label: "Apri in Costi e contabilità" }}
           contentClassName="p-0"
         >
           {expenses.length === 0 ? (

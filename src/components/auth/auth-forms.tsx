@@ -107,7 +107,7 @@ export function ForgotPasswordForm() {
           aria-invalid={Boolean(state.fieldErrors?.email)}
         />
       </Field>
-      <SubmitButton pending={pending}>{pending ? "Invio in corso…" : "Invia link"}</SubmitButton>
+      <SubmitButton pending={pending}>{pending ? "Invio in corso…" : "Invia il link"}</SubmitButton>
       <Link href="/login" className="text-center text-sm text-muted-foreground underline-offset-2 hover:text-navy hover:underline">
         Torna all&apos;accesso
       </Link>

@@ -22,7 +22,7 @@ export function MaintenanceDate({ value, now, className, stacked }: { value: str
   if (state === "nd") return <span className={cn("text-muted-foreground", className)}>Non pianificata</span>;
   const d = daysUntil(value as string, now);
   const tone = state === "scaduta" ? "font-medium text-danger" : state === "imminente" ? "font-medium text-warning" : "";
-  const relative = state === "scaduta" ? `scaduta da ${-d} gg` : state === "imminente" ? `tra ${d} gg` : "";
+  const relative = state === "scaduta" ? `scaduta da ${-d} ${-d === 1 ? "giorno" : "giorni"}` : state === "imminente" ? (d === 0 ? "scade oggi" : `tra ${d} ${d === 1 ? "giorno" : "giorni"}`) : "";
   const icon = state === "scaduta" && <AlertCircle className="size-3.5 shrink-0" aria-hidden />;
   if (stacked) {
     return (

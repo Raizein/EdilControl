@@ -52,12 +52,12 @@ export function PhotoThumb({ photo, className, onClick }: { photo: PhotoLike; cl
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={photo.caption || "Fotografia di cantiere"} className="size-full object-cover" />
+        <img src={url} alt={photo.caption || "Foto di cantiere"} className="size-full object-cover" />
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-1 bg-[repeating-linear-gradient(135deg,#eef1f4_0,#eef1f4_10px,#e6eaee_10px,#e6eaee_20px)] p-2 text-center">
           <ImageIcon className="size-5 text-muted-foreground" aria-hidden />
           <span className="text-xs font-medium tracking-wide text-neutral-ink uppercase">
-            {isPlaceholder ? "Foto dimostrativa" : missing ? "File non disponibile" : "Caricamento…"}
+            {isPlaceholder ? "Foto dimostrativa" : missing ? "Foto non disponibile su questo dispositivo" : "Caricamento…"}
           </span>
         </div>
       )}
@@ -84,7 +84,7 @@ export function PhotoGallery({ photos, empty }: { photos: PhotoRecord[]; empty?:
       </div>
       <Dialog open={Boolean(open)} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent className="sm:max-w-3xl">
-          <DialogTitle className="pr-8">{open?.caption || "Fotografia"}</DialogTitle>
+          <DialogTitle className="pr-8">{open?.caption || "Foto"}</DialogTitle>
           {open?.storage === "placeholder" ? (
             <PhotoThumb photo={open} className="aspect-video" />
           ) : url ? (
@@ -134,7 +134,7 @@ export function PhotoPicker({
     if (!files?.length) return;
     const room = max - value.length;
     if (room <= 0) {
-      toast.error(`Massimo ${max} fotografie.`);
+      toast.error(`Hai già ${max} foto, il massimo consentito. Rimuovine una per aggiungerne altre.`);
       return;
     }
     setBusy(true);
@@ -156,13 +156,13 @@ export function PhotoPicker({
           isNew: true,
         });
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Impossibile caricare la foto.");
+        toast.error(e instanceof Error ? e.message : "Impossibile aggiungere la foto. Riprova o scegline un'altra.");
       }
     }
-    if (files.length > room) toast.warning(`Caricate solo ${room} foto: raggiunto il limite di ${max}.`);
+    if (files.length > room) toast.warning(`${room === 1 ? "Aggiunta" : "Aggiunte"} solo ${room} foto: il massimo è ${max}.`);
     onChange([...value, ...added]);
     setBusy(false);
-    if (added.length) toast.success(added.length === 1 ? "Foto aggiunta" : `${added.length} foto aggiunte`);
+    if (added.length) toast.success(added.length === 1 ? "Foto aggiunta." : `${added.length} foto aggiunte.`);
     if (cameraRef.current) cameraRef.current.value = "";
     if (galleryRef.current) galleryRef.current.value = "";
   };
@@ -231,7 +231,7 @@ export function PhotoPicker({
       <div className="grid grid-cols-2 gap-2 sm:flex">
         <Button type="button" variant="outline" onClick={() => cameraRef.current?.click()} disabled={disabled || busy || value.length >= max}>
           {busy ? <Loader2 className="animate-spin" /> : <Camera />}
-          {busy ? "Elaborazione…" : "Scatta foto"}
+          {busy ? "Preparazione foto…" : "Scatta foto"}
         </Button>
         <Button type="button" variant="outline" onClick={() => galleryRef.current?.click()} disabled={disabled || busy || value.length >= max}>
           <ImageIcon /> Dalla galleria

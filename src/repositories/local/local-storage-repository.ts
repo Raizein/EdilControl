@@ -71,14 +71,14 @@ export class LocalStorageRepository implements DataRepository {
     try {
       const parsed = JSON.parse(text) as Record<string, unknown>;
       if (Number(parsed.schemaVersion) > SCHEMA_VERSION) {
-        return { status: "invalid", reason: "Dati salvati da una versione più recente dell'applicazione." };
+        return { status: "invalid", reason: "i dati sono stati salvati da una versione più recente dell'app" };
       }
       const { db, from } = migrate(parsed);
       const check = storedSchema.safeParse(db);
-      if (!check.success) return { status: "invalid", reason: "Struttura dati non valida." };
+      if (!check.success) return { status: "invalid", reason: "i dati salvati sono danneggiati" };
       return { status: "ok", db: db as unknown as DemoDatabase, migratedFrom: from };
     } catch {
-      return { status: "invalid", reason: "Dati salvati illeggibili." };
+      return { status: "invalid", reason: "i dati salvati sono danneggiati" };
     }
   }
 

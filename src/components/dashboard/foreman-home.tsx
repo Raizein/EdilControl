@@ -65,7 +65,7 @@ export function ForemanHome() {
       <>
         <PageHeader eyebrow="Capocantiere" title={`${greeting}, ${user.fullName.split(" ")[0]}`} description={formatDateLong(now)} />
         <div className="rounded-lg border bg-card shadow-xs">
-          <EmptyState title="Nessun cantiere assegnato" description="Contatta il titolare per l'assegnazione." />
+          <EmptyState title="Nessun cantiere assegnato" description="Chiedi al titolare di assegnarti un cantiere." />
         </div>
       </>
     );
@@ -114,8 +114,8 @@ export function ForemanHome() {
     {
       key: "problemi",
       count: openIssues.length,
-      label: openIssues.length === 1 ? "problema aperto" : "problemi aperti",
-      hint: highIssues ? `${highIssues} di gravità alta` : "Segnalati in cantiere",
+      label: openIssues.length === 1 ? "segnalazione aperta" : "segnalazioni aperte",
+      hint: highIssues ? `${highIssues} di gravità alta` : "Dal cantiere",
       href: "/segnalazioni",
       icon: TriangleAlert,
       tone: highIssues ? "danger" : "warning",
@@ -123,8 +123,8 @@ export function ForemanHome() {
     {
       key: "scadute",
       count: overdueActivities,
-      label: overdueActivities === 1 ? "attività scaduta" : "attività scadute",
-      hint: "Data prevista superata",
+      label: "attività in ritardo",
+      hint: "Scadenza superata",
       href: `/attivita?cantiere=${site.id}&scadute=1`,
       icon: CalendarX2,
       tone: "danger",
@@ -157,7 +157,7 @@ export function ForemanHome() {
 
       <section aria-labelledby="da-gestire" className="mb-4">
         <h2 id="da-gestire" className="eyebrow mb-2 text-muted-foreground-strong">Da gestire</h2>
-        <AttentionList items={attention} columns={2} emptyTitle="Tutto in ordine" emptyHint="Nessun lavoro da verificare né problemi aperti." />
+        <AttentionList items={attention} columns={2} emptyTitle="Tutto in ordine" emptyHint="Nessun lavoro da verificare, rapportino da correggere, segnalazione aperta o attività in ritardo." />
       </section>
 
       {/* Il mio cantiere + rapportino di oggi */}
@@ -181,7 +181,7 @@ export function ForemanHome() {
           <ProgressBar value={site.progress} tone={late ? "danger" : "navy"} label={`Avanzamento ${site.name}`} />
           <p className="mt-2 text-xs text-muted-foreground">
             Fine prevista {formatDate(site.expectedEndDate)} · {crew.length} {crew.length === 1 ? "persona" : "persone"} in squadra · {openIssues.length}{" "}
-            {openIssues.length === 1 ? "problema aperto" : "problemi aperti"}
+            {openIssues.length === 1 ? "segnalazione aperta" : "segnalazioni aperte"}
           </p>
         </Link>
 
@@ -195,7 +195,7 @@ export function ForemanHome() {
                 <StatusBadge def={REPORT_STATUS[todayReport.status]} />
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {todayReport.workers.length} presenti · {todayReport.works.length} lavorazioni · {todayReport.materials.length} materiali
+                {todayReport.workers.length} {todayReport.workers.length === 1 ? "presente" : "presenti"} · {todayReport.works.length} {todayReport.works.length === 1 ? "lavorazione" : "lavorazioni"} · {todayReport.materials.length} {todayReport.materials.length === 1 ? "materiale" : "materiali"}
               </p>
               <Button asChild variant="outline" className="mt-3 w-full">
                 <Link href={`/rapportini/${todayReport.id}`}>Apri rapportino</Link>
@@ -231,7 +231,7 @@ export function ForemanHome() {
         )}
         {can("requests.create") && (
           <Link href={`/richieste/nuova${q}`} className={tileButton}>
-            <ActionTile icon={PackagePlus} label="Richiedi materiali" description="Al titolare, con data di consegna" />
+            <ActionTile icon={PackagePlus} label="Richiedi materiali" description="Al titolare, con la data in cui servono" />
           </Link>
         )}
         {can("inventory.unload") && (
@@ -239,7 +239,7 @@ export function ForemanHome() {
             defaultSiteId={site.id}
             trigger={
               <button type="button" className={tileButton}>
-                <ActionTile icon={PackageMinus} label="Materiale usato" description="Preso dal magazzino per il cantiere" />
+                <ActionTile icon={PackageMinus} label="Registra consumo" description="Materiale preso dal magazzino per il cantiere" />
               </button>
             }
           />
@@ -258,13 +258,13 @@ export function ForemanHome() {
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SectionCard
-          title="Lavori di oggi"
-          description={todayWork.length ? `${todayWork.length} lavorazioni in corso o in programma` : undefined}
+          title="Attività di oggi"
+          description={todayWork.length ? `${todayWork.length} attività in corso o previste per oggi` : undefined}
           viewAll={{ href: `/attivita${q}`, label: "Attività" }}
           contentClassName="p-0"
         >
           {todayWork.length === 0 ? (
-            <EmptyState compact title="Nessuna lavorazione in programma oggi" />
+            <EmptyState compact title="Nessuna attività prevista per oggi" />
           ) : (
             <ul className="divide-y">
               {todayWork.slice(0, 6).map((a) => (
@@ -284,7 +284,7 @@ export function ForemanHome() {
 
         <SectionCard
           title={<span className="flex items-center gap-2"><Users className="size-4" aria-hidden /> Squadra</span>}
-          description={todayReport ? `${presentToday.size} presenti secondo il rapportino di oggi` : "Presenze da confermare nel rapportino di oggi"}
+          description={todayReport ? `${presentToday.size} ${presentToday.size === 1 ? "presente" : "presenti"} secondo il rapportino di oggi` : "Presenze da confermare nel rapportino di oggi"}
           contentClassName="p-0"
         >
           {crew.length === 0 ? (
@@ -335,7 +335,7 @@ export function ForemanHome() {
                       </div>
                       <p className={cn("mt-0.5 text-xs", overdue ? "font-medium text-danger" : "text-muted-foreground")}>
                         {a.progress}% · scadenza {formatDate(a.dueDate)}
-                        {overdue ? " (scaduta)" : ""}
+                        {overdue ? " (in ritardo)" : ""}
                       </p>
                       <ProgressBar value={a.progress} className="mt-1.5" tone={a.status === "bloccata" ? "danger" : "navy"} label={`Avanzamento ${a.title}`} />
                     </div>
@@ -411,7 +411,7 @@ export function ForemanHome() {
                           {r.number} · {formatDate(r.date)}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {r.workers.length} presenti
+                          {r.workers.length} {r.workers.length === 1 ? "presente" : "presenti"}
                           {r.status === "respinto" && r.rejectionReason ? ` · ${r.rejectionReason}` : ""}
                         </span>
                       </span>
@@ -425,12 +425,12 @@ export function ForemanHome() {
         )}
 
         <SectionCard
-          title="Problemi segnalati"
+          title="Segnalazioni aperte"
           viewAll={{ href: "/segnalazioni", label: "Segnalazioni" }}
           contentClassName="p-0"
         >
           {openIssues.length === 0 ? (
-            <EmptyState compact title="Nessun problema aperto" />
+            <EmptyState compact title="Nessuna segnalazione aperta" />
           ) : (
             <ul className="divide-y">
               {openIssues.map((i) => (

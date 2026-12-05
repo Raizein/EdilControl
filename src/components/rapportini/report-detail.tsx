@@ -52,7 +52,7 @@ function RejectDialog({ reportId, number, trigger }: { reportId: string; number:
           <DialogTitle>Respingi rapportino {number}</DialogTitle>
           <DialogDescription>Il rapportino torna modificabile dall&apos;autore. I materiali già scaricati restano registrati.</DialogDescription>
         </DialogHeader>
-        <Field label="Motivazione" required hint="Almeno 5 caratteri: verrà mostrata al capocantiere.">
+        <Field label="Motivazione" required hint="Scrivi almeno 5 caratteri: la motivazione verrà mostrata al capocantiere.">
           <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Es. Mancano le ore di Paolo Conti e la quantità di intonaco." />
         </Field>
         <DialogFooter>
@@ -167,7 +167,7 @@ export function ReportDetail({ id }: { id: string }) {
                       title="Inviare il rapportino?"
                       description={
                         report.materials.some((m) => m.source === "magazzino" && !m.movementId)
-                          ? "Dopo l'invio non sarà più modificabile. I materiali indicati “dal magazzino” verranno scaricati verso il cantiere."
+                          ? "Dopo l'invio non sarà più modificabile. I materiali indicati «Dal magazzino» verranno scaricati verso il cantiere."
                           : "Dopo l'invio non sarà più modificabile e verrà notificato al titolare."
                       }
                       confirmLabel="Invia rapportino"
@@ -289,7 +289,7 @@ export function ReportDetail({ id }: { id: string }) {
                           return (
                             <tr key={m.id} className="border-b border-border/70 last:border-0">
                               <td className={TD}>
-                                <p className="font-medium text-foreground">{p?.name ?? "Prodotto rimosso"}</p>
+                                <p className="font-medium text-foreground">{p?.name ?? "Prodotto non trovato"}</p>
                                 {p && <p className="text-xs text-muted-foreground">{p.sku}</p>}
                               </td>
                               <td className={cn(TD, "text-right font-medium whitespace-nowrap tabular")}>{p ? formatQty(m.quantity, p.unit) : m.quantity}</td>
@@ -310,7 +310,7 @@ export function ReportDetail({ id }: { id: string }) {
                         <li key={m.id} className="px-4 py-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="text-sm font-medium text-foreground">{p?.name ?? "Prodotto rimosso"}</p>
+                              <p className="text-sm font-medium text-foreground">{p?.name ?? "Prodotto non trovato"}</p>
                               <p className="text-xs text-muted-foreground">
                                 {p ? `${p.sku} · ` : ""}
                                 {m.source === "magazzino" ? "Dal magazzino" : MATERIAL_SOURCE.cantiere}

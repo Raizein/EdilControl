@@ -54,7 +54,7 @@ export function ConsumptionDialog({
 
   const onSubmit = handleSubmit((values) => {
     const res = run(registerConsumption, { values, operationKey: opKey }, {
-      success: () => `Salvato: ${formatQty(values.quantity, product!.unit)} di ${product!.name}. In magazzino restano ${formatQty((available ?? 0) - values.quantity, product!.unit)}.`,
+      success: () => `Consumo registrato: ${formatQty(values.quantity, product!.unit)} di ${product!.name}. In magazzino restano ${formatQty((available ?? 0) - values.quantity, product!.unit)}.`,
     });
     if (res.ok) {
       renewKey();
@@ -68,14 +68,14 @@ export function ConsumptionDialog({
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline">
-            <PackageMinus /> Materiali utilizzati
+            <PackageMinus /> Registra consumo
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Materiali utilizzati</DialogTitle>
-          <DialogDescription>Indica cosa hai preso dal magazzino e usato in cantiere. Il magazzino si aggiorna da solo.</DialogDescription>
+          <DialogTitle>Registra consumo di materiale</DialogTitle>
+          <DialogDescription>Indica il materiale preso dal magazzino e usato in cantiere: la giacenza viene scaricata subito.</DialogDescription>
         </DialogHeader>
         {sites.length === 0 ? (
           <p className="text-sm text-muted-foreground">Non hai un cantiere aperto assegnato. Chiedi al capocantiere.</p>
@@ -87,7 +87,7 @@ export function ConsumptionDialog({
                 name="siteId"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona cantiere" /></SelectTrigger>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                     <SelectContent position="popper">
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                     </SelectContent>
@@ -146,7 +146,7 @@ export function ConsumptionDialog({
         )}
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="consumption-form" disabled={sites.length === 0 || formState.isSubmitting}>Salva materiali</Button>
+          <Button type="submit" form="consumption-form" disabled={sites.length === 0 || formState.isSubmitting}>Registra consumo</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

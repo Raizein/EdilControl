@@ -119,7 +119,7 @@ export function SupplierFormDialog({ supplier, trigger }: { supplier?: Supplier;
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="supplier-form">{supplier ? "Salva" : "Crea fornitore"}</Button>
+          <Button type="submit" form="supplier-form">{supplier ? "Salva modifiche" : "Crea fornitore"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

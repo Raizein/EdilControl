@@ -23,7 +23,7 @@ export const createActivity: Action<ActivityInput, ID> = (db, input, ctx) =>
     if (v.assigneeId) findOrThrow(db.employees, v.assigneeId, "Responsabile");
     const activity: Activity = { id: ctx.newId(), ...v, createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
     let next = { ...db, activities: [...db.activities, activity] };
-    next = addAudit(next, ctx, { action: "attivita.creata", entityType: "activity", entityId: activity.id, summary: `Creata l'attività "${v.title}"` });
+    next = addAudit(next, ctx, { action: "attivita.creata", entityType: "activity", entityId: activity.id, summary: `Creata l'attività «${v.title}»` });
     return ok(next, activity.id);
   });
 
@@ -36,7 +36,7 @@ export const updateActivity: Action<{ id: ID; values: ActivityInput }> = (db, { 
     assertSiteAccess(db, ctx.user, v.siteId);
     const progress = v.status === "completata" ? 100 : v.progress;
     let next = { ...db, activities: replaceById(db.activities, { ...current, ...v, progress, updatedAt: iso(ctx.now) }) };
-    next = addAudit(next, ctx, { action: "attivita.modificata", entityType: "activity", entityId: id, summary: `Aggiornata l'attività "${v.title}"` });
+    next = addAudit(next, ctx, { action: "attivita.modificata", entityType: "activity", entityId: id, summary: `Aggiornata l'attività «${v.title}»` });
     return ok(next, undefined);
   });
 
@@ -54,10 +54,10 @@ export const updateActivityProgress: Action<{ id: ID; status: ActivityStatus; pr
       throw new DomainError("Puoi aggiornare solo le attività assegnate a te.");
     }
     if (!Number.isFinite(input.progress) || input.progress < 0 || input.progress > 100) {
-      throw new DomainError("Completamento: valore tra 0 e 100.");
+      throw new DomainError("Avanzamento: inserisci un valore tra 0 e 100.");
     }
     const addHours = input.addHours ?? 0;
-    if (!Number.isFinite(addHours) || addHours < 0 || addHours > 24) throw new DomainError("Ore da aggiungere: valore tra 0 e 24.");
+    if (!Number.isFinite(addHours) || addHours < 0 || addHours > 24) throw new DomainError("Ore da aggiungere: inserisci un valore tra 0 e 24.");
     // Stato e percentuale devono essere coerenti: una richiesta "completata al 80%" non viene
     // più forzata in silenzio a 100% (con messaggio di successo), ma rifiutata con un errore chiaro.
     const requested = Math.round(input.progress);
@@ -78,7 +78,7 @@ export const updateActivityProgress: Action<{ id: ID; status: ActivityStatus; pr
       action: "attivita.avanzamento",
       entityType: "activity",
       entityId: current.id,
-      summary: `"${current.title}": ${ACTIVITY_STATUS[status].label}, ${progress}%${addHours ? `, +${addHours} h` : ""}`,
+      summary: `«${current.title}»: ${ACTIVITY_STATUS[status].label}, ${progress}%${addHours ? `, +${addHours} h` : ""}`,
     });
     return ok(next, undefined);
   });
@@ -91,6 +91,6 @@ export const deleteActivity: Action<{ id: ID }> = (db, { id }, ctx) =>
     const linked = db.dailyReports.some((r) => r.works.some((w) => w.activityId === id));
     if (linked) throw new DomainError("L'attività è collegata a dei rapportini: impostala come completata invece di eliminarla.");
     let next = { ...db, activities: db.activities.filter((a) => a.id !== id) };
-    next = addAudit(next, ctx, { action: "attivita.eliminata", entityType: "activity", entityId: id, summary: `Eliminata l'attività "${current.title}"` });
+    next = addAudit(next, ctx, { action: "attivita.eliminata", entityType: "activity", entityId: id, summary: `Eliminata l'attività «${current.title}»` });
     return ok(next, undefined);
   });

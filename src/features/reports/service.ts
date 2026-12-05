@@ -87,15 +87,15 @@ export function postedLines(db: DemoDatabase, reportId: ID): Map<ID, PostedLine>
  */
 function linkWorkEntries(db: DemoDatabase, report: DailyReport, ids: ID[], ctx: ActionContext): DemoDatabase {
   const wanted = [...new Set(ids)];
-  if (wanted.length > 50) throw new DomainError("Troppe registrazioni collegate allo stesso rapportino.");
+  if (wanted.length > 50) throw new DomainError("Troppi lavori collegati allo stesso rapportino.");
   for (const wid of wanted) {
     const entry = findOrThrow(db.workEntries, wid, "Registrazione dell'operaio");
     if (entry.reportId && entry.reportId !== report.id) {
       const other = db.dailyReports.find((r) => r.id === entry.reportId);
-      throw new DomainError(`La registrazione ${entry.number} è già stata usata nel rapportino ${other?.number ?? ""}.`.replace(" .", "."));
+      throw new DomainError(`Il lavoro ${entry.number} è già stato usato nel rapportino ${other?.number ?? ""}.`.replace(" .", "."));
     }
-    if (entry.status !== "verificato") throw new DomainError(`La registrazione ${entry.number} non è confermata: confermala prima di usarla nel rapportino.`);
-    if (entry.siteId !== report.siteId) throw new DomainError(`La registrazione ${entry.number} riguarda un altro cantiere.`);
+    if (entry.status !== "verificato") throw new DomainError(`Il lavoro ${entry.number} non è confermato: confermalo prima di usarlo nel rapportino.`);
+    if (entry.siteId !== report.siteId) throw new DomainError(`Il lavoro ${entry.number} riguarda un altro cantiere.`);
   }
   const now = iso(ctx.now);
   const keep = new Set(wanted);
@@ -243,7 +243,7 @@ export function submittedMessage(v: { movements: number; corrections: number }):
     v.movements ? (v.movements === 1 ? "1 scarico di magazzino" : `${v.movements} scarichi di magazzino`) : "",
     v.corrections ? (v.corrections === 1 ? "1 rettifica dei consumi" : `${v.corrections} rettifiche dei consumi`) : "",
   ].filter(Boolean);
-  return parts.length ? `Rapportino inviato · ${parts.join(" e ")} registrat${v.movements + v.corrections === 1 ? (v.movements ? "o" : "a") : "i"}` : "Rapportino inviato al titolare";
+  return parts.length ? `Rapportino inviato · ${parts.join(" e ")} registrat${v.movements + v.corrections === 1 ? (v.movements ? "o" : "a") : "i"}` : "Rapportino inviato.";
 }
 
 export const submitReport: Action<{ id: ID }, { movements: number; corrections: number }> = (db, { id }, ctx) =>
@@ -349,7 +349,7 @@ export const approveReport: Action<{ id: ID }> = (db, { id }, ctx) =>
     next = addNotification(next, ctx, {
       type: "rapportino_esito",
       title: `Rapportino ${report.number} approvato`,
-      message: "Il rapportino è stato approvato e archiviato.",
+      message: "Il rapportino è stato approvato.",
       href: `/rapportini/${report.id}`,
       audience: ["capocantiere"],
       siteId: report.siteId,
@@ -392,7 +392,7 @@ export const deleteReportDraft: Action<{ id: ID }, { removedPhotoIds: ID[] }> = 
     assertCan(ctx.user, "reports.create");
     const report = findOrThrow(db.dailyReports, id, "Rapportino");
     if (report.status !== "bozza") throw new DomainError("Si possono eliminare solo i rapportini in bozza.");
-    if (report.materials.some((m) => m.movementId)) throw new DomainError("Il rapportino ha movimenti di magazzino collegati.");
+    if (report.materials.some((m) => m.movementId)) throw new DomainError("Impossibile eliminare: il rapportino ha movimenti di magazzino collegati.");
     ensureEditable(db, report, ctx.user);
     const removedPhotoIds = db.photos.filter((p) => p.reportId === id).map((p) => p.id);
     let next: DemoDatabase = {

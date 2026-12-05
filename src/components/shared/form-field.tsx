@@ -35,6 +35,7 @@ export function Field({
         id: controlId,
         "aria-describedby": error || hint ? messageId : undefined,
         "aria-required": required || undefined,
+        "aria-invalid": error ? true : undefined,
       })
     : children;
   return (

@@ -29,7 +29,7 @@ export const createRequest: Action<RequestInput, ID> = (db, input, ctx) =>
     const v = parseInput(requestSchema, input);
     assertSiteAccess(db, ctx.user, v.siteId);
     const site = findOrThrow(db.sites, v.siteId, "Cantiere");
-    if (site.status === "archiviato" || site.status === "completato") throw new DomainError("Il cantiere non è operativo.");
+    if (site.status === "archiviato" || site.status === "completato") throw new DomainError("Il cantiere è completato o archiviato: non puoi richiedere materiali.");
     for (const it of v.items) findOrThrow(db.products, it.productId, "Prodotto");
     const [numbered, number] = nextNumber(db, "req", "RIC", ctx.now);
     let next = numbered;
@@ -166,7 +166,7 @@ export const cancelRequest: Action<{ id: ID }> = (db, { id }, ctx) =>
   guard(() => {
     const req = findOrThrow(db.materialRequests, id, "Richiesta");
     if (ctx.user.role !== "admin" && req.requesterId !== ctx.user.id) throw new DomainError("Solo il richiedente o il titolare possono annullare la richiesta.");
-    if (req.deliveries.length > 0) throw new DomainError("La richiesta ha già consegne registrate.");
+    if (req.deliveries.length > 0) throw new DomainError("Impossibile annullare: la richiesta ha già consegne registrate.");
     if (!["in_attesa", "approvata"].includes(req.status)) throw new DomainError("La richiesta non può più essere annullata.");
     let next = {
       ...db,
@@ -198,7 +198,7 @@ export const deliverRequest: Action<
     if (lines.length === 0) throw new DomainError("Indica almeno una quantità da consegnare.");
     for (const l of lines) {
       const item = req.items.find((it) => it.id === l.itemId);
-      if (!item) throw new DomainError("Riga richiesta non trovata.");
+      if (!item) throw new DomainError("Riga della richiesta non trovata: ricarica la pagina e riprova.");
       const residual = roundQty((item.quantityApproved ?? 0) - item.quantityDelivered);
       if (l.quantity > residual) throw new DomainError("La quantità consegnata supera il residuo approvato.");
     }
@@ -255,7 +255,7 @@ export const deliverRequest: Action<
       action: "richiesta.consegna",
       entityType: "material_request",
       entityId: req.id,
-      summary: `Registrata consegna per ${req.number} (${res.value.created.length} movimenti)`,
+      summary: `Registrata consegna per ${req.number} (${res.value.created.length} ${res.value.created.length === 1 ? "movimento" : "movimenti"})`,
     });
     return ok(next, { movements: res.value.created.length, duplicate: false });
   });
@@ -266,10 +266,10 @@ export const createOrderFromRequest: Action<{ id: ID; supplierId: ID; expectedDa
     assertCan(ctx.user, "orders.manage");
     const req = findOrThrow(db.materialRequests, input.id, "Richiesta");
     if (req.purchaseOrderId) throw new DomainError("Per questa richiesta esiste già un ordine.");
-    if (!["approvata", "parzialmente_consegnata"].includes(req.status)) throw new DomainError("La richiesta deve essere approvata.");
+    if (!["approvata", "parzialmente_consegnata"].includes(req.status)) throw new DomainError("Per creare un ordine, la richiesta deve essere approvata.");
     findOrThrow(db.suppliers, input.supplierId, "Fornitore");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expectedDate)) throw new DomainError("Data consegna prevista non valida.");
-    if (input.expectedDate < toISODate(ctx.now)) throw new DomainError("La consegna prevista non può precedere la data dell'ordine.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expectedDate)) throw new DomainError("Data di consegna prevista: inserisci una data valida.");
+    if (input.expectedDate < toISODate(ctx.now)) throw new DomainError("La consegna prevista non può essere precedente a oggi.");
     const items = req.items
       .map((it) => ({ it, residual: roundQty((it.quantityApproved ?? 0) - it.quantityDelivered) }))
       .filter((x) => x.residual > 0);

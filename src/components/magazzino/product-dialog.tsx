@@ -88,7 +88,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
           <DialogDescription>La giacenza non si inserisce qui: si ricava dai movimenti di magazzino (carichi, scarichi, rettifiche).</DialogDescription>
         </DialogHeader>
         <form id="product-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Codice (SKU)" required error={e.sku?.message} htmlFor="p-sku">
+          <Field label="Codice articolo" required error={e.sku?.message} htmlFor="p-sku">
             <Input id="p-sku" className="uppercase" {...register("sku")} aria-invalid={Boolean(e.sku)} placeholder="Es. CEM-004" />
           </Field>
           <Field label="Categoria" required>
@@ -108,7 +108,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
           <Field label="Nome" required error={e.name?.message} htmlFor="p-name" className="sm:col-span-2">
             <Input id="p-name" {...register("name")} aria-invalid={Boolean(e.name)} />
           </Field>
-          <Field label="Unità di misura" required hint={hasMovements ? "Bloccata: esistono movimenti registrati." : undefined}>
+          <Field label="Unità di misura" required hint={hasMovements ? "Non modificabile: il prodotto ha già movimenti registrati." : undefined}>
             <Controller
               control={control}
               name="unit"
@@ -158,7 +158,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
         </form>
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="product-form">{product ? "Salva" : "Crea prodotto"}</Button>
+          <Button type="submit" form="product-form">{product ? "Salva modifiche" : "Crea prodotto"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

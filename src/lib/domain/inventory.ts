@@ -101,18 +101,18 @@ export function validateDraftStructure(db: DemoDatabase, d: MovementDraft): void
   if (UNIT[product.unit].decimals === 0 && !Number.isInteger(d.quantity)) {
     throw new DomainError(`La quantità per ${product.name} deve essere un numero intero (${UNIT[product.unit].label}).`);
   }
-  if (!d.operationKey) throw new DomainError("Chiave operazione mancante.");
+  if (!d.operationKey) throw new DomainError("Errore interno: operazione non registrata. Riprova.");
 
   const from = d.fromWarehouseId ?? null;
   const to = d.toWarehouseId ?? null;
   const whExists = (id: ID | null) => !id || db.warehouses.some((w) => w.id === id);
-  if (!whExists(from) || !whExists(to)) throw new DomainError("Magazzino non valido.");
+  if (!whExists(from) || !whExists(to)) throw new DomainError("Magazzino non valido: scegline uno dall'elenco.");
 
   const needSite = d.type === "scarico_cantiere" || d.type === "reso_cantiere";
   if (needSite) {
     const site = db.sites.find((s) => s.id === d.siteId && !s.deletedAt);
     if (!site) throw new DomainError("Seleziona un cantiere valido.");
-    if (site.status === "archiviato") throw new DomainError("Il cantiere è archiviato: movimenti non consentiti.");
+    if (site.status === "archiviato") throw new DomainError("Il cantiere è archiviato: non puoi registrare movimenti di magazzino.");
   }
 
   const label = MOVEMENT_TYPE[d.type].label;
@@ -120,21 +120,21 @@ export function validateDraftStructure(db: DemoDatabase, d: MovementDraft): void
     case "carico_iniziale":
     case "acquisto":
     case "reso_cantiere":
-      if (!to || from) throw new DomainError(`${label}: indicare solo il magazzino di destinazione.`);
+      if (!to || from) throw new DomainError(`${label}: indica solo il magazzino di destinazione.`);
       break;
     case "scarico_cantiere":
     case "reso_fornitore":
-      if (!from || to) throw new DomainError(`${label}: indicare solo il magazzino di origine.`);
+      if (!from || to) throw new DomainError(`${label}: indica solo il magazzino di origine.`);
       break;
     case "trasferimento":
-      if (!from || !to) throw new DomainError("Trasferimento: indicare magazzino di origine e destinazione.");
+      if (!from || !to) throw new DomainError("Trasferimento: indica il magazzino di origine e quello di destinazione.");
       if (from === to) throw new DomainError("Trasferimento: origine e destinazione devono essere diverse.");
       break;
     case "rettifica":
       if ((from && to) || (!from && !to)) {
-        throw new DomainError("Rettifica: indicare il magazzino e il verso (aumento o diminuzione).");
+        throw new DomainError("Rettifica: indica il magazzino e se la quantità aumenta o diminuisce.");
       }
-      if (!d.reason.trim()) throw new DomainError("Rettifica: la causale è obbligatoria.");
+      if (!d.reason.trim()) throw new DomainError("Rettifica: scrivi la causale.");
       break;
   }
 }
@@ -163,7 +163,7 @@ export function applyMovements(
       skipped.push(existing);
       continue;
     }
-    if (seenKeys.has(d.operationKey)) throw new DomainError("Operazione duplicata nella stessa richiesta.");
+    if (seenKeys.has(d.operationKey)) throw new DomainError("Errore interno: operazione non registrata. Riprova.");
     seenKeys.add(d.operationKey);
 
     validateDraftStructure(db, d);
@@ -179,7 +179,7 @@ export function applyMovements(
       if (roundQty(available - qty) < 0) {
         const wh = db.warehouses.find((w) => w.id === from)?.name ?? "magazzino";
         throw new DomainError(
-          `Giacenza insufficiente per "${product.name}" in ${wh}: disponibili ${formatQty(available, product.unit)}, richiesti ${formatQty(qty, product.unit)}.`,
+          `Giacenza insufficiente per «${product.name}» in ${wh}: disponibili ${formatQty(available, product.unit)}, richiesti ${formatQty(qty, product.unit)}. Riduci la quantità o scegli un altro magazzino.`,
         );
       }
     }
@@ -229,8 +229,8 @@ export function applyMovements(
       const trigger = created.find((m) => m.productId === productId);
       next = addNotification(next, ctx, {
         type: "scorta_bassa",
-        title: `Scorta sotto soglia: ${product.name}`,
-        message: `Giacenza ${formatQty(after, product.unit)} (minimo ${formatQty(product.minStock, product.unit)}).`,
+        title: `Sotto scorta: ${product.name}`,
+        message: `Giacenza ${formatQty(after, product.unit)}, scorta minima ${formatQty(product.minStock, product.unit)}.`,
         href: `/magazzino/${product.id}`,
         audience: ["admin"],
         siteId: null,

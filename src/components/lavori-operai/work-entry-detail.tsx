@@ -99,7 +99,7 @@ export function WorkEntryDetail({ id }: { id: string }) {
 
   const stock = useMemo(() => buildStockIndex(db.movements), [db.movements]);
 
-  if (!entry) return <NotFoundState what="Registrazione" backHref="/lavori-operai" backLabel="Torna ai lavori" />;
+  if (!entry) return <NotFoundState what="Lavoro" backHref="/lavori-operai" backLabel="Torna ai lavori" />;
 
   const site = db.sites.find((s) => s.id === entry.siteId);
   const activity = db.activities.find((a) => a.id === entry.activityId);
@@ -140,7 +140,7 @@ export function WorkEntryDetail({ id }: { id: string }) {
                     }
                     title={`Confermare il lavoro ${entry.number}?`}
                     description="La registrazione diventa utilizzabile nel rapportino giornaliero. Non vengono registrati movimenti di magazzino né ore: avverrà con l'invio del rapportino."
-                    confirmLabel="Conferma"
+                    confirmLabel="Conferma lavoro"
                     onConfirm={confirm}
                   />
                 ) : (
@@ -216,7 +216,7 @@ export function WorkEntryDetail({ id }: { id: string }) {
                             {reviewer && (
                               <td className={cn("py-2.5 pr-5 pl-3 text-right tabular", short && "font-medium text-danger")}>
                                 {p && available !== null ? formatQty(available, p.unit) : "—"}
-                                {short && <span className="block text-xs">Non sufficiente</span>}
+                                {short && <span className="block text-xs">Giacenza insufficiente</span>}
                               </td>
                             )}
                           </tr>
@@ -239,7 +239,7 @@ export function WorkEntryDetail({ id }: { id: string }) {
                               <dt className="text-muted-foreground">In magazzino</dt>
                               <dd className={cn("tabular", short ? "font-medium text-danger" : "text-foreground")}>
                                 {p && available !== null ? formatQty(available, p.unit) : "—"}
-                                {short && " · non basta"}
+                                {short && " · giacenza insufficiente"}
                               </dd>
                             </div>
                           )}

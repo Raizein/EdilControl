@@ -50,7 +50,7 @@ export function guard<T>(fn: () => ActionResult<T>): ActionResult<T> {
 
 export function assertCan(user: DemoUser, permission: Permission): void {
   if (!can(user.role, permission)) {
-    throw new DomainError(`Operazione non consentita per il ruolo ${ROLE_LABELS[user.role]}.`);
+    throw new DomainError(`Il ruolo ${ROLE_LABELS[user.role]} non può eseguire questa operazione.`);
   }
 }
 
@@ -115,7 +115,11 @@ export function addNotification(
 
 export function findOrThrow<T extends { id: ID }>(list: T[], id: ID, what: string): T {
   const item = list.find((x) => x.id === id);
-  if (!item) throw new DomainError(`${what} non trovato.`);
+  if (!item) {
+    // Accordo del participio con il primo nome: "Attività non trovata", "Cantiere non trovato".
+    const feminine = /(a|à|ione)$/i.test(what.split(" ")[0]);
+    throw new DomainError(`${what} non ${feminine ? "trovata" : "trovato"}.`);
+  }
   return item;
 }
 

@@ -89,7 +89,7 @@ export function SiteDetail({ id }: { id: string }) {
               {canReport && (
                 <Button asChild>
                   <Link href={`/rapportini/nuovo?cantiere=${site.id}`}>
-                    <ClipboardPlus /> Rapportino
+                    <ClipboardPlus /> Nuovo rapportino
                   </Link>
                 </Button>
               )}

@@ -28,8 +28,8 @@ function nf(maximumFractionDigits: number, minimumFractionDigits?: number): Intl
 export function formatCurrency(value: number, opts?: { compact?: boolean }): string {
   if (!Number.isFinite(value)) return "—";
   if (opts?.compact) {
-    if (Math.abs(value) >= 1_000_000) return `${nf(2).format(value / 1_000_000)} M€`;
-    if (Math.abs(value) >= 10_000) return `${nf(1).format(value / 1000)} k€`;
+    if (Math.abs(value) >= 1_000_000) return `${nf(2).format(value / 1_000_000)} mln €`;
+    if (Math.abs(value) >= 10_000) return `${nf(1).format(value / 1000)} mila €`;
     return eurCompact.format(value);
   }
   return eur.format(value);

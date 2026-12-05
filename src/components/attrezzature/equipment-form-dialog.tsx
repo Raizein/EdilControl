@@ -75,18 +75,18 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
     if (equipment) {
       // Stato "in uso" coerente solo con un cantiere assegnato
       if (values.status === "in_uso" && !equipment.siteId) {
-        form.setError("status", { message: "Per impostarla “in uso” assegnala a un cantiere con “Assegna / trasferisci”." });
+        form.setError("status", { message: "Per impostarla «In uso» assegnala a un cantiere con «Assegna / trasferisci»." });
         return;
       }
       if (values.status === "disponibile" && equipment.siteId) {
-        form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con “Assegna / trasferisci”." });
+        form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con «Assegna / trasferisci»." });
         return;
       }
       const res = run(updateEquipment, { id: equipment.id, values }, { success: "Attrezzatura aggiornata" });
       if (res.ok) setOpen(false);
     } else {
       const payload: EquipmentInput = { ...values, status: values.siteId ? "in_uso" : values.status === "in_uso" ? "disponibile" : values.status, responsibleId: values.siteId ? values.responsibleId : null };
-      const res = run(createEquipment, payload, { success: `${values.code.toUpperCase()} aggiunta all'elenco` });
+      const res = run(createEquipment, payload, { success: `${values.code.toUpperCase()} aggiunto a Mezzi e attrezzature` });
       if (res.ok) {
         setOpen(false);
         router.push(`/attrezzature/${res.value}`);
@@ -129,7 +129,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
               )}
             />
           </Field>
-          <Field label="Stato" htmlFor="eq-status" error={e.status?.message} hint={!equipment ? "Con un cantiere iniziale lo stato diventa “In uso”." : undefined}>
+          <Field label="Stato" htmlFor="eq-status" error={e.status?.message} hint={!equipment ? "Con un cantiere iniziale lo stato diventa «In uso»." : undefined}>
             <Controller
               control={control}
               name="status"
@@ -194,7 +194,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="equipment-form">{equipment ? "Salva" : "Crea"}</Button>
+          <Button type="submit" form="equipment-form">{equipment ? "Salva modifiche" : "Aggiungi mezzo"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

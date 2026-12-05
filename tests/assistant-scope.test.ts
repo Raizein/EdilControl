@@ -355,7 +355,7 @@ describe("Assistente digitale — perimetro dei dati", () => {
     it("la pagina non chiama l'AI quando il piano è locale (controllo statico del flusso)", () => {
       const view = readFileSync(fileURLToPath(new URL("../src/components/assistente/assistant-view.tsx", import.meta.url)), "utf8");
       const local = view.indexOf('if (plan.mode === "local")');
-      const call = view.indexOf("askAi(plan.request)");
+      const call = view.indexOf("askAi(plan.request");
       expect(local).toBeGreaterThan(0);
       expect(call).toBeGreaterThan(local);
       expect(view.slice(local, call)).toContain("return;");

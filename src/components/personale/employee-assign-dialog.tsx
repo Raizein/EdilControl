@@ -28,7 +28,7 @@ export function EmployeeAssignDialog({ employee, trigger }: { employee: Employee
     const res = run(
       assignEmployee,
       { employeeId: employee.id, siteId: target, note },
-      { success: targetName ? `${employee.firstName} ${employee.lastName} assegnato a ${targetName}` : `${employee.firstName} ${employee.lastName} non è più assegnato a un cantiere` },
+      { success: targetName ? `${employee.firstName} ${employee.lastName}: assegnazione a ${targetName} registrata` : `${employee.firstName} ${employee.lastName}: assegnazione al cantiere chiusa` },
     );
     if (res.ok) setOpen(false);
   };

@@ -24,8 +24,8 @@ const NONE = "__none__";
 
 /** Quali campi servono per ogni tipo di movimento. */
 const SPEC: Record<MovementType, { from: boolean; to: boolean; site: boolean; supplier: "none" | "optional" | "required"; help: string }> = {
-  carico_iniziale: { from: false, to: true, site: false, supplier: "none", help: "Inserimento della giacenza esistente (es. inventario di apertura)." },
-  acquisto: { from: false, to: true, site: false, supplier: "optional", help: "Carico di merce acquistata. Per gli ordini usa “Registra ricevimento” nella pagina dell'ordine." },
+  carico_iniziale: { from: false, to: true, site: false, supplier: "none", help: "Inserimento della giacenza esistente (ad esempio l'inventario di apertura)." },
+  acquisto: { from: false, to: true, site: false, supplier: "optional", help: "Carico di merce acquistata. Per gli ordini usa «Registra ricevimento» nella pagina dell'ordine." },
   scarico_cantiere: { from: true, to: false, site: true, supplier: "none", help: "Uscita di materiale dal magazzino verso un cantiere (diminuisce la giacenza)." },
   reso_cantiere: { from: false, to: true, site: true, supplier: "none", help: "Materiale non utilizzato che rientra dal cantiere (aumenta la giacenza)." },
   trasferimento: { from: true, to: true, site: false, supplier: "none", help: "Spostamento tra due magazzini: la giacenza totale non cambia." },
@@ -103,7 +103,7 @@ export function MovementDialog({
       invalid = true;
     }
     if (type === "trasferimento" && v.fromWarehouseId && v.fromWarehouseId === v.toWarehouseId) {
-      setError("toWarehouseId", { message: "Origine e destinazione devono essere diverse" });
+      setError("toWarehouseId", { message: "Scegli un magazzino di destinazione diverso da quello di origine" });
       invalid = true;
     }
     if (spec.site && !v.siteId) {
@@ -115,12 +115,12 @@ export function MovementDialog({
       invalid = true;
     }
     if (isRectify && v.reason.trim().length < 3) {
-      setError("reason", { message: "La causale è obbligatoria per le rettifiche" });
+      setError("reason", { message: "Indica la causale della rettifica" });
       invalid = true;
     }
     if (invalid) return;
     const res = run(registerManualMovement, { values: v, operationKey: opKey }, {
-      success: () => `${MOVEMENT_TYPE[type].label} registrato: ${formatQty(v.quantity, product!.unit)} di ${product!.name}`,
+      success: () => `Movimento registrato (${MOVEMENT_TYPE[type].label}): ${formatQty(v.quantity, product!.unit)} di ${product!.name}`,
     });
     if (res.ok) {
       renewKey();
@@ -215,7 +215,7 @@ export function MovementDialog({
                   name="fromWarehouseId"
                   render={({ field }) => (
                     <Select value={field.value ?? undefined} onValueChange={field.onChange}>
-                      <SelectTrigger className="w-full" aria-invalid={Boolean(e.fromWarehouseId)}><SelectValue placeholder="Seleziona" /></SelectTrigger>
+                      <SelectTrigger className="w-full" aria-invalid={Boolean(e.fromWarehouseId)}><SelectValue placeholder="Seleziona il magazzino" /></SelectTrigger>
                       <SelectContent>
                         {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                       </SelectContent>
@@ -231,7 +231,7 @@ export function MovementDialog({
                   name="toWarehouseId"
                   render={({ field }) => (
                     <Select value={field.value ?? undefined} onValueChange={field.onChange}>
-                      <SelectTrigger className="w-full" aria-invalid={Boolean(e.toWarehouseId)}><SelectValue placeholder="Seleziona" /></SelectTrigger>
+                      <SelectTrigger className="w-full" aria-invalid={Boolean(e.toWarehouseId)}><SelectValue placeholder="Seleziona il magazzino" /></SelectTrigger>
                       <SelectContent>
                         {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                       </SelectContent>
@@ -279,7 +279,7 @@ export function MovementDialog({
           {product && available !== null && outgoing && (
             <p className={cn("rounded-md px-3 py-2 text-xs", over ? "bg-danger-soft font-medium text-danger" : "bg-muted text-muted-foreground")}>
               Disponibili nel magazzino selezionato: <span className="font-semibold">{formatQty(available, product.unit)}</span>
-              {over ? " — la quantità supera la giacenza: il movimento verrà bloccato." : ""}
+              {over ? " — la quantità supera la giacenza: riducila per registrare il movimento." : ""}
             </p>
           )}
 

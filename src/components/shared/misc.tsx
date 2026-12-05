@@ -33,8 +33,8 @@ export function AccessDenied({ message }: { message?: string }) {
       description={
         message ??
         (isAuthEnabled
-          ? "Il tuo ruolo non ha i permessi per accedere a questa sezione."
-          : "Il ruolo simulato non ha i permessi per accedere a questa sezione. Cambia ruolo dal selettore in alto per esplorarla.")
+          ? "Il tuo ruolo non ha accesso a questa sezione. Se ti serve, chiedi al titolare."
+          : "Il ruolo simulato non ha accesso a questa sezione. Per vederla, cambia ruolo dal menu in alto a destra.")
       }
       action={
         <Button asChild variant="outline">
@@ -45,13 +45,18 @@ export function AccessDenied({ message }: { message?: string }) {
   );
 }
 
-export function NotFoundState({ what, backHref, backLabel }: { what: string; backHref: string; backLabel: string }) {
+/**
+ * Elemento non trovato. `gender` concorda il participio ("Attività non trovata", "Cantiere non trovato");
+ * se manca si deduce dalla desinenza del nome.
+ */
+export function NotFoundState({ what, gender, backHref, backLabel }: { what: string; gender?: "f" | "m"; backHref: string; backLabel: string }) {
+  const feminine = (gender ?? (/(a|à|ione)$/i.test(what) ? "f" : "m")) === "f";
   return (
     <StateCard
       as="h1"
       icon={FileQuestion}
-      title={`${what} non ${what.endsWith("a") ? "trovata" : "trovato"}`}
-      description="Il record potrebbe essere stato eliminato o non essere accessibile con il ruolo attuale."
+      title={`${what} non ${feminine ? "trovata" : "trovato"}`}
+      description={`Potrebbe essere ${feminine ? "stata eliminata" : "stato eliminato"} oppure non essere visibile con il tuo ruolo.`}
       action={
         <Button asChild variant="outline">
           <Link href={backHref}>{backLabel}</Link>
@@ -62,7 +67,7 @@ export function NotFoundState({ what, backHref, backLabel }: { what: string; bac
 }
 
 /** Indicazione esplicita di funzionalità pianificata (non attiva). */
-export function PlannedBadge({ className, label = "Pianificato" }: { className?: string; label?: string }) {
+export function PlannedBadge({ className, label = "In arrivo" }: { className?: string; label?: string }) {
   return (
     <span className={cn("inline-flex h-6 items-center gap-1 rounded border border-dashed border-input px-2 text-xs font-medium text-muted-foreground", className)}>
       <Clock className="size-3.5" aria-hidden />
@@ -88,7 +93,7 @@ export function DemoTag({ className }: { className?: string }) {
   return <span className={cn("rounded bg-amber-soft px-1.5 py-0.5 text-xs font-semibold tracking-wide text-amber-ink uppercase", className)}>Demo</span>;
 }
 
-/** Codici (cantiere, documento, SKU): monospazio discreto, mai l'informazione principale. */
+/** Codici (cantiere, documento, codice articolo): monospazio discreto, mai l'informazione principale. */
 export function Mono({ children, className }: { children: React.ReactNode; className?: string }) {
   return <span className={cn("font-mono text-[0.8125rem] text-muted-foreground", className)}>{children}</span>;
 }

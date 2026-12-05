@@ -68,7 +68,7 @@ export function OrdersList() {
   const resetFilters = () => replaceQuery((next) => FILTER_PARAMS.forEach((k) => next.delete(k)));
 
   const supplierName = (id: string) => db.suppliers.find((s) => s.id === id)?.name ?? "—";
-  const siteName = (id: string | null) => (id ? db.sites.find((s) => s.id === id)?.name ?? "—" : "Magazzino");
+  const siteName = (id: string | null) => (id ? db.sites.find((s) => s.id === id)?.name ?? "—" : "Scorta di magazzino");
   const late = (o: PurchaseOrder) => OPEN.includes(o.status) && isPastDate(o.expectedDate, now);
 
   const rows = db.purchaseOrders.filter((o) => {
@@ -144,7 +144,7 @@ export function OrdersList() {
     <>
       <PageHeader
         title="Acquisti e ordini"
-        description="Impegni di spesa che diventano carichi di magazzino al ricevimento. Nessun ordine viene inviato ai fornitori."
+        description="Ordini ai fornitori: quando registri il ricevimento, la merce viene caricata in magazzino. L'app non invia gli ordini ai fornitori."
         actions={
           <Button asChild>
             <Link href="/acquisti/nuovo">
@@ -201,7 +201,7 @@ export function OrdersList() {
             </p>
             <div className="flex items-baseline justify-between gap-3">
               <span className={cn("text-xs tabular", late(o) ? "font-medium text-danger" : "text-muted-foreground")}>
-                Consegna {formatDate(o.expectedDate)}
+                Consegna prevista {formatDate(o.expectedDate)}
                 {late(o) ? " · in ritardo" : ""}
               </span>
               <span className="text-sm font-semibold whitespace-nowrap text-navy tabular">{formatCurrency(orderTotal(o))}</span>

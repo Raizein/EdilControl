@@ -97,7 +97,7 @@ export function RejectRequestDialog({ request, trigger }: { request: MaterialReq
           <DialogTitle>Rifiuta richiesta {request.number}</DialogTitle>
           <DialogDescription>Il richiedente riceverà la motivazione.</DialogDescription>
         </DialogHeader>
-        <Field label="Motivazione" required hint="Almeno 5 caratteri.">
+        <Field label="Motivazione" required hint="Scrivi almeno 5 caratteri.">
           <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Es. materiale già presente in cantiere, usare le rimanenze." />
         </Field>
         <DialogFooter>
@@ -169,7 +169,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
         <DialogHeader>
           <DialogTitle>Registra consegna al cantiere</DialogTitle>
           <DialogDescription>
-            Per ogni riga con quantità maggiore di zero viene registrato uno “Scarico per cantiere” dal magazzino scelto. Puoi consegnare anche solo una parte.
+            Per ogni riga con quantità maggiore di zero viene registrato uno «Scarico per cantiere» dal magazzino scelto. Puoi consegnare anche solo una parte.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
@@ -194,8 +194,8 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p?.name}</p>
                     <p className={cn("text-xs", over || tooMuch ? "font-medium text-danger" : "text-muted-foreground")}>
-                      Residuo {p ? formatQty(residual, p.unit) : residual} · disponibili {p ? formatQty(available, p.unit) : available}
-                      {over ? " — giacenza insufficiente" : tooMuch ? " — supera il residuo approvato" : ""}
+                      Da consegnare {p ? formatQty(residual, p.unit) : residual} · in magazzino {p ? formatQty(available, p.unit) : available}
+                      {over ? " — giacenza insufficiente" : tooMuch ? " — supera la quantità approvata da consegnare" : ""}
                     </p>
                   </div>
                   <div className="relative">

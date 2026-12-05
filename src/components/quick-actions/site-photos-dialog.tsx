@@ -68,7 +68,7 @@ export function SitePhotosDialog({ defaultSiteId, trigger }: { defaultSiteId?: s
             <Field label="Cantiere" required>
               <Select value={siteId} onValueChange={setSiteId}>
                 <SelectTrigger className="w-full" aria-label="Cantiere">
-                  <SelectValue placeholder="Scegli il cantiere" />
+                  <SelectValue placeholder="Seleziona il cantiere" />
                 </SelectTrigger>
                 <SelectContent position="popper">
                   {sites.map((s) => (

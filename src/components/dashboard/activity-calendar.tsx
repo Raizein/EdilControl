@@ -39,7 +39,7 @@ export function ActivityCalendar({ db, now, siteIds, days = 7 }: { db: DemoDatab
       description={total ? `${total} tra inizi e scadenze nei prossimi ${days} giorni` : `Nessun inizio o scadenza nei prossimi ${days} giorni`}
       action={
         <Link href="/scadenze" className="inline-flex min-h-8 items-center gap-1 rounded px-1 text-[0.8125rem] font-medium text-muted-foreground-strong hover:text-foreground">
-          <CalendarDays className="size-4" aria-hidden /> Scadenze
+          <CalendarDays className="size-4" aria-hidden /> Scadenze documenti
         </Link>
       }
       contentClassName="p-0"
@@ -75,7 +75,7 @@ export function ActivityCalendar({ db, now, siteIds, days = 7 }: { db: DemoDatab
             )}
           </li>
         ))}
-        {total === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground xl:hidden">Nessun inizio o scadenza in settimana.</li>}
+        {total === 0 && <li className="px-4 py-6 text-center text-sm text-muted-foreground xl:hidden">{`Nessun inizio o scadenza nei prossimi ${days} giorni.`}</li>}
       </ol>
     </SectionCard>
   );

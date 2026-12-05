@@ -140,7 +140,7 @@ export interface SiteAlertOptions {
   includeBudget?: boolean;
 }
 
-/** Cantieri con criticità: ritardo, budget, attività bloccate o scadute, segnalazioni aperte. */
+/** Cantieri con criticità: ritardo, budget, attività bloccate o in ritardo, segnalazioni aperte. */
 export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID> | null, options: SiteAlertOptions = {}): SiteAlert[] {
   const includeBudget = options.includeBudget ?? true;
   const out: SiteAlert[] = [];
@@ -150,7 +150,7 @@ export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID>
     const reasons: string[] = [];
     let severity: SiteAlert["severity"] = "media";
     if (isSiteLate(site, now)) {
-      reasons.push("Oltre la data di fine prevista");
+      reasons.push("Fine lavori prevista superata");
       severity = "alta";
     }
     if (includeBudget) {
@@ -166,7 +166,7 @@ export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID>
     const blocked = acts.filter((a) => a.status === "bloccata").length;
     const overdue = acts.filter((a) => a.status !== "completata" && isPastDate(a.dueDate, now)).length;
     if (blocked) reasons.push(`${blocked} ${blocked === 1 ? "attività bloccata" : "attività bloccate"}`);
-    if (overdue) reasons.push(`${overdue} ${overdue === 1 ? "attività scaduta" : "attività scadute"}`);
+    if (overdue) reasons.push(`${overdue} attività in ritardo`);
     const openIssues = db.issues.filter((i) => i.siteId === site.id && i.status === "aperta");
     if (openIssues.length) {
       reasons.push(`${openIssues.length} ${openIssues.length === 1 ? "segnalazione aperta" : "segnalazioni aperte"}`);

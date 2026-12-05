@@ -311,7 +311,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
 
       <FormSection title="1. Dati generali">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Bloccato: materiali già scaricati" : undefined}>
+          <Field label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Non modificabile: i materiali sono già stati scaricati" : undefined}>
             <Controller
               control={control}
               name="siteId"
@@ -446,7 +446,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
 
       <FormSection
         title="4. Materiali utilizzati"
-        description="“Dal magazzino”: all'invio viene registrato lo scarico verso questo cantiere (la giacenza diminuisce). “Già in cantiere”: materiale già consegnato in precedenza, solo informativo, nessun movimento."
+        description="«Dal magazzino»: all'invio viene registrato lo scarico verso questo cantiere e la giacenza diminuisce. «Già presente in cantiere»: materiale consegnato in precedenza; resta solo come informazione, senza movimenti di magazzino."
       >
         {materials.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessun materiale indicato.</p>}
         <ul className="grid grid-cols-1 gap-3">
@@ -532,7 +532,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                       <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
                       <span>
                         <span className="font-medium">Possibile doppio scarico.</span> Il {formatDate(reportDate)} su questo cantiere risultano già scaricati{" "}
-                        {formatQty(unloadOverlaps.get(line.id)!.quantity, product.unit)} di {product.name} con «Materiale usato». Se è lo stesso materiale, indicalo come già presente in cantiere; altrimenti lascia la riga così.
+                        {formatQty(unloadOverlaps.get(line.id)!.quantity, product.unit)} di {product.name} con «Registra consumo». Se è lo stesso materiale, indicalo come «Già presente in cantiere»; altrimenti lascia la riga così.
                       </span>
                     </p>
                     <Button
@@ -550,7 +550,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                   <p className={cn("text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
                     Disponibile in magazzino: {formatQty(available, product.unit)}
                     {locked && delta !== 0 ? ` — rettifica all'invio: ${delta > 0 ? "scarico aggiuntivo di" : "reso di"} ${formatQty(Math.abs(delta), product.unit)}` : ""}
-                    {over ? " — quantità superiore alla giacenza: l'invio verrà bloccato." : ""}
+                    {over ? " — quantità superiore alla giacenza: riducila per poter inviare il rapportino." : ""}
                   </p>
                 )}
               </li>
@@ -595,7 +595,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
         )}
       </FormSection>
 
-      <FormSection title="7. Fotografie" description="Fino a 12 foto. Le immagini vengono ridimensionate e salvate solo in questo browser (IndexedDB).">
+      <FormSection title="7. Fotografie" description="Fino a 12 foto. Le immagini vengono ridimensionate e salvate solo in questo browser.">
         <PhotoPicker value={photos} onChange={setPhotos} max={12} disabled={busy} />
       </FormSection>
 

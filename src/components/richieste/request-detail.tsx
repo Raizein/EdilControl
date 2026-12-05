@@ -36,7 +36,7 @@ function StockShortage({ children }: { children: React.ReactNode }) {
     <span className="inline-flex items-center gap-1 font-medium text-danger">
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
       {children}
-      <span className="sr-only"> (insufficiente per il residuo)</span>
+      <span className="sr-only"> (giacenza insufficiente per la quantità da consegnare)</span>
     </span>
   );
 }
@@ -319,7 +319,7 @@ export function RequestDetail({ id }: { id: string }) {
                   {late ? (
                     <span className="inline-flex items-center gap-1 text-danger">
                       <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-                      {formatDate(request.neededBy)} (scaduta)
+                      {formatDate(request.neededBy)} (in ritardo)
                     </span>
                   ) : (
                     formatDate(request.neededBy)

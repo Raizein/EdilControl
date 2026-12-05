@@ -93,15 +93,15 @@ export function DemoTour() {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
 
   const steps: Step[] = [
-    { title: "Dashboard direzionale", text: "KPI calcolati dai dati, cantieri con criticità, materiali sotto scorta e attività recenti: ogni riquadro apre il dettaglio.", href: "/dashboard", path: "/dashboard", key: "/dashboard", onVisit: true },
-    { title: "Elenco cantieri", text: "Ricerca, filtri per stato e ordinamento. Da qui si crea un nuovo cantiere.", href: "/cantieri", path: "/cantieri", key: "/cantieri", onVisit: true },
+    { title: "Home del titolare", text: "Indicatori calcolati sui dati, cantieri con criticità, prodotti sotto scorta e ultime attività: ogni riquadro apre il dettaglio.", href: "/dashboard", path: "/dashboard", key: "/dashboard", onVisit: true },
+    { title: "Elenco cantieri", text: "Ricerca, filtri per stato e ordinamento. Da qui crei un nuovo cantiere.", href: "/cantieri", path: "/cantieri", key: "/cantieri", onVisit: true },
     ...(villa ? [{ title: villa.name, text: "Scheda cantiere: avanzamento, costi rispetto al budget, squadra, rapportini, materiali e cronologia.", href: `/cantieri/${villa.id}`, path: `/cantieri/${villa.id}`, key: `/cantieri/${villa.id}`, onVisit: true }] : []),
-    ...(villa ? [{ title: "Compila un rapportino", text: `Squadra, ore e lavorazioni. Nei materiali aggiungi 5 sacchi di ${cement?.name ?? "cemento"} “Dal magazzino” e premi Invia. Il passo si completa solo a invio riuscito.`, href: `/rapportini/nuovo?cantiere=${villa.id}`, path: "/rapportini/nuovo", key: DEMO_STEP_REPORT_SENT, onVisit: false }] : []),
-    ...(cement ? [{ title: "Verifica il magazzino", text: "La giacenza del cemento è calata esattamente di 5 e lo scarico compare tra i movimenti, collegato al rapportino.", href: `/magazzino/${cement.id}`, path: `/magazzino/${cement.id}`, key: `/magazzino/${cement.id}`, onVisit: true }] : []),
+    ...(villa ? [{ title: "Compila un rapportino", text: `Squadra, ore e lavorazioni. Nei materiali aggiungi 5 sacchi di ${cement?.name ?? "cemento"} con provenienza «Dal magazzino» e premi «Invia rapportino». Il passo si completa solo quando l'invio riesce.`, href: `/rapportini/nuovo?cantiere=${villa.id}`, path: "/rapportini/nuovo", key: DEMO_STEP_REPORT_SENT, onVisit: false }] : []),
+    ...(cement ? [{ title: "Verifica il magazzino", text: "La giacenza del cemento è diminuita di 5 sacchi e lo scarico compare tra i movimenti, collegato al rapportino.", href: `/magazzino/${cement.id}`, path: `/magazzino/${cement.id}`, key: `/magazzino/${cement.id}`, onVisit: true }] : []),
     pending
-      ? { title: `Approva la richiesta ${pending.number}`, text: "L'approvazione non tocca la giacenza: il materiale si scarica solo con “Conferma consegna”, una sola volta.", href: `/richieste/${pending.id}`, path: `/richieste/${pending.id}`, key: `/richieste/${pending.id}`, onVisit: true }
+      ? { title: `Approva la richiesta ${pending.number}`, text: "L'approvazione non tocca la giacenza: il materiale si scarica solo con «Conferma consegna», una sola volta.", href: `/richieste/${pending.id}`, path: `/richieste/${pending.id}`, key: `/richieste/${pending.id}`, onVisit: true }
       : { title: "Richieste materiali", text: "Nessuna richiesta in attesa: crea una nuova richiesta, poi approvala e conferma la consegna.", href: "/richieste", path: "/richieste", key: "/richieste", onVisit: true },
-    { title: "Report", text: "Costi, consumi e ore per periodo e cantiere, con esportazione CSV.", href: "/report", path: "/report", key: "/report", onVisit: true },
+    { title: "Report e statistiche", text: "Costi, consumi e ore per periodo e cantiere, con esportazione in Excel (CSV).", href: "/report", path: "/report", key: "/report", onVisit: true },
   ];
 
   const visitKey = steps.find((st) => st.onVisit && st.path === pathname)?.key;
@@ -122,7 +122,7 @@ export function DemoTour() {
     }
     restart();
     setOpen(false);
-    toast.success("Dati demo ripristinati: profilo attivo Titolare");
+    toast.success("Dati demo ripristinati. Ruolo attivo: Titolare.");
     router.push("/dashboard");
   };
 
@@ -156,7 +156,7 @@ export function DemoTour() {
                       "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
                       isDone ? "border-success bg-success text-white" : "border-border text-muted-foreground",
                     )}
-                    aria-label={isDone ? "Visto" : `Passo ${i + 1}`}
+                    aria-label={isDone ? `Passo ${i + 1}, completato` : `Passo ${i + 1}`}
                   >
                     {isDone ? <Check className="size-3.5" /> : i + 1}
                   </span>
@@ -177,8 +177,8 @@ export function DemoTour() {
           <ConfirmDialog
             trigger={<Button variant="outline" className="flex-1"><RotateCcw /> Ripristina dati demo</Button>}
             title="Ripristinare i dati demo?"
-            description="Tutte le modifiche fatte durante la demo (rapportini, movimenti, richieste, foto caricate) verranno eliminate e si tornerà ai dati iniziali."
-            confirmLabel="Ripristina"
+            description="Tutte le modifiche fatte durante la demo (rapportini, movimenti, richieste, foto caricate) verranno eliminate e tornerai ai dati iniziali."
+            confirmLabel="Ripristina i dati"
             destructive
             onConfirm={reset}
           />

@@ -52,7 +52,7 @@ function assertPhotos(db: DemoDatabase, ctx: ActionContext, photos: PhotoMeta[])
   if (!photos.length) return;
   assertCan(ctx.user, "photos.upload");
   if (photos.length > 12) throw new DomainError("Puoi aggiungere al massimo 12 foto per volta.");
-  if (photos.some((p) => db.photos.some((x) => x.id === p.id))) throw new DomainError("Alcune foto risultano già salvate.");
+  if (photos.some((p) => db.photos.some((x) => x.id === p.id))) throw new DomainError("Alcune foto sono già state salvate: rimuovile e riprova.");
 }
 
 /** Foto di cantiere senza rapportino né segnalazione (es. stato dei lavori). */
@@ -99,11 +99,11 @@ function validateContent(db: DemoDatabase, input: EntryContent) {
   const description = input.description.trim();
   if (description.length < 3) throw new DomainError("Scrivi in poche parole cosa hai fatto.");
   if (description.length > 1000) throw new DomainError("La descrizione è troppo lunga (massimo 1000 caratteri).");
-  if (!Number.isFinite(input.hours) || input.hours < 0 || input.hours > 16) throw new DomainError("Ore lavorate: valore tra 0 e 16.");
+  if (!Number.isFinite(input.hours) || input.hours < 0 || input.hours > 16) throw new DomainError("Ore lavorate: inserisci un valore tra 0 e 16.");
   const notes = (input.notes ?? "").trim();
   if (notes.length > 1000) throw new DomainError("Le note sono troppo lunghe (massimo 1000 caratteri).");
   const lines = input.materials.filter((m) => m.productId);
-  if (lines.length > 30) throw new DomainError("Massimo 30 materiali per registrazione.");
+  if (lines.length > 30) throw new DomainError("Puoi indicare al massimo 30 materiali per ogni lavoro.");
   for (const m of lines) {
     findOrThrow(db.products, m.productId, "Prodotto");
     if (!Number.isFinite(m.quantity) || m.quantity <= 0) throw new DomainError("Indica una quantità maggiore di zero per ogni materiale.");
@@ -115,7 +115,7 @@ function validateContent(db: DemoDatabase, input: EntryContent) {
 
 /** Aggiorna l'avanzamento dell'attività (senza ore: le ore si contabilizzano solo con il rapportino). */
 function applyProgress(db: DemoDatabase, activity: Activity, progress: number, ctx: ActionContext) {
-  if (!Number.isFinite(progress) || progress < 0 || progress > 100) throw new DomainError("Completamento: valore tra 0 e 100.");
+  if (!Number.isFinite(progress) || progress < 0 || progress > 100) throw new DomainError("Avanzamento: inserisci un valore tra 0 e 100.");
   if (Math.round(progress) === activity.progress) return db;
   const status = progress >= 100 ? "completata" : activity.status === "bloccata" ? "bloccata" : "in_corso";
   const res = updateActivityProgress(db, { id: activity.id, status, progress }, ctx);
@@ -146,7 +146,7 @@ export const registerWork: Action<WorkEntryInput, { id: ID; number: string; dupl
   guard(() => {
     const dup = db.workEntries.find((w) => w.operationKey === input.operationKey && w.authorId === ctx.user.id);
     if (dup) return ok(db, { id: dup.id, number: dup.number, duplicate: true as boolean, photos: 0 }, { duplicate: true });
-    if (!ctx.user.employeeId) throw new DomainError("Il tuo utente non è collegato a un dipendente.");
+    if (!ctx.user.employeeId) throw new DomainError("Il tuo account non è collegato a una scheda dipendente: chiedi al titolare di collegarlo.");
     const activity = findOrThrow(db.activities, input.activityId, "Attività");
     assertSiteAccess(db, ctx.user, activity.siteId);
     if (ctx.user.role === "operaio" && activity.assigneeId !== ctx.user.employeeId) {
@@ -209,7 +209,7 @@ export const registerWork: Action<WorkEntryInput, { id: ID; number: string; dupl
       action: "lavoro.registrato",
       entityType: "work_entry",
       entityId: entry.id,
-      summary: `Registrato il lavoro ${number} su "${activity.title}": ${description}${extra ? ` · ${extra}` : ""}`,
+      summary: `Registrato il lavoro ${number} su «${activity.title}»: ${description}${extra ? ` · ${extra}` : ""}`,
     });
     return ok(next, { id: entry.id, number, duplicate: false, photos: input.photos.length });
   });
@@ -241,7 +241,7 @@ export const confirmWorkEntry: Action<{ id: ID; note?: string }> = (db, { id, no
   guard(() => {
     const entry = findOrThrow(db.workEntries, id, "Registrazione");
     assertReviewer(db, ctx, entry);
-    if (entry.status !== "da_verificare") throw new DomainError(entry.status === "verificato" ? "La registrazione è già confermata." : "La registrazione è in attesa di correzione da parte dell'operaio.");
+    if (entry.status !== "da_verificare") throw new DomainError(entry.status === "verificato" ? "Il lavoro è già confermato." : "Il lavoro è in attesa di correzione da parte dell'operaio.");
     const text = (note ?? "").trim().slice(0, 500);
     const now = iso(ctx.now);
     let next = saveEntry(db, {
@@ -266,7 +266,7 @@ export const requestWorkEntryCorrection: Action<{ id: ID; reason: string }> = (d
     const text = reason.trim();
     if (text.length < 5) throw new DomainError("Spiega cosa va corretto (almeno 5 caratteri).");
     if (text.length > 500) throw new DomainError("Motivazione troppo lunga (massimo 500 caratteri).");
-    if (entry.reportId) throw new DomainError("La registrazione è già usata in un rapportino: toglila prima dal rapportino.");
+    if (entry.reportId) throw new DomainError("Il lavoro è già usato in un rapportino: toglilo prima dal rapportino.");
     if (entry.status === "da_correggere") throw new DomainError("La correzione è già stata richiesta.");
     const now = iso(ctx.now);
     let next = saveEntry(db, {
@@ -294,8 +294,8 @@ export const updateWorkEntry: Action<
 > = (db, input, ctx) =>
   guard(() => {
     const entry = findOrThrow(db.workEntries, input.id, "Registrazione");
-    if (entry.authorId !== ctx.user.id) throw new DomainError("Puoi correggere solo le tue registrazioni.");
-    if (entry.status !== "da_correggere") throw new DomainError("La registrazione si può modificare solo quando il capocantiere chiede una correzione.");
+    if (entry.authorId !== ctx.user.id) throw new DomainError("Puoi correggere solo i lavori che hai registrato tu.");
+    if (entry.status !== "da_correggere") throw new DomainError("Puoi modificare il lavoro solo se il capocantiere ti ha chiesto una correzione.");
     assertSiteAccess(db, ctx.user, entry.siteId);
     const { description, notes, lines, warehouseId } = validateContent(db, input);
     if (lines.length) assertCan(ctx.user, "inventory.consume");
@@ -306,7 +306,7 @@ export const updateWorkEntry: Action<
     const removedPhotoIds = entry.photoIds.filter((pid) => !keep.has(pid));
     const added = input.photos.filter((p) => !entry.photoIds.includes(p.id));
     assertPhotos(next, ctx, added);
-    if (input.photos.length > 12) throw new DomainError("Massimo 12 foto per registrazione.");
+    if (input.photos.length > 12) throw new DomainError("Puoi aggiungere al massimo 12 foto per ogni lavoro.");
     next = {
       ...next,
       photos: [...next.photos.filter((p) => !removedPhotoIds.includes(p.id)), ...photoRecords(ctx, entry.siteId, added, `${activity.title}: ${description}`)],

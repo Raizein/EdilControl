@@ -42,12 +42,12 @@ export function GlobalSearchDialog({ open, onOpenChange: setOpen }: { open: bool
       onOpenChange={setOpen}
       filter={matchAllWords}
       title="Ricerca globale"
-      description="Cerca cantieri, prodotti, persone e documenti"
+      description="Cerca per nome o codice tra le sezioni a cui hai accesso"
     >
-      <CommandInput placeholder="Cerca cantieri, prodotti, persone, rapportini…" />
+      <CommandInput placeholder="Cerca per nome o codice…" />
       {open && (
         <CommandList>
-          <CommandEmpty>Nessun risultato.</CommandEmpty>
+          <CommandEmpty>Nessun risultato: prova con un&apos;altra parola.</CommandEmpty>
           <CommandGroup heading="Cantieri">
             {sites.map((s) => (
               <CommandItem key={s.id} value={`${s.code} ${s.name} ${s.city} ${s.client}`} onSelect={() => go(`/cantieri/${s.id}`)}>

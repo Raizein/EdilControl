@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <LoginForm next={next} notice={errore ? NOTICES[errore] : undefined} />
       ) : (
         <FormAlert tone="error">
-          Accesso non disponibile: su questo server mancano NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY.
+          Accesso non ancora configurato su questo server. Contatta chi gestisce l&apos;installazione di EDILCONTROL.
         </FormAlert>
       )}
     </AuthCard>

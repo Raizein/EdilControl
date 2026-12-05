@@ -46,7 +46,7 @@ function ExpiryLabel({ doc, now, stacked }: { doc: DocumentRecord; now: Date; st
   if (state === "nessuna") return <span className="text-muted-foreground">—</span>;
   const d = daysUntil(doc.expiryDate as string, now);
   const tone = state === "scaduto" ? "font-medium text-danger" : state === "in_scadenza" ? "font-medium text-warning" : "";
-  const relative = state === "scaduto" ? "scaduto" : state === "in_scadenza" ? `tra ${d} gg` : "";
+  const relative = state === "scaduto" ? "scaduto" : state === "in_scadenza" ? (d === 0 ? "scade oggi" : `tra ${d} ${d === 1 ? "giorno" : "giorni"}`) : "";
   const icon = state === "scaduto" && <AlertCircle className="size-3.5 shrink-0" aria-hidden />;
   if (stacked) {
     return (
@@ -81,7 +81,7 @@ function DocumentActions({ doc, layout, onDeleted }: { doc: DocumentRecord; layo
   const downloadable = doc.storage === "indexeddb";
 
   const remove = async () => {
-    const res = run(deleteDocument, { id: doc.id }, { success: `Documento “${doc.name}” eliminato` });
+    const res = run(deleteDocument, { id: doc.id }, { success: `Documento «${doc.name}» eliminato` });
     if (res.ok) {
       if (doc.storage === "indexeddb") await blobRepository.delete(doc.id).catch(() => undefined);
       onDeleted?.();
@@ -97,7 +97,7 @@ function DocumentActions({ doc, layout, onDeleted }: { doc: DocumentRecord; layo
         </DropdownMenuItem>
       }
       title="Eliminare il documento?"
-      description="Il documento non sarà più visibile nell'archivio e il file verrà rimosso da questo browser. L'operazione resta tracciata nel registro attività."
+      description="Il documento non sarà più visibile nell'archivio e il file verrà rimosso da questo browser. L'eliminazione resta nel registro delle operazioni."
       confirmLabel="Elimina"
       destructive
       onConfirm={remove}

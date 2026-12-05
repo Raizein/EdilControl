@@ -65,7 +65,7 @@ export const PRIORITY: Record<Priority, LabelDef> = {
 export const REPORT_STATUS: Record<ReportStatus, LabelDef> = {
   bozza: { label: "Bozza", tone: "neutral" },
   inviato: { label: "Inviato", tone: "info" },
-  da_revisionare: { label: "Da revisionare", tone: "amber" },
+  da_revisionare: { label: "In revisione", tone: "amber" },
   approvato: { label: "Approvato", tone: "success" },
   respinto: { label: "Respinto", tone: "danger" },
 };
@@ -80,7 +80,7 @@ export const WEATHER: Record<Weather, string> = {
 };
 
 export const MATERIAL_SOURCE: Record<ReportMaterialSource, string> = {
-  magazzino: "Prelievo da magazzino",
+  magazzino: "Dal magazzino",
   cantiere: "Già presente in cantiere",
 };
 
@@ -104,13 +104,13 @@ export const ORDER_STATUS: Record<OrderStatus, LabelDef> = {
 };
 
 export const MOVEMENT_TYPE: Record<MovementType, LabelDef & { short: string }> = {
-  carico_iniziale: { label: "Carico iniziale", short: "Carico iniz.", tone: "navy" },
+  carico_iniziale: { label: "Carico iniziale", short: "Carico iniziale", tone: "navy" },
   acquisto: { label: "Acquisto", short: "Acquisto", tone: "success" },
   scarico_cantiere: { label: "Scarico per cantiere", short: "Scarico", tone: "amber" },
-  reso_cantiere: { label: "Reso da cantiere", short: "Reso cant.", tone: "info" },
-  trasferimento: { label: "Trasferimento", short: "Trasfer.", tone: "neutral" },
+  reso_cantiere: { label: "Reso da cantiere", short: "Reso da cantiere", tone: "info" },
+  trasferimento: { label: "Trasferimento", short: "Trasferimento", tone: "neutral" },
   rettifica: { label: "Rettifica inventario", short: "Rettifica", tone: "warning" },
-  reso_fornitore: { label: "Reso a fornitore", short: "Reso forn.", tone: "danger" },
+  reso_fornitore: { label: "Reso a fornitore", short: "Reso a fornitore", tone: "danger" },
 };
 
 export const PRODUCT_CATEGORY: Record<ProductCategory, string> = {
@@ -130,7 +130,7 @@ export const PRODUCT_CATEGORY: Record<ProductCategory, string> = {
 export const UNIT: Record<Unit, { label: string; short: string; decimals: number }> = {
   pz: { label: "Pezzi", short: "pz", decimals: 0 },
   sacchi: { label: "Sacchi", short: "sacchi", decimals: 0 },
-  kg: { label: "Kg", short: "kg", decimals: 2 },
+  kg: { label: "Chilogrammi", short: "kg", decimals: 2 },
   t: { label: "Tonnellate", short: "t", decimals: 2 },
   l: { label: "Litri", short: "l", decimals: 1 },
   m: { label: "Metri", short: "m", decimals: 1 },
@@ -170,7 +170,7 @@ export const DOCUMENT_CATEGORY: Record<DocumentCategory, string> = {
   rapportini: "Rapportini",
   fotografie: "Fotografie",
   tecnici: "Documenti tecnici",
-  sicurezza: "Documentazione sicurezza",
+  sicurezza: "Sicurezza",
   altro: "Altro",
 };
 
@@ -205,7 +205,7 @@ export const ISSUE_STATUS: Record<IssueStatus, LabelDef> = {
 /** Stato di verifica delle registrazioni degli operai (vista di capocantiere e titolare). */
 export const WORK_ENTRY_STATUS: Record<WorkEntryStatus, LabelDef> = {
   da_verificare: { label: "Da verificare", tone: "amber" },
-  verificato: { label: "Verificato", tone: "success" },
+  verificato: { label: "Confermato", tone: "success" },
   da_correggere: { label: "Da correggere", tone: "danger" },
 };
 
@@ -218,13 +218,13 @@ export const WORKER_ENTRY_STATE: Record<"inviato" | "in_verifica" | "confermato"
 };
 
 export const WORK_ENTRY_REVIEW_ACTION: Record<WorkEntryReviewAction, string> = {
-  inviata: "Inviata dall'operaio",
-  vista: "Aperta per la verifica",
-  confermata: "Confermata",
+  inviata: "Inviato dall'operaio",
+  vista: "Aperto per la verifica",
+  confermata: "Confermato",
   correzione_richiesta: "Correzione richiesta",
-  corretta: "Corretta dall'operaio e inviata di nuovo",
-  usata_nel_rapportino: "Usata nel rapportino",
-  scollegata_dal_rapportino: "Tolta dal rapportino",
+  corretta: "Corretto dall'operaio e inviato di nuovo",
+  usata_nel_rapportino: "Usato nel rapportino",
+  scollegata_dal_rapportino: "Tolto dal rapportino",
 };
 
 export const NOTIFICATION_TYPE: Record<NotificationType, LabelDef> = {
@@ -233,7 +233,7 @@ export const NOTIFICATION_TYPE: Record<NotificationType, LabelDef> = {
   richiesta_materiali: { label: "Richiesta materiali", tone: "amber" },
   richiesta_approvata: { label: "Richiesta approvata", tone: "success" },
   richiesta_rifiutata: { label: "Richiesta rifiutata", tone: "danger" },
-  scorta_bassa: { label: "Scorta sotto soglia", tone: "warning" },
+  scorta_bassa: { label: "Sotto scorta", tone: "warning" },
   attivita_ritardo: { label: "Attività in ritardo", tone: "danger" },
   consegna_prevista: { label: "Consegna prevista", tone: "info" },
   documento_scadenza: { label: "Documento in scadenza", tone: "warning" },

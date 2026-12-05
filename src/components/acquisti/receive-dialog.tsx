@@ -84,7 +84,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
         <DialogHeader>
           <DialogTitle>Ricevimento merce · {order.number}</DialogTitle>
           <DialogDescription>
-            Per ogni riga con quantità maggiore di zero viene registrato un carico di tipo “Acquisto” nel magazzino scelto, al prezzo dell&apos;ordine. Puoi registrare anche una consegna parziale.
+            Per ogni riga con quantità maggiore di zero viene registrato un carico di tipo «Acquisto» nel magazzino scelto, al prezzo dell&apos;ordine. Puoi registrare anche una consegna parziale.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
@@ -123,8 +123,8 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p?.name ?? "Prodotto non trovato"}</p>
                     <p className={cn("text-xs tabular", tooMuch || (inactive && q > 0) ? "font-medium text-danger" : "text-muted-foreground")}>
-                      Ordinati {p ? formatQty(it.quantity, p.unit) : it.quantity} · residuo {p ? formatQty(residual, p.unit) : residual}
-                      {tooMuch ? " — supera il residuo dell'ordine" : ""}
+                      Ordinati {p ? formatQty(it.quantity, p.unit) : it.quantity} · da ricevere {p ? formatQty(residual, p.unit) : residual}
+                      {tooMuch ? " — supera la quantità da ricevere" : ""}
                     </p>
                     {inactive && residual > 0 && <p className="text-xs text-warning">Prodotto disattivato: riattivalo dal magazzino per caricarlo.</p>}
                   </div>

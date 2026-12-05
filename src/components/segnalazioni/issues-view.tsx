@@ -47,7 +47,7 @@ export function IssuesView() {
         description={
           isWorker
             ? "Problemi che hai visto in cantiere. Il capocantiere e il titolare ricevono subito la segnalazione."
-            : `${open} ${open === 1 ? "problema aperto" : "problemi aperti"} nei cantieri che segui.`
+            : `${open} ${open === 1 ? "segnalazione aperta" : "segnalazioni aperte"} nei cantieri che segui.`
         }
         actions={
           can("issues.create") && (
@@ -82,7 +82,7 @@ export function IssuesView() {
         <div className="rounded-lg border bg-card shadow-xs">
           <EmptyState
             icon={TriangleAlert}
-            title={status === "aperta" ? "Nessun problema aperto" : "Nessuna segnalazione"}
+            title={status === "aperta" ? "Nessuna segnalazione aperta" : "Nessuna segnalazione"}
             description={status === "aperta" ? "Quando qualcuno segnala un problema in cantiere lo trovi qui." : "Prova a cambiare i filtri."}
           />
         </div>
@@ -125,7 +125,7 @@ export function IssuesView() {
                   </div>
                   {isOpen && can("issues.resolve") && (
                     <div className="flex flex-col sm:shrink-0 sm:flex-row">
-                      <IssueResolveDialog issue={i} trigger={<Button variant="outline" className="w-full sm:w-auto">Chiudi segnalazione</Button>} />
+                      <IssueResolveDialog issue={i} trigger={<Button variant="outline" className="w-full sm:w-auto">Segna come risolta</Button>} />
                     </div>
                   )}
                 </div>

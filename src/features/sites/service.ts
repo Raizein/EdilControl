@@ -18,7 +18,7 @@ import { SITE_STATUS } from "@/config/labels";
 
 function ensureUniqueCode(db: DemoDatabase, code: string, exceptId?: ID) {
   const clash = db.sites.find((s) => s.code.toUpperCase() === code.toUpperCase() && s.id !== exceptId && !s.deletedAt);
-  if (clash) throw new DomainError(`Il codice ${code} è già usato dal cantiere "${clash.name}".`);
+  if (clash) throw new DomainError(`Il codice ${code} è già usato dal cantiere «${clash.name}».`);
 }
 
 function syncWorkers(db: DemoDatabase, ctx: Parameters<Action<unknown>>[2], siteId: ID, workerIds: string[]): DemoDatabase {
@@ -78,7 +78,7 @@ export const updateSiteStatus: Action<{ id: ID; status: SiteStatus; progress: nu
       throw new DomainError("Solo il titolare può completare o archiviare un cantiere.");
     }
     if (!Number.isFinite(input.progress) || input.progress < 0 || input.progress > 100) {
-      throw new DomainError("Avanzamento: valore tra 0 e 100.");
+      throw new DomainError("Avanzamento: inserisci un valore tra 0 e 100.");
     }
     const progress = input.status === "completato" ? 100 : Math.round(input.progress);
     let next: DemoDatabase = {
@@ -86,7 +86,7 @@ export const updateSiteStatus: Action<{ id: ID; status: SiteStatus; progress: nu
       sites: replaceById(db.sites, { ...site, status: input.status, progress, updatedAt: iso(ctx.now) }),
     };
     const changes: string[] = [];
-    if (site.status !== input.status) changes.push(`stato "${SITE_STATUS[input.status].label}"`);
+    if (site.status !== input.status) changes.push(`stato «${SITE_STATUS[input.status].label}»`);
     if (site.progress !== progress) changes.push(`avanzamento ${progress}%`);
     next = addAudit(next, ctx, {
       action: "cantiere.stato",

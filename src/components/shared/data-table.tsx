@@ -92,7 +92,7 @@ export function DataTable<T>({
   if (rows.length === 0) {
     return (
       <div className={cn(!embedded && "rounded-lg border bg-card shadow-xs", className)}>
-        {empty ?? <EmptyState title="Nessun risultato" description="Modifica i filtri o la ricerca." />}
+        {empty ?? <EmptyState title="Nessun elemento da mostrare" description="Se hai impostato filtri o una ricerca, prova a cambiarli." />}
       </div>
     );
   }
@@ -105,7 +105,7 @@ export function DataTable<T>({
         // Senza versione a card la tabella può scorrere in orizzontale: la si rende raggiungibile da tastiera.
         tabIndex={mobileCard ? undefined : 0}
         role={mobileCard ? undefined : "region"}
-        aria-label={mobileCard ? undefined : "Tabella scorrevole"}
+        aria-label={mobileCard ? undefined : "Tabella, scorri in orizzontale per vedere tutte le colonne"}
       >
         <table className="w-full text-sm">
           <thead>

@@ -73,7 +73,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Operatività",
     roles: STAFF,
     items: [
-      { href: "/dashboard", label: "Panoramica", icon: LayoutDashboard, labelFor: { capocantiere: "Home" } },
+      { href: "/dashboard", label: "Home", icon: LayoutDashboard },
       { href: "/cantieri", label: "Cantieri", icon: Building2, labelFor: { capocantiere: "I miei cantieri" } },
       { href: "/attivita", label: "Attività", icon: ListChecks },
       { href: "/rapportini", label: "Rapportini", icon: ClipboardList, permission: "reports.create" },
@@ -180,7 +180,7 @@ export const MOBILE_NAV: Record<AppRole, MobileNavItem[]> = {
 
 /** Etichette per il breadcrumb (segmenti di URL). */
 export const SEGMENT_LABELS: Record<string, string> = {
-  dashboard: "Panoramica",
+  dashboard: "Home",
   cantieri: "Cantieri",
   rapportini: "Rapportini",
   attivita: "Attività",
@@ -205,6 +205,14 @@ export const SEGMENT_LABELS: Record<string, string> = {
   nuovo: "Nuovo",
   nuova: "Nuova",
   modifica: "Modifica",
+};
+
+/** Etichetta di "nuovo"/"nuova" nel percorso, in base alla sezione: "Cantieri › Nuovo cantiere". */
+export const NEW_SEGMENT_LABELS: Record<string, string> = {
+  cantieri: "Nuovo cantiere",
+  rapportini: "Nuovo rapportino",
+  acquisti: "Nuovo ordine",
+  richieste: "Nuova richiesta",
 };
 
 /** Etichette del percorso diverse per ruolo: le stesse parole del menu di quel ruolo. */

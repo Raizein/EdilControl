@@ -3,6 +3,10 @@ import type { BlobRepository } from "@/repositories/interfaces";
 const DB_NAME = "edilcontrol-files";
 const STORE = "files";
 
+/** Messaggi per l'utente (gli errori del browser sono tecnici e spesso in inglese). */
+const UNAVAILABLE = "Questo browser non permette di salvare foto e documenti sul dispositivo (ad esempio in navigazione privata).";
+const FAILED = "Impossibile salvare o leggere il file sul dispositivo: la memoria del browser potrebbe essere piena. Libera spazio e riprova.";
+
 interface StoredFile {
   id: string;
   blob: Blob;
@@ -20,7 +24,7 @@ export class IndexedDbBlobRepository implements BlobRepository {
   private dbPromise: Promise<IDBDatabase> | null = null;
 
   private open(): Promise<IDBDatabase> {
-    if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB non disponibile in questo browser."));
+    if (typeof indexedDB === "undefined") return Promise.reject(new Error(UNAVAILABLE));
     if (!this.dbPromise) {
       this.dbPromise = new Promise((resolve, reject) => {
         const req = indexedDB.open(DB_NAME, 1);
@@ -28,7 +32,7 @@ export class IndexedDbBlobRepository implements BlobRepository {
           if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: "id" });
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error ?? new Error("Impossibile aprire IndexedDB"));
+        req.onerror = () => reject(new Error(UNAVAILABLE, { cause: req.error }));
       });
     }
     return this.dbPromise;
@@ -40,7 +44,7 @@ export class IndexedDbBlobRepository implements BlobRepository {
       const t = db.transaction(STORE, mode);
       const req = fn(t.objectStore(STORE));
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error("Errore IndexedDB"));
+      req.onerror = () => reject(new Error(FAILED, { cause: req.error }));
     });
   }
 

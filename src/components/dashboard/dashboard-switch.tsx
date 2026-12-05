@@ -6,7 +6,7 @@ import { useCurrentUser } from "@/store/hooks";
 
 function HomeLoading() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="Caricamento della home">
+    <div className="space-y-4" role="status" aria-busy="true" aria-label="Caricamento della home in corso">
       <Skeleton className="h-8 w-60" />
       <Skeleton className="h-4 w-72 max-w-full" />
       <Skeleton className="h-32" />

@@ -53,7 +53,7 @@ Nessuno strumento (`tools`) e nessun function calling: il modello riceve testo e
    Verificare che le Preview siano protette da Vercel Authentication (Settings → Deployment Protection).
    Le variabili di sistema `VERCEL_ENV`, `VERCEL_URL` e `VERCEL_BRANCH_URL` devono essere esposte
    (impostazione predefinita): senza, l'AI resta spenta o rifiuta l'origine.
-4. Ridistribuire la Preview del branch. Nella pagina Assistente il badge diventa «AI Cloud · configurata».
+4. Ridistribuire la Preview del branch. Nella pagina Assistente il badge diventa «AI Cloud attiva».
 5. In locale (facoltativo): le stesse tre variabili in `.env.local`, mai nel repository.
 
 Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabili `NEXT_PUBLIC_`.
@@ -62,17 +62,35 @@ Le credenziali non vanno mai incollate in chat, nel codice, nei log o in variabi
 
 | Situazione | Comportamento |
 |---|---|
-| Production, ambiente non ammesso o `ASSISTANT_DEMO_AI` diverso da `on` | Badge «non attiva in questo ambiente», 503 `disabled` prima di leggere il corpo, nessuna chiamata a Cloudflare. |
+| Production, ambiente non ammesso o `ASSISTANT_DEMO_AI` diverso da `on` | Badge «AI Cloud non attiva», 503 `disabled` prima di leggere il corpo, nessuna chiamata a Cloudflare. |
 | `Origin` assente o non ammesso | 403 `forbidden`, prima di leggere il corpo. Ammessi solo `https://$VERCEL_URL` e `https://$VERCEL_BRANCH_URL` in Preview, `localhost` in sviluppo. |
 | `Content-Type` diverso da `application/json` | 415, prima di leggere il corpo. |
-| Variabili assenti o non valide | Badge «non configurata», risposte del motore a regole. |
+| Variabili assenti o non valide | Badge «AI Cloud non configurata», risposte del motore locale (a regole). |
 | `NEXT_PUBLIC_DEMO_MODE=false` | AI disattivata: con dati reali serve prima l'autorizzazione verificata sul server. |
-| 429 con codice 3036 (quota giornaliera) | Messaggio «disponibilità gratuita di oggi terminata», niente altri tentativi fino alle 00:00 UTC (per istanza) e per il resto della sessione nel browser. |
-| 429 senza codice quota | «Servizio occupato», risposta del motore a regole. |
-| 401 / 403 | «Credenziali non valide o senza permessi», nessun nuovo tentativo nella sessione. |
+| 429 con codice 3036 (quota giornaliera) | Badge «AI Cloud: limite di oggi esaurito» e messaggio «Il limite gratuito giornaliero di AI Cloud è esaurito…», niente altri tentativi fino alle 00:00 UTC (per istanza) e per il resto della sessione nel browser. |
+| 429 senza codice quota | «Il servizio AI Cloud è momentaneamente occupato», risposta del motore locale. |
+| 401 / 403 | Badge «AI Cloud non autorizzata», messaggio «Le credenziali di AI Cloud non sono valide…», nessun nuovo tentativo nella sessione. |
 | Nessun contenuto entro 15 s, oltre 45 s complessivi, o errore di rete | Risposta del motore a regole; nel log fase e durata. |
 | Stream senza `[DONE]`, evento non valido o errore nello stream | Risposta del motore a regole (mai una risposta parziale). |
-| `finish_reason: length` | Risposta mostrata con la nota «Risposta interrotta per il limite di lunghezza». |
+| `finish_reason: length` | Risposta mostrata con l'avviso «Risposta incompleta. Risposta interrotta per il limite di lunghezza.» |
+
+## Interfaccia (pagina Assistente)
+
+- **Avvio**: saluto, perimetro del ruolo, indicatori del momento e domande proposte raggruppate per tema
+  (Priorità, Cantieri, Materiali e magazzino, Verifiche; per l'operaio un elenco unico).
+- **Provenienza sempre dichiarata**: ogni risposta ha l'etichetta «Motore locale» o «AI Cloud». Le
+  risposte AI riportano che non sono una conferma ufficiale e permettono di confrontarle con i dati del
+  motore locale («Confronta con i dati del motore locale»).
+- **Stato del servizio**: badge sotto il titolo e sezione «Come funziona» (pannello laterale da
+  desktop, sezione espandibile su smartphone) con chi risponde, cosa consulta il ruolo, i limiti e
+  dove vanno i dati.
+- **Interrompi**: durante l'attesa di AI Cloud il pulsante «Invia» diventa «Interrompi» (anche Esc nel
+  campo). Il browser smette di attendere e mostra la risposta del motore locale; la richiesta già
+  inviata non viene annullata sul server. Finché non si chiude, le nuove domande ricevono la risposta
+  del motore locale: mai due chiamate in parallelo.
+- **Accessibilità**: annunci brevi in un'unica regione `role="status"` (mai il testo intero della
+  risposta), fuoco che torna al campo dopo le domande scelte da tastiera, nessun pulsante disattivato
+  mentre ha il fuoco.
 
 ## Perimetro dei dati
 

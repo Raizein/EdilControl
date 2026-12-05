@@ -111,7 +111,7 @@ export function RequestsList() {
           <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-danger tabular">
             <TriangleAlert className="size-3.5" aria-hidden />
             {formatDate(r.neededBy)}
-            <span className="sr-only"> (scaduta)</span>
+            <span className="sr-only"> (in ritardo)</span>
           </span>
         ) : (
           <span className="whitespace-nowrap tabular">{formatDate(r.neededBy)}</span>
@@ -206,7 +206,7 @@ export function RequestsList() {
           ) : (
             <EmptyState
               title="Ancora nessuna richiesta"
-              description={can("requests.create") ? "Quando serve materiale in cantiere, crealo con «Nuova richiesta»." : "Le richieste di materiale dei cantieri compariranno qui."}
+              description={can("requests.create") ? "Quando serve materiale in cantiere, usa «Nuova richiesta»." : "Le richieste di materiale dei cantieri compariranno qui."}
             />
           )
         }
@@ -225,7 +225,7 @@ export function RequestsList() {
               <span className="ml-auto flex min-w-0 items-center gap-1">
                 {pressing(r) && <span className={cn("shrink-0 font-medium", TONE_TEXT[PRIORITY[r.priority].tone])}>{PRIORITY[r.priority].label} ·</span>}
                 <span className={cn("truncate tabular", late(r) ? "font-medium text-danger" : "text-muted-foreground")}>
-                  {late(r) ? `Scaduta il ${formatDate(r.neededBy)}` : `Entro ${formatDate(r.neededBy)}`}
+                  {late(r) ? `In ritardo · serviva entro il ${formatDate(r.neededBy)}` : `Entro ${formatDate(r.neededBy)}`}
                 </span>
               </span>
             </div>
