@@ -1,13 +1,21 @@
 import type {
   DemoDatabase,
+  DemoUser,
   ID,
+  MaterialRequest,
+  MaterialRequestItem,
   MovementSourceType,
   MovementType,
+  OrderStatus,
   Product,
+  PurchaseOrder,
+  PurchaseOrderItem,
+  RequestStatus,
   StockMovement,
 } from "@/types/domain";
-import { MOVEMENT_TYPE, UNIT } from "@/config/labels";
+import { MOVEMENT_TYPE } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
+import { can, visibleSiteIds } from "@/lib/permissions";
 import {
   type ActionContext,
   type ActionResult,
@@ -17,6 +25,7 @@ import {
   ok,
   roundQty,
 } from "./core";
+import { assertQuantity } from "./quantity";
 
 /**
  * REGOLA CONTABILE: la giacenza è sempre derivata dai movimenti.
@@ -98,9 +107,9 @@ export function validateDraftStructure(db: DemoDatabase, d: MovementDraft): void
   if (!Number.isFinite(d.quantity) || d.quantity <= 0) {
     throw new DomainError("La quantità deve essere un numero maggiore di zero.");
   }
-  if (UNIT[product.unit].decimals === 0 && !Number.isInteger(d.quantity)) {
-    throw new DomainError(`La quantità per ${product.name} deve essere un numero intero (${UNIT[product.unit].label}).`);
-  }
+  // Regola unica per unità: interi per pz, sacchi e confezioni; per le altre, al massimo i decimali dichiarati.
+  // Un valore con più decimali viene rifiutato, non arrotondato.
+  assertQuantity(d.quantity, product);
   if (!d.operationKey) throw new DomainError("Errore interno: operazione non registrata. Riprova.");
 
   const from = d.fromWarehouseId ?? null;
@@ -266,4 +275,197 @@ export function consumptionValue(m: StockMovement): number {
   if (m.type === "scarico_cantiere") return m.quantity * m.unitCost;
   if (m.type === "reso_cantiere") return -m.quantity * m.unitCost;
   return 0;
+}
+
+// ---------------------------------------------------------------------------
+// Letture per le viste del magazzino. Funzioni pure: usano solo i dati esistenti
+// (movimenti, richieste, ordini) e non creano una seconda fonte della giacenza.
+// ---------------------------------------------------------------------------
+
+/** Stato della scorta di un articolo. Nelle viste va sempre mostrato con testo e icona, mai solo con il colore. */
+export type StockLevel = "non_attivo" | "esaurito" | "sotto_scorta" | "disponibile";
+
+export function stockLevel(product: Pick<Product, "active" | "minStock">, total: number): StockLevel {
+  if (!product.active) return "non_attivo";
+  if (total <= 0) return "esaurito";
+  if (total < product.minStock) return "sotto_scorta";
+  return "disponibile";
+}
+
+/** Giacenza dell'articolo in ogni magazzino, nell'ordine dei magazzini: la somma coincide con la giacenza totale. */
+export function stockByWarehouse(index: StockIndex, productId: ID, warehouses: { id: ID }[]): { warehouseId: ID; quantity: number }[] {
+  return warehouses.map((w) => ({ warehouseId: w.id, quantity: stockFromIndex(index, productId, w.id) }));
+}
+
+/** Richieste approvate che attendono ancora, in tutto o in parte, la consegna al cantiere. */
+export const REQUEST_AWAITING_DELIVERY: readonly RequestStatus[] = ["approvata", "in_ordine", "parzialmente_consegnata"];
+
+/** Ordini inviati al fornitore e non ancora ricevuti del tutto (come `orderOpenValue`). */
+export const ORDER_AWAITING_RECEIPT: readonly OrderStatus[] = ["inviato", "confermato", "parzialmente_consegnato"];
+
+/**
+ * Quantità approvata e ancora da consegnare di una riga di richiesta: approvato − consegnato − chiuso.
+ * È l'unica regola del residuo: la usano consegna, chiusura, ordine dalla richiesta e tutte le viste.
+ */
+export function requestItemResidual(item: Pick<MaterialRequestItem, "quantityApproved" | "quantityDelivered" | "quantityClosed">): number {
+  return Math.max(0, roundQty((item.quantityApproved ?? 0) - item.quantityDelivered - (item.quantityClosed ?? 0)));
+}
+
+/** Quantità ordinata e ancora da ricevere di una riga d'ordine: ordinato − ricevuto − chiuso (stessa regola del ricevimento). */
+export function orderItemResidual(item: Pick<PurchaseOrderItem, "quantity" | "quantityReceived" | "quantityClosed">): number {
+  return Math.max(0, roundQty(item.quantity - item.quantityReceived - (item.quantityClosed ?? 0)));
+}
+
+/** Stati in cui si può chiudere il residuo: solo dopo almeno una consegna parziale (prima si annulla). */
+export const REQUEST_CLOSABLE: readonly RequestStatus[] = ["parzialmente_consegnata"];
+export const ORDER_CLOSABLE: readonly OrderStatus[] = ["parzialmente_consegnato"];
+
+export interface OpenRequestLine {
+  request: MaterialRequest;
+  item: MaterialRequestItem;
+  /** Quantità ancora da consegnare (richieste approvate) oppure richiesta (in attesa di approvazione). */
+  quantity: number;
+  stage: "da_approvare" | "da_consegnare";
+}
+
+/**
+ * Righe di richiesta ancora aperte per un articolo: in attesa di approvazione oppure approvate e da consegnare.
+ * `siteIds` limita ai cantieri visibili all'utente (`null` = tutti).
+ */
+export function openRequestLines(db: DemoDatabase, productId: ID, siteIds: ReadonlySet<ID> | null = null): OpenRequestLine[] {
+  const lines: OpenRequestLine[] = [];
+  for (const request of db.materialRequests) {
+    if (siteIds && !siteIds.has(request.siteId)) continue;
+    const pending = request.status === "in_attesa";
+    if (!pending && !REQUEST_AWAITING_DELIVERY.includes(request.status)) continue;
+    for (const item of request.items) {
+      if (item.productId !== productId) continue;
+      const quantity = pending ? roundQty(item.quantityRequested) : requestItemResidual(item);
+      if (quantity > 0) lines.push({ request, item, quantity, stage: pending ? "da_approvare" : "da_consegnare" });
+    }
+  }
+  return lines.sort((a, b) => a.request.neededBy.localeCompare(b.request.neededBy));
+}
+
+/**
+ * Materiale promesso ai cantieri: residui approvati delle richieste non ancora consegnati, per articolo.
+ * Resta fisicamente in magazzino (l'approvazione non muove la merce) ma è già destinato a un cantiere.
+ */
+export function committedToSites(db: DemoDatabase, siteIds: ReadonlySet<ID> | null = null): Map<ID, number> {
+  const out = new Map<ID, number>();
+  for (const request of db.materialRequests) {
+    if (!REQUEST_AWAITING_DELIVERY.includes(request.status)) continue;
+    if (siteIds && !siteIds.has(request.siteId)) continue;
+    for (const item of request.items) {
+      const residual = requestItemResidual(item);
+      if (residual > 0) out.set(item.productId, roundQty((out.get(item.productId) ?? 0) + residual));
+    }
+  }
+  return out;
+}
+
+export interface IncomingOrderLine {
+  order: PurchaseOrder;
+  item: PurchaseOrderItem;
+  quantity: number;
+}
+
+/** Righe d'ordine ancora da ricevere per un articolo (dato riservato a chi gestisce gli ordini). */
+export function incomingOrderLines(db: DemoDatabase, productId: ID): IncomingOrderLine[] {
+  const lines: IncomingOrderLine[] = [];
+  for (const order of db.purchaseOrders) {
+    if (!ORDER_AWAITING_RECEIPT.includes(order.status)) continue;
+    for (const item of order.items) {
+      if (item.productId !== productId) continue;
+      const quantity = orderItemResidual(item);
+      if (quantity > 0) lines.push({ order, item, quantity });
+    }
+  }
+  return lines.sort((a, b) => a.order.expectedDate.localeCompare(b.order.expectedDate));
+}
+
+/** Quantità in arrivo dagli ordini aperti, per articolo. */
+export function incomingFromOrders(db: DemoDatabase): Map<ID, number> {
+  const out = new Map<ID, number>();
+  for (const order of db.purchaseOrders) {
+    if (!ORDER_AWAITING_RECEIPT.includes(order.status)) continue;
+    for (const item of order.items) {
+      const residual = orderItemResidual(item);
+      if (residual > 0) out.set(item.productId, roundQty((out.get(item.productId) ?? 0) + residual));
+    }
+  }
+  return out;
+}
+
+export interface StockEffect {
+  warehouseId: ID;
+  before: number;
+  after: number;
+}
+
+/**
+ * Anteprima dell'effetto di un movimento sulle giacenze dei magazzini coinvolti, prima di registrarlo.
+ * Restituisce `null` se la quantità non è ancora valida. `insufficient` è vero quando il magazzino di
+ * uscita non ha abbastanza materiale (lo stesso controllo che `applyMovements` farà al salvataggio).
+ */
+export function movementEffects(
+  index: StockIndex,
+  productId: ID,
+  fromWarehouseId: ID | null | undefined,
+  toWarehouseId: ID | null | undefined,
+  quantity: number,
+): { effects: StockEffect[]; insufficient: boolean } | null {
+  if (!productId || !Number.isFinite(quantity) || roundQty(quantity) <= 0) return null;
+  const qty = roundQty(quantity);
+  const effects: StockEffect[] = [];
+  let insufficient = false;
+  if (fromWarehouseId) {
+    const before = stockFromIndex(index, productId, fromWarehouseId);
+    const after = roundQty(before - qty);
+    if (after < 0) insufficient = true;
+    effects.push({ warehouseId: fromWarehouseId, before, after });
+  }
+  if (toWarehouseId) {
+    const before = stockFromIndex(index, productId, toWarehouseId);
+    effects.push({ warehouseId: toWarehouseId, before, after: roundQty(before + qty) });
+  }
+  return effects.length > 0 ? { effects, insufficient } : null;
+}
+
+/**
+ * Quali movimenti di magazzino un utente può vedere.
+ * - Il titolare (tutti i cantieri) li vede tutti: `all` è vero e può leggere il saldo progressivo.
+ * - Chi consulta il magazzino senza seguire tutti i cantieri (capocantiere) vede i movimenti interni, senza cantiere
+ *   (carichi, acquisti, trasferimenti, rettifiche, resi al fornitore), e quelli dei cantieri che segue.
+ * - I movimenti degli altri cantieri sono ESCLUSI del tutto, non mascherati: articolo, quantità, data e magazzino
+ *   basterebbero a ricostruire l'attività di quei cantieri. Restano solo le giacenze aggregate per articolo e magazzino.
+ * Per lo stesso motivo, chi non vede tutto non riceve il saldo progressivo («Totale dopo»): due saldi consecutivi
+ * rivelerebbero i movimenti esclusi.
+ */
+export interface MovementScope {
+  all: boolean;
+  canSee: (m: Pick<StockMovement, "siteId">) => boolean;
+}
+
+export function movementScope(db: DemoDatabase, user: DemoUser): MovementScope {
+  const visible = visibleSiteIds(db, user);
+  const internal = can(user.role, "inventory.view");
+  return {
+    all: visible === null && internal,
+    canSee: (m) => (m.siteId ? visible === null || visible.has(m.siteId) : internal),
+  };
+}
+
+/** Movimenti visibili all'utente (vedi `movementScope`). */
+export function visibleMovements(db: DemoDatabase, user: DemoUser): StockMovement[] {
+  const scope = movementScope(db, user);
+  return scope.all ? db.movements : db.movements.filter(scope.canSee);
+}
+
+/**
+ * Movimenti di acquisto e reso al fornitore: causale e documento (DDT, ordine, fornitore citato a mano) sono dati
+ * degli acquisti e si mostrano solo a chi gestisce i fornitori.
+ */
+export function isPurchaseMovement(m: Pick<StockMovement, "type">): boolean {
+  return m.type === "acquisto" || m.type === "reso_fornitore";
 }

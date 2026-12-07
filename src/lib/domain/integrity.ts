@@ -1,5 +1,6 @@
 import type { DemoDatabase } from "@/types/domain";
 import { buildStockIndex } from "./inventory";
+import { roundQty } from "./core";
 
 /**
  * Controlli di integrità referenziale (equivalenti alle FOREIGN KEY e ai vincoli
@@ -96,13 +97,17 @@ export function validateDatabaseIntegrity(db: DemoDatabase): string[] {
     for (const it of r.items) {
       ref(products.has(it.productId), `Richiesta ${r.number}: prodotto inesistente`);
       ref(it.quantityDelivered <= (it.quantityApproved ?? 0) || it.quantityDelivered === 0, `Richiesta ${r.number}: consegnato oltre l'approvato`);
+      ref(roundQty(it.quantityDelivered + (it.quantityClosed ?? 0)) <= (it.quantityApproved ?? 0) || !it.quantityClosed, `Richiesta ${r.number}: consegnato più chiuso oltre l'approvato`);
     }
     for (const d of r.deliveries) for (const l of d.lines) ref(movements.has(l.movementId), `Richiesta ${r.number}: movimento consegna inesistente`);
   }
   for (const o of db.purchaseOrders) {
     ref(suppliers.has(o.supplierId), `Ordine ${o.number}: fornitore inesistente`);
     ref(!o.siteId || sites.has(o.siteId), `Ordine ${o.number}: cantiere inesistente`);
-    for (const it of o.items) ref(it.quantityReceived <= it.quantity, `Ordine ${o.number}: ricevuto oltre l'ordinato`);
+    for (const it of o.items) {
+      ref(it.quantityReceived <= it.quantity, `Ordine ${o.number}: ricevuto oltre l'ordinato`);
+      ref(roundQty(it.quantityReceived + (it.quantityClosed ?? 0)) <= it.quantity, `Ordine ${o.number}: ricevuto più chiuso oltre l'ordinato`);
+    }
     for (const d of o.deliveries) for (const l of d.lines) ref(movements.has(l.movementId), `Ordine ${o.number}: movimento ricevimento inesistente`);
   }
   for (const e of db.equipment) ref(!e.siteId || sites.has(e.siteId), `Attrezzatura ${e.code}: cantiere inesistente`);

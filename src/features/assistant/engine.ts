@@ -1,7 +1,7 @@
 import type { Activity, AppRole, DemoDatabase, DemoUser, ID, Site } from "@/types/domain";
 import { can, visibleSiteIds, type Permission } from "@/lib/permissions";
 import { isSiteLate, siteAlerts } from "@/lib/domain/metrics";
-import { buildStockIndex, inventoryValue, lowStockProducts } from "@/lib/domain/inventory";
+import { buildStockIndex, inventoryValue, lowStockProducts, visibleMovements } from "@/lib/domain/inventory";
 import { userName } from "@/lib/domain/core";
 import { visibleWorkEntries, workerEntryState } from "@/features/worker/service";
 import { daysUntil, isPastDate, todayISO } from "@/lib/utils/dates";
@@ -613,7 +613,8 @@ function answerWarehouse(ctx: Ctx): AssistantAnswer {
   const low = lowStockProducts(ctx.db, index);
   const active = ctx.db.products.filter((p) => p.active).length;
   const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString();
-  const recent = ctx.db.movements.filter((m) => m.occurredAt >= weekAgo && m.occurredAt <= ctx.now.toISOString()).length;
+  // Solo i movimenti visibili all'utente: per il capocantiere non contano quelli dei cantieri che non segue.
+  const recent = visibleMovements(ctx.db, ctx.user).filter((m) => m.occurredAt >= weekAgo && m.occurredAt <= ctx.now.toISOString()).length;
   const a = base(
     "magazzino",
     "answer",

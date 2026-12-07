@@ -15,7 +15,8 @@ import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Field, FormSection } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
 import { AccessDenied, NotFoundState } from "@/components/shared/misc";
-import { requestSchema, type RequestInput } from "@/lib/validation/schemas";
+import { requestFormSchema, type RequestInput } from "@/lib/validation/schemas";
+import { quantityInputProps } from "@/lib/domain/quantity";
 import { createRequest, updateRequest } from "@/features/procurement/requests";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
 import { useActions, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
@@ -40,6 +41,10 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
 
   const sites = db.sites.filter((s) => !s.deletedAt && ["pianificazione", "attivo", "in_ritardo", "sospeso"].includes(s.status) && (!visible || visible.has(s.id)));
   const requested = params.get("cantiere");
+  // Dal Magazzino («Richiedi materiale»): articolo e quantità proposta precompilati, da confermare.
+  const requestedProduct = params.get("prodotto");
+  const prefillProduct = requestedProduct && db.products.some((p) => p.id === requestedProduct && p.active) ? requestedProduct : "";
+  const prefillQty = Number(params.get("quantita"));
   const [defaults] = useState<RequestInput>(() => editing ? {
     siteId: editing.siteId,
     neededBy: editing.neededBy,
@@ -50,11 +55,13 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
     siteId: requested && sites.some((s) => s.id === requested) ? requested : sites[0]?.id ?? "",
     neededBy: toISODate(addDays(new Date(), 3)),
     priority: "media",
-    items: [{ productId: "", quantityRequested: Number.NaN, note: "" }],
+    items: [{ productId: prefillProduct, quantityRequested: prefillProduct && prefillQty > 0 ? prefillQty : Number.NaN, note: "" }],
     notes: "",
   }));
 
-  const form = useForm<RequestInput>({ resolver: zodResolver(requestSchema), defaultValues: defaults, mode: "onTouched" });
+  // Lo schema del modulo conosce l'unità dell'articolo scelto: precisione controllata come nel servizio.
+  const resolver = useMemo(() => zodResolver(requestFormSchema((id) => db.products.find((p) => p.id === id)?.unit)), [db.products]);
+  const form = useForm<RequestInput>({ resolver, defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, formState } = form;
   const e = formState.errors;
   const items = useFieldArray({ control, name: "items" });
@@ -146,7 +153,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
                   <div className="grid grid-cols-[8rem_1fr] gap-2">
                     <div>
                       <div className="relative">
-                        <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
+                        <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
                         {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                       </div>
                       {e.items?.[i]?.quantityRequested && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantityRequested?.message}</p>}

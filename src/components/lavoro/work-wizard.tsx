@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { AccessDenied } from "@/components/shared/misc";
 import { registerWork, updateWorkEntry } from "@/features/worker/service";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { fitsUnitPrecision, precisionHint, quantityInputProps, unitDecimals } from "@/lib/domain/quantity";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -154,6 +155,12 @@ export function WorkWizard() {
           const p = productOf(l.productId);
           const q = toNumber(l.quantity);
           if (!Number.isFinite(q) || q <= 0) return `Scrivi la quantità di ${p?.name ?? "materiale"} che hai usato.`;
+          // Stessa regola del magazzino: pezzi, sacchi e confezioni interi; le altre unità con pochi decimali.
+          if (p && !fitsUnitPrecision(q, p.unit)) {
+            return unitDecimals(p.unit) === 0
+              ? `${p.name} si conta in ${UNIT[p.unit].label.toLowerCase()} interi: scrivi un numero senza virgola.`
+              : `${p.name}: scrivi al massimo ${unitDecimals(p.unit) === 1 ? "una cifra" : `${unitDecimals(p.unit)} cifre`} dopo la virgola.`;
+          }
         }
         return null;
       }
@@ -507,8 +514,7 @@ export function WorkWizard() {
                       <div className="mt-2 flex items-center gap-2">
                         <Input
                           type="number"
-                          inputMode="decimal"
-                          step="any"
+                          {...quantityInputProps(p?.unit)}
                           min={0}
                           value={l.quantity}
                           onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, quantity: e.target.value } : x)))}
@@ -516,7 +522,10 @@ export function WorkWizard() {
                           aria-label={`Quantità materiale ${i + 1}`}
                           className="tabular h-11 w-32"
                         />
-                        <span className="text-sm text-muted-foreground">{p ? UNIT[p.unit].label.toLowerCase() : ""}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {p ? UNIT[p.unit].label.toLowerCase() : ""}
+                          {p && <span className="block text-xs">{precisionHint(p.unit)}</span>}
+                        </span>
                       </div>
                       {p && available !== null && <p className="mt-1.5 text-xs text-muted-foreground">In magazzino ce ne sono {formatQty(available, p.unit)}.</p>}
                     </div>

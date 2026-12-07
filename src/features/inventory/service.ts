@@ -18,8 +18,9 @@ import {
   iso,
   ok,
   replaceById,
+  roundQty,
 } from "@/lib/domain/core";
-import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
+import { applyMovements, siteMaterialSummary, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { MOVEMENT_TYPE } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
@@ -75,15 +76,28 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
         draft.toWarehouseId = v.toWarehouseId;
         draft.supplierId = v.type === "acquisto" ? v.supplierId : null;
         break;
-      case "reso_cantiere":
+      case "reso_cantiere": {
+        // Non può rientrare più materiale di quello uscito verso il cantiere (scarichi − resi già registrati).
+        const net = v.siteId ? siteMaterialSummary(db, v.siteId).find((r) => r.productId === v.productId)?.net ?? 0 : 0;
+        if (v.siteId && roundQty(v.quantity) > net) {
+          const product = findOrThrow(db.products, v.productId, "Prodotto");
+          throw new DomainError(
+            net > 0
+              ? `Reso da cantiere: al cantiere risultano consegnati al netto ${formatQty(net, product.unit)}; non puoi farne rientrare di più.`
+              : "Reso da cantiere: a questo cantiere non risulta consegnato questo materiale.",
+          );
+        }
         draft.toWarehouseId = v.toWarehouseId;
         draft.siteId = v.siteId;
         break;
+      }
       case "scarico_cantiere":
         draft.fromWarehouseId = v.fromWarehouseId;
         draft.siteId = v.siteId;
         break;
       case "reso_fornitore":
+        // Stessa regola del modulo: un reso senza fornitore non sarebbe tracciabile.
+        if (!v.supplierId) throw new DomainError("Reso a fornitore: indica il fornitore a cui restituisci la merce.");
         draft.fromWarehouseId = v.fromWarehouseId;
         draft.supplierId = v.supplierId;
         break;
@@ -92,6 +106,8 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
         draft.toWarehouseId = v.toWarehouseId;
         break;
       case "rettifica":
+        // Causale di almeno 3 caratteri, come nel modulo: la rettifica deve spiegare la differenza.
+        if (v.reason.trim().length < 3) throw new DomainError("Rettifica: scrivi la causale (ad esempio «differenza da inventario fisico»).");
         if (v.adjustment === "aumento") draft.toWarehouseId = v.fromWarehouseId ?? v.toWarehouseId;
         else draft.fromWarehouseId = v.fromWarehouseId ?? v.toWarehouseId;
         draft.reason = v.reason;

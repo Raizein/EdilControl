@@ -17,7 +17,7 @@ import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store
 import { EMPLOYEE_STATUS, ISSUE_SEVERITY, PRIORITY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
 import { formatDate, formatDateLong, formatQty, formatRelative } from "@/lib/utils/format";
 import { isPastDate, todayISO } from "@/lib/utils/dates";
-import { buildStockIndex, lowStockProducts } from "@/lib/domain/inventory";
+import { REQUEST_AWAITING_DELIVERY, buildStockIndex, lowStockProducts, requestItemResidual } from "@/lib/domain/inventory";
 import { employeeName } from "@/lib/domain/core";
 import { cn } from "@/lib/utils";
 import type { Activity } from "@/types/domain";
@@ -118,10 +118,11 @@ export function ForemanHome() {
   const siteRequests = db.materialRequests.filter((r) => r.siteId === site.id);
   const waiting = siteRequests.filter((r) => r.status === "in_attesa").sort((a, b) => a.neededBy.localeCompare(b.neededBy));
   const incoming = siteRequests
-    .filter((r) => ["approvata", "in_ordine", "parzialmente_consegnata"].includes(r.status))
+    .filter((r) => REQUEST_AWAITING_DELIVERY.includes(r.status))
     .flatMap((r) =>
       r.items
-        .map((it) => ({ request: r, item: it, missing: (it.quantityApproved ?? it.quantityRequested) - it.quantityDelivered }))
+        // Stessa regola del residuo della consegna: approvato − consegnato − chiuso.
+        .map((it) => ({ request: r, item: it, missing: requestItemResidual(it) }))
         .filter((x) => x.missing > 0),
     );
   // «Sotto scorta» solo per i prodotti già usati o richiesti da questo cantiere.

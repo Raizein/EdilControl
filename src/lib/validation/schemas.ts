@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Unit } from "@/types/domain";
+import { quantityError } from "@/lib/domain/quantity";
 
 /**
  * Schemi di validazione condivisi tra form (React Hook Form) e servizi di dominio.
@@ -110,7 +112,8 @@ export const reportDraftSchema = reportSchema.extend({
 });
 export type ReportInput = z.infer<typeof reportSchema>;
 
-export const productSchema = z.object({
+export const productSchema = z
+  .object({
   sku: req("Codice articolo").max(30, tooLong("Codice articolo", 30)).regex(/^[A-Z0-9-]+$/i, "Codice articolo: usa solo lettere, numeri e trattini"),
   name: req("Nome").max(160, tooLong("Nome", 160)),
   category: z.enum(["cementi_leganti", "laterizi", "materiali_edili", "ferramenta", "impiantistica", "elettrico", "idraulica", "pitture", "attrezzature", "dpi", "varie"]),
@@ -121,7 +124,12 @@ export const productSchema = z.object({
   supplierId: optionalId,
   location: text("Ubicazione", 60),
   active: z.boolean(),
-});
+  })
+  // La scorta minima segue la precisione dell'unità: 12,5 sacchi non esistono.
+  .superRefine((v, ctx) => {
+    const error = quantityError(v.minStock, v.unit, { allowZero: true, what: "La scorta minima" });
+    if (error) ctx.addIssue({ code: "custom", path: ["minStock"], message: error });
+  });
 export type ProductInput = z.infer<typeof productSchema>;
 
 export const movementTypeEnum = z.enum(["carico_iniziale", "acquisto", "scarico_cantiere", "reso_cantiere", "trasferimento", "rettifica", "reso_fornitore"]);
@@ -250,3 +258,37 @@ export type IssueInput = z.infer<typeof issueSchema>;
 export function firstZodError(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Alcuni dati non sono validi: controlla i campi evidenziati.";
 }
+
+// ---------------------------------------------------------------------------
+// Precisione per unità nei moduli con righe articolo.
+// Lo schema base non conosce l'unità del prodotto scelto: il modulo passa `unitOf`.
+// Stessa regola e stesso messaggio dei servizi (`assertQuantity`), così l'errore compare sotto il campo.
+// ---------------------------------------------------------------------------
+
+export type UnitOf = (productId: string) => Unit | undefined;
+
+function addLinePrecisionIssues<T extends { productId: string }>(
+  ctx: z.RefinementCtx,
+  lines: T[],
+  arrayKey: string,
+  quantityKey: keyof T & string,
+  unitOf: UnitOf,
+  what: string,
+) {
+  lines.forEach((line, i) => {
+    const unit = line.productId ? unitOf(line.productId) : undefined;
+    const qty = line[quantityKey];
+    if (!unit || typeof qty !== "number") return;
+    const error = quantityError(qty, unit, { what });
+    if (error) ctx.addIssue({ code: "custom", path: [arrayKey, i, quantityKey], message: error });
+  });
+}
+
+export const requestFormSchema = (unitOf: UnitOf) =>
+  requestSchema.superRefine((v, ctx) => addLinePrecisionIssues(ctx, v.items, "items", "quantityRequested", unitOf, "La quantità"));
+
+export const orderFormSchema = (unitOf: UnitOf) =>
+  orderSchema.superRefine((v, ctx) => addLinePrecisionIssues(ctx, v.items, "items", "quantity", unitOf, "La quantità"));
+
+export const reportDraftFormSchema = (unitOf: UnitOf) =>
+  reportDraftSchema.superRefine((v, ctx) => addLinePrecisionIssues(ctx, v.materials, "materials", "quantity", unitOf, "La quantità"));

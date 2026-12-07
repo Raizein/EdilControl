@@ -17,6 +17,7 @@ import {
   userName,
 } from "@/lib/domain/core";
 import { todayISO } from "@/lib/utils/dates";
+import { assertQuantity } from "@/lib/domain/quantity";
 import { updateActivityProgress } from "@/features/activities/service";
 import type { PhotoMeta } from "@/features/reports/service";
 
@@ -105,8 +106,10 @@ function validateContent(db: DemoDatabase, input: EntryContent) {
   const lines = input.materials.filter((m) => m.productId);
   if (lines.length > 30) throw new DomainError("Puoi indicare al massimo 30 materiali per ogni lavoro.");
   for (const m of lines) {
-    findOrThrow(db.products, m.productId, "Prodotto");
+    const product = findOrThrow(db.products, m.productId, "Prodotto");
     if (!Number.isFinite(m.quantity) || m.quantity <= 0) throw new DomainError("Indica una quantità maggiore di zero per ogni materiale.");
+    // Stessa precisione del magazzino e del rapportino: interi per pezzi, sacchi e confezioni.
+    assertQuantity(m.quantity, product, { what: "La quantità usata" });
   }
   if (lines.length && !input.warehouseId) throw new DomainError("Indica da quale magazzino hai preso il materiale.");
   if (lines.length) findOrThrow(db.warehouses, input.warehouseId as ID, "Magazzino");
