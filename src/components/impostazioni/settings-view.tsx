@@ -202,9 +202,12 @@ export function SettingsView() {
             <InfoItem label="Modalità">{env.demoMode ? "Demo: dati di esempio" : "Accesso con account personale: i dati sono ancora salvati in questo browser"}</InfoItem>
             <InfoItem label="Versione dei dati">v{db.schemaVersion}</InfoItem>
             <InfoItem label="Dati generati il">{formatDateTime(db.seededAt)}</InfoItem>
-            <InfoItem label="Dati principali">
-              {db.sites.length} cantieri · {db.dailyReports.length} rapportini · {db.movements.length} movimenti
-            </InfoItem>
+            {/* Conteggi aziendali (tutti i cantieri): solo per chi gestisce le impostazioni. */}
+            {canManage && (
+              <InfoItem label="Dati principali">
+                {db.sites.length} cantieri · {db.dailyReports.length} rapportini · {db.movements.length} movimenti
+              </InfoItem>
+            )}
           </dl>
           <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3">
             <div>

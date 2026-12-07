@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { Ban, CheckCircle2, ChevronRight, ClipboardList, Pencil, Send } from "lucide-react";
+import { Ban, CheckCircle2, ChevronRight, CircleSlash, ClipboardList, Pencil, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
@@ -12,9 +12,11 @@ import { SectionCard, InfoItem } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ClosuresCard, CloseResidualDialog } from "@/components/shared/close-residual-dialog";
 import { AccessDenied, Mono, NotFoundState, ProgressBar } from "@/components/shared/misc";
-import { orderOpenValue, orderTotal, setOrderStatus } from "@/features/procurement/orders";
-import { roundQty, userName } from "@/lib/domain/core";
+import { closeOrderResidual, orderOpenValue, orderTotal, setOrderStatus } from "@/features/procurement/orders";
+import { ORDER_AWAITING_RECEIPT, ORDER_CLOSABLE, REQUEST_AWAITING_DELIVERY, orderItemResidual } from "@/lib/domain/inventory";
+import { userName } from "@/lib/domain/core";
 import { useActions, useDb, usePermission } from "@/store/hooks";
 import { ORDER_STATUS, REQUEST_STATUS } from "@/config/labels";
 import { isPastDate } from "@/lib/utils/dates";
@@ -24,7 +26,7 @@ import type { OrderStatus } from "@/types/domain";
 import { ReceiveOrderDialog } from "./receive-dialog";
 import { receivedProgress } from "./orders-list";
 
-const RECEIVABLE: OrderStatus[] = ["inviato", "confermato", "parzialmente_consegnato"];
+const RECEIVABLE: readonly OrderStatus[] = ORDER_AWAITING_RECEIPT;
 const CANCELLABLE: OrderStatus[] = ["bozza", "inviato", "confermato"];
 
 export function OrderDetail({ id }: { id: string }) {
@@ -51,29 +53,56 @@ export function OrderDetail({ id }: { id: string }) {
       it,
       p,
       pct: it.quantity > 0 ? (it.quantityReceived / it.quantity) * 100 : 0,
-      residual: roundQty(Math.max(0, it.quantity - it.quantityReceived)),
+      residual: orderItemResidual(it),
       fmt: (v: number) => (p ? formatQty(v, p.unit) : String(v)),
     };
   });
 
-  const cancelAction = canCancel && (
+  const closures = order.closures ?? [];
+  const canClose = ORDER_CLOSABLE.includes(order.status) && lines.some((l) => l.residual > 0);
+  const closeItem = canClose && (
+    <CloseResidualDialog
+      trigger={
+        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+          <CircleSlash /> Chiudi residuo
+        </DropdownMenuItem>
+      }
+      title={`Chiudi il residuo di ${order.number}`}
+      description="Le righe scelte non saranno più attese dal fornitore ed escono dal materiale in arrivo. Quantità ricevute, carichi di magazzino e storico restano come sono. L'operazione non si può annullare."
+      lines={lines
+        .filter((l) => l.residual > 0)
+        .map((l) => ({ id: l.it.id, name: l.p?.name ?? "Prodotto", residual: l.fmt(l.residual), progress: `ricevuti ${l.fmt(l.it.quantityReceived)} di ${l.fmt(l.it.quantity)}` }))}
+      note={
+        request && REQUEST_AWAITING_DELIVERY.includes(request.status) ? (
+          <InlineNote tone="warning" icon={ClipboardList}>
+            La richiesta <Mono>{request.number}</Mono> collegata resta aperta: il cantiere attende ancora la consegna dal magazzino.
+          </InlineNote>
+        ) : undefined
+      }
+      onConfirm={(input) => run(closeOrderResidual, { id: order.id, ...input }, { success: `Residuo dell'ordine ${order.number} chiuso` }).ok}
+    />
+  );
+  const menuActions = (canCancel || canClose) && (
     <MoreActions label="Altre azioni sull'ordine">
-      <ConfirmDialog
-        trigger={
-          <DropdownMenuItem variant="destructive" onSelect={(e) => e.preventDefault()}>
-            <Ban /> Annulla ordine
-          </DropdownMenuItem>
-        }
-        title="Annullare l'ordine?"
-        description={`L'ordine ${order.number} passerà allo stato «Annullato» e non potrà più ricevere merce.${request ? " La richiesta collegata tornerà disponibile per un nuovo ordine o per la consegna dal magazzino." : ""} Nella demo non viene inviata alcuna comunicazione al fornitore.`}
-        confirmLabel="Annulla ordine"
-        destructive
-        onConfirm={() => setStatus("annullato", "Ordine annullato")}
-      />
+      {closeItem}
+      {canCancel && (
+        <ConfirmDialog
+          trigger={
+            <DropdownMenuItem variant="destructive" onSelect={(e) => e.preventDefault()}>
+              <Ban /> Annulla ordine
+            </DropdownMenuItem>
+          }
+          title="Annullare l'ordine?"
+          description={`L'ordine ${order.number} passerà allo stato «Annullato» e non potrà più ricevere merce.${request ? " La richiesta collegata tornerà disponibile per un nuovo ordine o per la consegna dal magazzino." : ""} Nella demo non viene inviata alcuna comunicazione al fornitore.`}
+          confirmLabel="Annulla ordine"
+          destructive
+          onConfirm={() => setStatus("annullato", "Ordine annullato")}
+        />
+      )}
     </MoreActions>
   );
   const receivable = RECEIVABLE.includes(order.status);
-  const hasActions = canCancel || order.status === "bozza" || receivable;
+  const hasActions = canCancel || canClose || order.status === "bozza" || receivable;
 
   return (
     <>
@@ -118,7 +147,7 @@ export function OrderDetail({ id }: { id: string }) {
                 />
               )}
               {receivable && <ReceiveOrderDialog order={order} />}
-              {cancelAction}
+              {menuActions}
             </>
           ) : undefined
         }
@@ -132,6 +161,11 @@ export function OrderDetail({ id }: { id: string }) {
       {order.status === "annullato" && (
         <InlineNote tone="neutral" icon={Ban} className="mb-4 md:mb-6">
           Ordine annullato: non è più possibile registrare ricevimenti.
+        </InlineNote>
+      )}
+      {closures.length > 0 && (
+        <InlineNote tone="neutral" icon={CircleSlash} className="mb-4 md:mb-6" title={order.status === "chiuso" ? "Ordine chiuso senza ricevimento completo" : "Residuo chiuso su alcune righe"}>
+          Le quantità chiuse non sono più attese dal fornitore. Ricevimenti, carichi di magazzino e storico restano invariati.
         </InlineNote>
       )}
 
@@ -179,6 +213,7 @@ export function OrderDetail({ id }: { id: string }) {
                       <td className="px-3 py-2.5 text-right whitespace-nowrap tabular">
                         {fmt(it.quantityReceived)}
                         {residual > 0 && receivable && <p className="text-xs text-muted-foreground">da ricevere {fmt(residual)}</p>}
+                        {(it.quantityClosed ?? 0) > 0 && <p className="text-xs text-muted-foreground">chiusi {fmt(it.quantityClosed ?? 0)}</p>}
                       </td>
                       <td className="py-2.5 pr-5 pl-3">
                         <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="w-20" label={`Ricevuto ${Math.round(pct)}%`} />
@@ -232,6 +267,12 @@ export function OrderDetail({ id }: { id: string }) {
                       <dt className="text-muted-foreground">Ricevuti</dt>
                       <dd className="font-medium tabular">{fmt(it.quantityReceived)}</dd>
                     </div>
+                    {(it.quantityClosed ?? 0) > 0 && (
+                      <div className="flex gap-1.5">
+                        <dt className="text-muted-foreground">Chiusi</dt>
+                        <dd className="font-medium tabular">{fmt(it.quantityClosed ?? 0)}</dd>
+                      </div>
+                    )}
                   </dl>
                   <div className="mt-2 flex items-center gap-2">
                     <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="flex-1" label={`Ricevuto ${Math.round(pct)}%`} />
@@ -289,6 +330,8 @@ export function OrderDetail({ id }: { id: string }) {
               </ul>
             )}
           </SectionCard>
+
+          {closures.length > 0 && <ClosuresCard closures={closures} items={order.items} />}
         </div>
 
         <div className="min-w-0 space-y-4">

@@ -92,6 +92,7 @@ export const REQUEST_STATUS: Record<RequestStatus, LabelDef> = {
   parzialmente_consegnata: { label: "Consegna parziale", tone: "warning" },
   consegnata: { label: "Consegnata", tone: "success" },
   annullata: { label: "Annullata", tone: "neutral" },
+  chiusa: { label: "Chiusa", tone: "neutral" },
 };
 
 export const ORDER_STATUS: Record<OrderStatus, LabelDef> = {
@@ -101,6 +102,7 @@ export const ORDER_STATUS: Record<OrderStatus, LabelDef> = {
   parzialmente_consegnato: { label: "Consegna parziale", tone: "warning" },
   consegnato: { label: "Consegnato", tone: "success" },
   annullato: { label: "Annullato", tone: "neutral" },
+  chiuso: { label: "Chiuso", tone: "neutral" },
 };
 
 export const MOVEMENT_TYPE: Record<MovementType, LabelDef & { short: string }> = {

@@ -18,6 +18,7 @@ import {
 } from "@/lib/domain/core";
 import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
+import { assertQuantity } from "@/lib/domain/quantity";
 
 /** Metadati di una foto allegata nel form (il file è già in IndexedDB). */
 export interface PhotoMeta {
@@ -137,7 +138,8 @@ export const saveReportDraft: Action<
     const v: ReportInput = parseInput(reportDraftSchema, values);
     assertSiteAccess(db, ctx.user, v.siteId);
     for (const w of v.workers) findOrThrow(db.employees, w.employeeId, "Dipendente");
-    for (const m of v.materials) findOrThrow(db.products, m.productId, "Prodotto");
+    // Materiali dal magazzino o già in cantiere: stessa precisione per unità dei movimenti.
+    for (const m of v.materials) assertQuantity(m.quantity, findOrThrow(db.products, m.productId, "Prodotto"), { what: "La quantità usata" });
 
     let next = db;
     const now = iso(ctx.now);
@@ -253,6 +255,7 @@ export const submitReport: Action<{ id: ID }, { movements: number; corrections: 
     ensureEditable(db, report, ctx.user);
     parseInput(reportSchema, report);
     const site = findOrThrow(db.sites, report.siteId, "Cantiere");
+    for (const m of report.materials) assertQuantity(m.quantity, findOrThrow(db.products, m.productId, "Prodotto"), { what: "La quantità usata" });
 
     const stock = report.materials.filter((m) => m.source === "magazzino");
     for (const m of stock) if (!m.warehouseId) throw new DomainError("Indica il magazzino di prelievo per ogni materiale.");

@@ -426,7 +426,9 @@ export type RequestStatus =
   | "in_ordine"
   | "parzialmente_consegnata"
   | "consegnata"
-  | "annullata";
+  | "annullata"
+  /** Solo modello demo locale: residuo chiuso senza consegna completa (lo schema SQL non lo prevede ancora). */
+  | "chiusa";
 
 export interface MaterialRequestItem {
   id: ID;
@@ -435,6 +437,22 @@ export interface MaterialRequestItem {
   quantityApproved: number | null;
   quantityDelivered: number;
   note: string;
+  /** Quantità approvata che non verrà più consegnata perché il residuo è stato chiuso. Solo modello demo locale. */
+  quantityClosed?: number;
+}
+
+/**
+ * Chiusura esplicita del residuo di righe parzialmente consegnate o ricevute.
+ * Non muove materiale: registra chi ha chiuso, quando, perché e quanto è stato chiuso per riga.
+ * Solo modello demo locale (lo schema SQL non lo prevede ancora).
+ */
+export interface ResidualClosure {
+  /** Chiave dell'operazione: un secondo invio con la stessa chiave non chiude nulla di nuovo. */
+  id: ID;
+  date: ISODateTime;
+  userId: ID;
+  reason: string;
+  lines: { itemId: ID; quantity: number }[];
 }
 
 export interface RequestDelivery {
@@ -466,6 +484,8 @@ export interface MaterialRequest {
   rejectionReason: string;
   purchaseOrderId: ID | null;
   deliveries: RequestDelivery[];
+  /** Residui chiusi senza consegna. Solo modello demo locale. */
+  closures?: ResidualClosure[];
   history: RequestEvent[];
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -497,7 +517,9 @@ export type OrderStatus =
   | "confermato"
   | "parzialmente_consegnato"
   | "consegnato"
-  | "annullato";
+  | "annullato"
+  /** Solo modello demo locale: residuo chiuso senza ricevimento completo (lo schema SQL non lo prevede ancora). */
+  | "chiuso";
 
 export interface PurchaseOrderItem {
   id: ID;
@@ -505,6 +527,8 @@ export interface PurchaseOrderItem {
   quantity: number;
   unitPrice: number;
   quantityReceived: number;
+  /** Quantità ordinata che non verrà più ricevuta perché il residuo è stato chiuso. Solo modello demo locale. */
+  quantityClosed?: number;
 }
 
 export interface OrderDelivery {
@@ -529,6 +553,8 @@ export interface PurchaseOrder {
   items: PurchaseOrderItem[];
   notes: string;
   deliveries: OrderDelivery[];
+  /** Residui chiusi senza ricevimento. Solo modello demo locale. */
+  closures?: ResidualClosure[];
   history: RequestEvent[];
   createdBy: ID;
   createdAt: ISODateTime;

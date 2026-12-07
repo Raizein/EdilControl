@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Field } from "@/components/shared/form-field";
 import { PRODUCT_CATEGORY, UNIT } from "@/config/labels";
 import { productSchema, type ProductInput } from "@/lib/validation/schemas";
+import { precisionHint, quantityInputProps } from "@/lib/domain/quantity";
 import { createProduct, updateProduct } from "@/features/inventory/service";
 import { useActions, useDb } from "@/store/hooks";
 import type { Product, ProductCategory, Unit } from "@/types/domain";
@@ -59,6 +60,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
   const form = useForm<ProductInput>({ resolver: zodResolver(productSchema), defaultValues: toInput(product) });
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
+  const unit = useWatch({ control, name: "unit" });
 
   const onSubmit = handleSubmit((values) => {
     if (product) {
@@ -137,8 +139,8 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
               )}
             />
           </Field>
-          <Field label="Scorta minima" required error={e.minStock?.message} htmlFor="p-min" hint="Sotto questa soglia (giacenza totale) scatta l'avviso.">
-            <Input id="p-min" type="number" inputMode="decimal" min={0} step="any" {...register("minStock", { valueAsNumber: true })} aria-invalid={Boolean(e.minStock)} />
+          <Field label="Scorta minima" required error={e.minStock?.message} htmlFor="p-min" hint={`Sotto questa soglia (giacenza totale) scatta l'avviso. ${unit ? `${precisionHint(unit)}.` : ""}`.trim()}>
+            <Input id="p-min" type="number" {...quantityInputProps(unit)} min={0} {...register("minStock", { valueAsNumber: true })} aria-invalid={Boolean(e.minStock)} />
           </Field>
           <Field label="Costo unitario (€)" required error={e.unitCost?.message} htmlFor="p-cost" hint="Usato per valorizzare giacenze e consumi.">
             <Input id="p-cost" type="number" inputMode="decimal" min={0} step="0.01" {...register("unitCost", { valueAsNumber: true })} aria-invalid={Boolean(e.unitCost)} />

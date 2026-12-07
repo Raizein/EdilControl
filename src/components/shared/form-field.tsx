@@ -6,7 +6,16 @@ import { Textarea } from "@/components/ui/textarea";
 const LABELABLE = new Set<unknown>(["input", "textarea", "select", Input, Textarea]);
 import { cn } from "@/lib/utils";
 
-/** Campo di form con etichetta, suggerimento ed errore comprensibile. */
+/**
+ * Id del messaggio (errore o suggerimento) di un campo con `htmlFor`: serve ai controlli che non sono figli
+ * diretti (Select, Combobox dentro un Controller) per collegarlo con `aria-describedby`.
+ */
+export const fieldMessageId = (controlId: string) => `${controlId}-msg`;
+
+/**
+ * Campo di form con etichetta, suggerimento ed errore comprensibile.
+ * Per Select e Combobox passa `htmlFor` e lo stesso `id` al trigger: l'etichetta ne diventa il nome accessibile.
+ */
 export function Field({
   label,
   htmlFor,
@@ -25,17 +34,20 @@ export function Field({
   className?: string;
 }) {
   const auto = useId();
-  const messageId = `${auto}-msg`;
+  const messageId = htmlFor ? fieldMessageId(htmlFor) : `${auto}-msg`;
   // Collega etichetta e messaggio al controllo quando è un elemento diretto (input, textarea…):
   // il lettore di schermo legge l'errore insieme al campo.
   const direct = isValidElement<Record<string, unknown>>(children) && LABELABLE.has(children.type) ? children : null;
   const controlId = htmlFor ?? (direct ? ((direct.props.id as string | undefined) ?? `${auto}-ctl`) : undefined);
+  // Le descrizioni e lo stato non valido già impostati dal chiamante (es. avviso di giacenza) si sommano, non si perdono.
+  const ownDescribedBy = direct?.props["aria-describedby"] as string | undefined;
+  const describedBy = [error || hint ? messageId : null, ownDescribedBy].filter(Boolean).join(" ") || undefined;
   const content = direct
     ? cloneElement(direct, {
         id: controlId,
-        "aria-describedby": error || hint ? messageId : undefined,
+        "aria-describedby": describedBy,
         "aria-required": required || undefined,
-        "aria-invalid": error ? true : undefined,
+        "aria-invalid": error ? true : (direct.props["aria-invalid"] as boolean | undefined) || undefined,
       })
     : children;
   return (

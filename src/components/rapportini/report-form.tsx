@@ -15,7 +15,8 @@ import { InlineNote } from "@/components/shared/inline-note";
 import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Combobox } from "@/components/shared/combobox";
 import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
-import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
+import { reportDraftFormSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
+import { quantityInputProps } from "@/lib/domain/quantity";
 import { postedLines, saveReportDraft, submitReport, type PostedLine, submittedMessage } from "@/features/reports/service";
 import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
 import { WorkEntriesImport } from "@/components/rapportini/work-entries-import";
@@ -28,7 +29,7 @@ import {
   type ImportedLines,
   type ImportFormAdapter,
 } from "@/features/reports/work-entry-import";
-import { directUnloadOverlaps } from "@/features/reports/direct-unload-check";
+import { deliveredNotDeclaredForLines, directUnloadOverlaps } from "@/features/reports/direct-unload-check";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
@@ -113,7 +114,9 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
    */
   const [detached, setDetached] = useState<string[]>([]);
 
-  const form = useForm<ReportInput>({ resolver: zodResolver(reportDraftSchema), defaultValues: defaults, mode: "onTouched" });
+  // Lo schema del modulo conosce l'unità del materiale scelto: precisione controllata come nel servizio.
+  const resolver = useMemo(() => zodResolver(reportDraftFormSchema((id) => db.products.find((p) => p.id === id)?.unit)), [db.products]);
+  const form = useForm<ReportInput>({ resolver, defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors, getFieldState } = form;
   /**
    * Errore di una riga (squadra, lavorazioni, materiali) da mostrare: solo dopo che l'utente
@@ -144,10 +147,16 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const totalHours = (watchedWorkers ?? []).reduce((s, w) => s + (Number.isFinite(w.hours) ? w.hours : 0), 0);
   const posted = useMemo(() => (reportId ? postedLines(db, reportId) : new Map<string, PostedLine>()), [db, reportId]);
   const postedIds = new Set((report?.materials ?? []).filter((m) => m.movementId).map((m) => m.id));
-  // Possibile doppio scarico con «Materiale usato» (solo avviso: nessuna modifica automatica)
+  // Possibile doppio scarico (solo avvisi: nessuna modifica automatica, nessun blocco). I dati non bastano a
+  // stabilire se è lo stesso materiale: si segnalano lo «Registra consumo» dello stesso giorno e il materiale
+  // consegnato al cantiere (richieste, scarichi manuali) non ancora indicato come usato nei rapportini.
   const unloadOverlaps = useMemo(
     () => directUnloadOverlaps(db, { siteId, date: reportDate, materials: watchedMaterials ?? [] }),
     [db, siteId, reportDate, watchedMaterials],
+  );
+  const deliveredOpen = useMemo(
+    () => deliveredNotDeclaredForLines(db, { siteId, reportId: reportId ?? null, materials: watchedMaterials ?? [] }),
+    [db, siteId, reportId, watchedMaterials],
   );
   const siteLocked = postedIds.size > 0;
 
@@ -480,7 +489,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_1fr_1fr]">
                   <div>
                     <div className="relative">
-                      <Input type="number" inputMode="decimal" step="any" min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
+                      <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
                     {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-xs text-danger">{rowError(`materials.${i}.quantity`)}</p>}
@@ -526,13 +535,24 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                     <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">Nessun movimento di magazzino</p>
                   )}
                 </div>
-                {!locked && line?.source === "magazzino" && product && unloadOverlaps.has(line.id) && (
+                {!locked && line?.source === "magazzino" && product && (unloadOverlaps.has(line.id) || deliveredOpen.has(line.id)) && (
                   <div role="status" className="flex flex-col gap-2 rounded-md border border-l-[3px] border-l-amber bg-white px-3 py-2 text-xs sm:flex-row sm:items-center">
                     <p className="flex min-w-0 flex-1 gap-1.5">
                       <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
                       <span>
-                        <span className="font-medium">Possibile doppio scarico.</span> Il {formatDate(reportDate)} su questo cantiere risultano già scaricati{" "}
-                        {formatQty(unloadOverlaps.get(line.id)!.quantity, product.unit)} di {product.name} con «Registra consumo». Se è lo stesso materiale, indicalo come «Già presente in cantiere»; altrimenti lascia la riga così.
+                        <span className="font-medium">Possibile doppio scarico.</span>{" "}
+                        {unloadOverlaps.has(line.id) && (
+                          <>
+                            Il {formatDate(reportDate)} su questo cantiere risultano già scaricati {formatQty(unloadOverlaps.get(line.id)!.quantity, product.unit)} di {product.name} con «Registra consumo».{" "}
+                          </>
+                        )}
+                        {deliveredOpen.has(line.id) && (
+                          <>
+                            Al cantiere risultano consegnati {formatQty(deliveredOpen.get(line.id)!.unaccounted, product.unit)} di {product.name}
+                            {deliveredOpen.get(line.id)!.lastDeliveryAt ? ` (ultima consegna il ${formatDate(deliveredOpen.get(line.id)!.lastDeliveryAt!)})` : ""} non ancora indicati come usati nei rapportini.{" "}
+                          </>
+                        )}
+                        Se è lo stesso materiale, indicalo come «Già presente in cantiere»; se l&apos;hai preso davvero dal magazzino, lascia la riga così.
                       </span>
                     </p>
                     <Button

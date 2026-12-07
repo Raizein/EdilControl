@@ -1,4 +1,4 @@
-import type { DemoDatabase, ID, MaterialRequest, PurchaseOrder } from "@/types/domain";
+import type { DemoDatabase, ID, MaterialRequest, MaterialRequestItem, PurchaseOrder, RequestStatus } from "@/types/domain";
 import { requestSchema, type RequestInput } from "@/lib/validation/schemas";
 import {
   type Action,
@@ -16,12 +16,28 @@ import {
   roundQty,
   userName,
 } from "@/lib/domain/core";
-import { applyMovements } from "@/lib/domain/inventory";
+import { REQUEST_AWAITING_DELIVERY, REQUEST_CLOSABLE, applyMovements, requestItemResidual } from "@/lib/domain/inventory";
+import { assertQuantity } from "@/lib/domain/quantity";
 import { parseInput } from "@/lib/domain/parse";
+import { can } from "@/lib/permissions";
 import { toISODate } from "@/lib/utils/dates";
 import { PRIORITY } from "@/config/labels";
 
 const event = (ctx: { now: Date; user: { id: ID } }, label: string) => ({ at: iso(ctx.now), userId: ctx.user.id, label });
+
+/** Controlla esistenza e precisione delle quantità richieste, articolo per articolo. */
+function assertRequestedItems(db: DemoDatabase, items: { productId: ID; quantityRequested: number }[]): void {
+  for (const it of items) assertQuantity(it.quantityRequested, findOrThrow(db.products, it.productId, "Prodotto"), { what: "La quantità richiesta" });
+}
+
+/**
+ * Stato a residuo esaurito: «Consegnata» se tutto l'approvato è stato consegnato, «Chiusa» se una parte
+ * è stata chiusa senza consegna. `null` finché resta qualcosa da consegnare.
+ */
+function requestSettledStatus(items: MaterialRequestItem[]): RequestStatus | null {
+  if (items.some((it) => requestItemResidual(it) > 0)) return null;
+  return items.some((it) => (it.quantityClosed ?? 0) > 0) ? "chiusa" : "consegnata";
+}
 
 export const createRequest: Action<RequestInput, ID> = (db, input, ctx) =>
   guard(() => {
@@ -30,7 +46,7 @@ export const createRequest: Action<RequestInput, ID> = (db, input, ctx) =>
     assertSiteAccess(db, ctx.user, v.siteId);
     const site = findOrThrow(db.sites, v.siteId, "Cantiere");
     if (site.status === "archiviato" || site.status === "completato") throw new DomainError("Il cantiere è completato o archiviato: non puoi richiedere materiali.");
-    for (const it of v.items) findOrThrow(db.products, it.productId, "Prodotto");
+    assertRequestedItems(db, v.items);
     const [numbered, number] = nextNumber(db, "req", "RIC", ctx.now);
     let next = numbered;
     const request: MaterialRequest = {
@@ -76,7 +92,7 @@ export const updateRequest: Action<{ id: ID; values: RequestInput }> = (db, { id
     const v = parseInput(requestSchema, values);
     if (v.siteId !== req.siteId) throw new DomainError("Il cantiere di una richiesta non può essere cambiato: annullala e creane una nuova.");
     assertSiteAccess(db, ctx.user, v.siteId);
-    for (const it of v.items) findOrThrow(db.products, it.productId, "Prodotto");
+    assertRequestedItems(db, v.items);
     const reused = new Set<ID>();
     const items = v.items.map((it) => {
       const prev = req.items.find((x) => x.productId === it.productId && !reused.has(x.id));
@@ -108,8 +124,9 @@ export const approveRequest: Action<{ id: ID; quantities: Record<ID, number> }> 
     if (req.status !== "in_attesa") throw new DomainError("Solo le richieste in attesa possono essere approvate.");
     const items = req.items.map((it) => {
       const q = quantities[it.id] ?? it.quantityRequested;
-      if (!Number.isFinite(q) || q < 0) throw new DomainError("Quantità approvata non valida.");
-      if (q > it.quantityRequested) throw new DomainError("La quantità approvata non può superare quella richiesta.");
+      // Zero ammesso: la riga non viene approvata. Stessa precisione dell'unità usata per richiedere e consegnare.
+      assertQuantity(q, findOrThrow(db.products, it.productId, "Prodotto"), { allowZero: true, what: "La quantità approvata" });
+      if (roundQty(q) > it.quantityRequested) throw new DomainError("La quantità approvata non può superare quella richiesta.");
       return { ...it, quantityApproved: roundQty(q) };
     });
     if (items.every((it) => (it.quantityApproved ?? 0) === 0)) throw new DomainError("Nessuna quantità approvata: rifiuta la richiesta invece di approvarla.");
@@ -191,16 +208,25 @@ export const deliverRequest: Action<
     if (req.deliveries.some((d) => d.id === input.operationKey)) {
       return ok(db, { movements: 0, duplicate: true as boolean }, { duplicate: true });
     }
-    if (!["approvata", "in_ordine", "parzialmente_consegnata"].includes(req.status)) {
-      throw new DomainError("La richiesta deve essere approvata prima della consegna.");
+    if (!REQUEST_AWAITING_DELIVERY.includes(req.status)) {
+      throw new DomainError(
+        req.status === "chiusa" || req.status === "consegnata"
+          ? "La richiesta è già chiusa: non ci sono quantità da consegnare."
+          : "La richiesta deve essere approvata prima della consegna.",
+      );
     }
     const lines = input.lines.filter((l) => l.quantity > 0);
     if (lines.length === 0) throw new DomainError("Indica almeno una quantità da consegnare.");
+    // Ogni riga una volta sola: due righe uguali supererebbero il controllo del residuo una per una.
+    if (new Set(lines.map((l) => l.itemId)).size !== lines.length) {
+      throw new DomainError("La stessa riga della richiesta compare due volte: ricarica la pagina e ripeti la consegna.");
+    }
     for (const l of lines) {
       const item = req.items.find((it) => it.id === l.itemId);
       if (!item) throw new DomainError("Riga della richiesta non trovata: ricarica la pagina e riprova.");
-      const residual = roundQty((item.quantityApproved ?? 0) - item.quantityDelivered);
-      if (l.quantity > residual) throw new DomainError("La quantità consegnata supera il residuo approvato.");
+      assertQuantity(l.quantity, findOrThrow(db.products, item.productId, "Prodotto"), { what: "La quantità consegnata" });
+      // Il residuo esclude le quantità già chiuse: ciò che è stato chiuso non si consegna più.
+      if (roundQty(l.quantity) > requestItemResidual(item)) throw new DomainError("La quantità consegnata supera il residuo ancora da consegnare.");
     }
     const res = applyMovements(
       db,
@@ -227,11 +253,12 @@ export const deliverRequest: Action<
       const l = lines.find((x) => x.itemId === it.id);
       return l ? { ...it, quantityDelivered: roundQty(it.quantityDelivered + l.quantity) } : it;
     });
-    const complete = items.every((it) => it.quantityDelivered >= (it.quantityApproved ?? 0));
+    const settled = requestSettledStatus(items);
+    const complete = settled !== null;
     const updated: MaterialRequest = {
       ...req,
       items,
-      status: complete ? "consegnata" : "parzialmente_consegnata",
+      status: settled ?? "parzialmente_consegnata",
       updatedAt: iso(ctx.now),
       deliveries: [
         ...req.deliveries,
@@ -248,7 +275,10 @@ export const deliverRequest: Action<
           })),
         },
       ],
-      history: [...req.history, event(ctx, complete ? "Consegna completata" : "Consegna parziale registrata")],
+      history: [
+        ...req.history,
+        event(ctx, settled === "chiusa" ? "Consegna registrata: residuo esaurito, richiesta chiusa" : complete ? "Consegna completata" : "Consegna parziale registrata"),
+      ],
     };
     let next: DemoDatabase = { ...res.db, materialRequests: replaceById(res.db.materialRequests, updated) };
     next = addAudit(next, ctx, {
@@ -270,9 +300,7 @@ export const createOrderFromRequest: Action<{ id: ID; supplierId: ID; expectedDa
     findOrThrow(db.suppliers, input.supplierId, "Fornitore");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expectedDate)) throw new DomainError("Data di consegna prevista: inserisci una data valida.");
     if (input.expectedDate < toISODate(ctx.now)) throw new DomainError("La consegna prevista non può essere precedente a oggi.");
-    const items = req.items
-      .map((it) => ({ it, residual: roundQty((it.quantityApproved ?? 0) - it.quantityDelivered) }))
-      .filter((x) => x.residual > 0);
+    const items = req.items.map((it) => ({ it, residual: requestItemResidual(it) })).filter((x) => x.residual > 0);
     if (items.length === 0) throw new DomainError("Non ci sono quantità residue da ordinare.");
     const [numbered, number] = nextNumber(db, "ord", "ORD", ctx.now);
     let next = numbered;
@@ -312,4 +340,67 @@ export const createOrderFromRequest: Action<{ id: ID; supplierId: ID; expectedDa
     };
     next = addAudit(next, ctx, { action: "ordine.creato", entityType: "purchase_order", entityId: order.id, summary: `Creato l'ordine ${number} dalla richiesta ${req.number}` });
     return ok(next, order.id);
+  });
+
+/**
+ * Chiude il residuo di righe di una richiesta consegnata in parte: quel materiale non è più atteso dal cantiere.
+ * Non crea movimenti e non modifica le quantità richieste, approvate o consegnate: registra per riga la quantità
+ * chiusa, con autore, data e motivo, nello storico. Quando nessuna riga ha più un residuo la richiesta diventa
+ * «Chiusa». Idempotente tramite `operationKey`. Solo modello demo locale: lo schema SQL non ha ancora questi dati.
+ */
+export const closeRequestResidual: Action<{ id: ID; itemIds: ID[]; reason: string; operationKey: string }, { duplicate: boolean }> = (db, input, ctx) =>
+  guard(() => {
+    const req = findOrThrow(db.materialRequests, input.id, "Richiesta");
+    if (req.requesterId !== ctx.user.id && !can(ctx.user.role, "requests.approve")) {
+      throw new DomainError("Solo il richiedente o il titolare possono chiudere il residuo della richiesta.");
+    }
+    assertSiteAccess(db, ctx.user, req.siteId);
+    if (!input.operationKey) throw new DomainError("Errore interno: operazione non registrata. Riprova.");
+    if ((req.closures ?? []).some((c) => c.id === input.operationKey)) return ok(db, { duplicate: true as boolean }, { duplicate: true });
+    if (!REQUEST_CLOSABLE.includes(req.status)) {
+      throw new DomainError(
+        req.deliveries.length === 0
+          ? "Non è stato consegnato nulla: invece di chiudere il residuo, annulla la richiesta."
+          : "La richiesta non ha più residui da chiudere.",
+      );
+    }
+    const reason = input.reason.trim();
+    if (reason.length < 5) throw new DomainError("Indica il motivo della chiusura (almeno 5 caratteri).");
+    if (reason.length > 300) throw new DomainError("Motivo della chiusura: massimo 300 caratteri.");
+    if (input.itemIds.length === 0) throw new DomainError("Seleziona almeno una riga con un residuo da chiudere.");
+    if (new Set(input.itemIds).size !== input.itemIds.length) throw new DomainError("La stessa riga compare due volte: ricarica la pagina e riprova.");
+    const lines = input.itemIds.map((itemId) => {
+      const item = req.items.find((it) => it.id === itemId);
+      if (!item) throw new DomainError("Riga della richiesta non trovata: ricarica la pagina e riprova.");
+      const quantity = requestItemResidual(item);
+      if (quantity <= 0) throw new DomainError("Una riga selezionata non ha più un residuo da chiudere: ricarica la pagina e riprova.");
+      return { itemId, quantity };
+    });
+    const items = req.items.map((it) => {
+      const l = lines.find((x) => x.itemId === it.id);
+      return l ? { ...it, quantityClosed: roundQty((it.quantityClosed ?? 0) + l.quantity) } : it;
+    });
+    const settled = requestSettledStatus(items);
+    const rows = `${lines.length} ${lines.length === 1 ? "riga" : "righe"}`;
+    const updated: MaterialRequest = {
+      ...req,
+      items,
+      status: settled ?? req.status,
+      closures: [...(req.closures ?? []), { id: input.operationKey, date: iso(ctx.now), userId: ctx.user.id, reason, lines }],
+      updatedAt: iso(ctx.now),
+      history: [...req.history, event(ctx, `Residuo chiuso su ${rows}${settled ? " · richiesta chiusa" : ""}. Motivo: ${reason}`)],
+    };
+    let next: DemoDatabase = { ...db, materialRequests: replaceById(db.materialRequests, updated) };
+    const site = db.sites.find((x) => x.id === req.siteId);
+    next = addNotification(next, ctx, {
+      type: "richiesta_materiali",
+      title: `Residuo chiuso: richiesta ${req.number}`,
+      message: `${site?.name ?? "Cantiere"} · ${rows} non più da consegnare · da ${userName(db, ctx.user.id)}`,
+      href: `/richieste/${req.id}`,
+      // Avvisa l'altra parte: il titolare se chiude il capocantiere, il capocantiere se chiude il titolare.
+      audience: ctx.user.role === "admin" ? ["capocantiere"] : ["admin"],
+      siteId: req.siteId,
+    });
+    next = addAudit(next, ctx, { action: "richiesta.residuo_chiuso", entityType: "material_request", entityId: req.id, summary: `Chiuso il residuo di ${req.number} (${rows})` });
+    return ok(next, { duplicate: false as boolean });
   });

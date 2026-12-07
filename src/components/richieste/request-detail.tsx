@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { Ban, Check, CircleX, Pencil, ShoppingCart, TriangleAlert, Truck } from "lucide-react";
+import { Ban, Check, CircleSlash, CircleX, Pencil, ShoppingCart, TriangleAlert, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
@@ -13,10 +13,11 @@ import { InlineNote } from "@/components/shared/inline-note";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ClosuresCard, CloseResidualDialog } from "@/components/shared/close-residual-dialog";
 import { AccessDenied, Mono, NotFoundState, ProgressBar } from "@/components/shared/misc";
-import { cancelRequest } from "@/features/procurement/requests";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
-import { roundQty, userName } from "@/lib/domain/core";
+import { cancelRequest, closeRequestResidual } from "@/features/procurement/requests";
+import { ORDER_AWAITING_RECEIPT, REQUEST_AWAITING_DELIVERY, REQUEST_CLOSABLE, buildStockIndex, requestItemResidual, stockFromIndex } from "@/lib/domain/inventory";
+import { userName } from "@/lib/domain/core";
 import { canAccessSite } from "@/lib/permissions";
 import { useActions, useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { ORDER_STATUS, PRIORITY, REQUEST_STATUS } from "@/config/labels";
@@ -55,23 +56,52 @@ export function RequestDetail({ id }: { id: string }) {
 
   const site = db.sites.find((s) => s.id === request.siteId);
   const order = request.purchaseOrderId ? db.purchaseOrders.find((o) => o.id === request.purchaseOrderId) : null;
-  const open = ["in_attesa", "approvata", "in_ordine", "parzialmente_consegnata"].includes(request.status);
+  const open = request.status === "in_attesa" || REQUEST_AWAITING_DELIVERY.includes(request.status);
   const late = open && isPastDate(request.neededBy, now);
   const canApprove = can("requests.approve") && request.status === "in_attesa";
-  const canDeliver = can("requests.deliver") && ["approvata", "in_ordine", "parzialmente_consegnata"].includes(request.status);
+  const canDeliver = can("requests.deliver") && REQUEST_AWAITING_DELIVERY.includes(request.status);
   const canOrder = can("orders.manage") && !request.purchaseOrderId && ["approvata", "parzialmente_consegnata"].includes(request.status);
   const canEdit = (user.role === "admin" || request.requesterId === user.id) && request.status === "in_attesa";
   const canCancel = (user.role === "admin" || request.requesterId === user.id) && request.deliveries.length === 0 && ["in_attesa", "approvata"].includes(request.status);
+  // Chiusura del residuo: dopo una consegna parziale, dal richiedente o dal titolare (stessa regola del servizio).
+  const residualLines = request.items.filter((it) => requestItemResidual(it) > 0);
+  const canClose =
+    (request.requesterId === user.id || can("requests.approve")) && REQUEST_CLOSABLE.includes(request.status) && residualLines.length > 0;
+  const closures = request.closures ?? [];
+  const orderOpen = Boolean(order && (order.status === "bozza" || ORDER_AWAITING_RECEIPT.includes(order.status)));
 
   // Azioni per fase: una principale (approvare o consegnare), al massimo una secondaria, il resto nel menu ⋯.
   const hasPrimary = canApprove || canDeliver;
   const editInMenu = canEdit && canApprove;
-  const hasMenu = editInMenu || canCancel;
-  const hasActions = hasPrimary || canOrder || canEdit || hasMenu;
+  // Senza altre azioni (es. il capocantiere su una consegna parziale) la chiusura è il pulsante visibile.
+  const closeAsButton = canClose && !hasPrimary && !canOrder && !canEdit;
+  const closeInMenu = canClose && !closeAsButton;
+  const hasMenu = editInMenu || canCancel || closeInMenu;
+  const hasActions = hasPrimary || canOrder || canEdit || closeAsButton || hasMenu;
   const editLink = (
     <Link href={`/richieste/${request.id}/modifica`}>
       <Pencil /> Modifica
     </Link>
+  );
+  const closeDialog = (trigger: React.ReactNode) => (
+    <CloseResidualDialog
+      trigger={trigger}
+      title={`Chiudi il residuo di ${request.number}`}
+      description="Le righe scelte non saranno più da consegnare. Le quantità già consegnate, il magazzino e lo storico restano come sono. L'operazione non si può annullare."
+      lines={residualLines.map((it) => {
+        const p = db.products.find((x) => x.id === it.productId);
+        const fmt = (v: number) => (p ? formatQty(v, p.unit) : String(v));
+        return { id: it.id, name: p?.name ?? "Prodotto", residual: fmt(requestItemResidual(it)), progress: `consegnati ${fmt(it.quantityDelivered)} di ${fmt(it.quantityApproved ?? 0)}` };
+      })}
+      note={
+        order && orderOpen ? (
+          <InlineNote tone="warning" icon={ShoppingCart}>
+            L&apos;ordine al fornitore <Mono>{order.number}</Mono> collegato a questa richiesta resta aperto: chiudere il residuo non lo modifica.
+          </InlineNote>
+        ) : undefined
+      }
+      onConfirm={(input) => run(closeRequestResidual, { id: request.id, ...input }, { success: `Residuo della richiesta ${request.number} chiuso` }).ok}
+    />
   );
 
   return (
@@ -102,11 +132,16 @@ export function RequestDetail({ id }: { id: string }) {
                 <RejectRequestDialog request={request} />
               ) : canOrder ? (
                 <OrderFromRequestDialog request={request} />
+              ) : canEdit ? (
+                <Button variant="outline" asChild>
+                  {editLink}
+                </Button>
               ) : (
-                canEdit && (
-                  <Button variant="outline" asChild>
-                    {editLink}
-                  </Button>
+                closeAsButton &&
+                closeDialog(
+                  <Button variant="outline">
+                    <CircleSlash /> Chiudi residuo
+                  </Button>,
                 )
               )}
               {hasPrimary && (
@@ -135,6 +170,12 @@ export function RequestDetail({ id }: { id: string }) {
               {hasMenu && (
                 <MoreActions>
                   {editInMenu && <DropdownMenuItem asChild>{editLink}</DropdownMenuItem>}
+                  {closeInMenu &&
+                    closeDialog(
+                      <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                        <CircleSlash /> Chiudi residuo
+                      </DropdownMenuItem>,
+                    )}
                   {editInMenu && canCancel && <DropdownMenuSeparator />}
                   {canCancel && (
                     <ConfirmDialog
@@ -163,6 +204,11 @@ export function RequestDetail({ id }: { id: string }) {
             {request.rejectionReason}
           </InlineNote>
         )}
+        {closures.length > 0 && (
+          <InlineNote tone="neutral" icon={CircleSlash} title={request.status === "chiusa" ? "Richiesta chiusa senza consegna completa" : "Residuo chiuso su alcune righe"}>
+            Le quantità chiuse non saranno più consegnate. Consegne, scarichi di magazzino e storico restano invariati.
+          </InlineNote>
+        )}
         {request.status === "approvata" && (
           <InlineNote tone="info">
             Richiesta approvata: il materiale non è ancora stato scaricato dal magazzino. La giacenza cambierà solo quando verrà registrata la consegna.
@@ -184,6 +230,8 @@ export function RequestDetail({ id }: { id: string }) {
                       <th scope="col" className={cn(TH, "text-right")}>Richiesti</th>
                       <th scope="col" className={cn(TH, "text-right")}>Approvati</th>
                       <th scope="col" className={cn(TH, "text-right")}>Consegnati</th>
+                      {closures.length > 0 && <th scope="col" className={cn(TH, "text-right")}>Chiusi</th>}
+                      <th scope="col" className={cn(TH, "text-right")}>Da consegnare</th>
                       <th scope="col" className={TH}>Avanzamento</th>
                       <th scope="col" className={cn(TH, "text-right")}>In magazzino</th>
                     </tr>
@@ -193,7 +241,7 @@ export function RequestDetail({ id }: { id: string }) {
                       const p = db.products.find((x) => x.id === it.productId);
                       const target = it.quantityApproved ?? it.quantityRequested;
                       const pct = target > 0 ? (it.quantityDelivered / target) * 100 : 0;
-                      const residual = roundQty((it.quantityApproved ?? 0) - it.quantityDelivered);
+                      const residual = requestItemResidual(it);
                       const stock = stockFromIndex(index, it.productId);
                       const fmt = (v: number) => (p ? formatQty(v, p.unit) : String(v));
                       return (
@@ -216,6 +264,14 @@ export function RequestDetail({ id }: { id: string }) {
                             {it.quantityApproved === null ? <span className="text-muted-foreground">—</span> : fmt(it.quantityApproved)}
                           </td>
                           <td className={cn(TD, "text-right font-medium whitespace-nowrap tabular")}>{fmt(it.quantityDelivered)}</td>
+                          {closures.length > 0 && (
+                            <td className={cn(TD, "text-right whitespace-nowrap tabular", !it.quantityClosed && "text-muted-foreground")}>
+                              {it.quantityClosed ? fmt(it.quantityClosed) : "—"}
+                            </td>
+                          )}
+                          <td className={cn(TD, "text-right whitespace-nowrap tabular", residual <= 0 && "text-muted-foreground")}>
+                            {it.quantityApproved === null ? "—" : fmt(residual)}
+                          </td>
                           <td className={TD}>
                             <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="w-20" label={`Consegnato ${p?.name ?? ""}`.trim()} />
                           </td>
@@ -234,7 +290,7 @@ export function RequestDetail({ id }: { id: string }) {
                   const p = db.products.find((x) => x.id === it.productId);
                   const target = it.quantityApproved ?? it.quantityRequested;
                   const pct = target > 0 ? (it.quantityDelivered / target) * 100 : 0;
-                  const residual = roundQty((it.quantityApproved ?? 0) - it.quantityDelivered);
+                  const residual = requestItemResidual(it);
                   const stock = stockFromIndex(index, it.productId);
                   const fmt = (v: number) => (p ? formatQty(v, p.unit) : String(v));
                   const sub = [p?.sku, it.note].filter(Boolean).join(" · ");
@@ -267,6 +323,16 @@ export function RequestDetail({ id }: { id: string }) {
                           <dt className="text-muted-foreground">Consegnati</dt>
                           <dd className="font-medium tabular">{fmt(it.quantityDelivered)}</dd>
                         </div>
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-muted-foreground">Da consegnare</dt>
+                          <dd className="tabular">{it.quantityApproved === null ? "—" : fmt(residual)}</dd>
+                        </div>
+                        {(it.quantityClosed ?? 0) > 0 && (
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-muted-foreground">Chiusi</dt>
+                            <dd className="tabular">{fmt(it.quantityClosed ?? 0)}</dd>
+                          </div>
+                        )}
                         <div className="flex justify-between gap-2">
                           <dt className="text-muted-foreground">In magazzino</dt>
                           <dd className="tabular">{open && residual > stock ? <StockShortage>{fmt(stock)}</StockShortage> : fmt(stock)}</dd>
@@ -309,6 +375,8 @@ export function RequestDetail({ id }: { id: string }) {
                 </ul>
               )}
             </SectionCard>
+
+            {closures.length > 0 && <ClosuresCard closures={closures} items={request.items} />}
           </div>
 
           <div className="grid min-w-0 grid-cols-1 content-start gap-4">

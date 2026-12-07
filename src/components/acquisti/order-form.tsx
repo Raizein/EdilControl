@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { addDays } from "date-fns";
@@ -15,7 +15,8 @@ import { Field, FormSection } from "@/components/shared/form-field";
 import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Combobox } from "@/components/shared/combobox";
 import { AccessDenied, NotFoundState } from "@/components/shared/misc";
-import { orderSchema, type OrderInput } from "@/lib/validation/schemas";
+import { orderFormSchema, type OrderInput } from "@/lib/validation/schemas";
+import { quantityInputProps } from "@/lib/domain/quantity";
 import { createOrder, updateOrder } from "@/features/procurement/orders";
 import { useActions, useDb, usePermission } from "@/store/hooks";
 import { UNIT } from "@/config/labels";
@@ -25,7 +26,25 @@ import type { PurchaseOrder } from "@/types/domain";
 
 const NONE = "__none__";
 
-function toInput(order?: PurchaseOrder): OrderInput {
+/** Valori di partenza arrivati dal Magazzino («Prepara ordine»): da confermare, mai salvati in automatico. */
+interface OrderPrefill {
+  productId: string;
+  quantity: number | null;
+  supplierId: string | null;
+  unitPrice: number;
+}
+
+function toInput(order?: PurchaseOrder, prefill?: OrderPrefill | null): OrderInput {
+  if (!order && prefill) {
+    return {
+      supplierId: prefill.supplierId ?? "",
+      siteId: null,
+      orderDate: todayISO(),
+      expectedDate: toISODate(addDays(new Date(), 7)),
+      items: [{ productId: prefill.productId, quantity: prefill.quantity ?? Number.NaN, unitPrice: prefill.unitPrice }],
+      notes: "",
+    };
+  }
   if (order) {
     return {
       supplierId: order.supplierId,
@@ -46,12 +65,14 @@ function toInput(order?: PurchaseOrder): OrderInput {
   };
 }
 
-function OrderForm({ order }: { order?: PurchaseOrder }) {
+function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderPrefill | null }) {
   const db = useDb();
   const router = useRouter();
   const { run } = useActions();
-  const [defaults] = useState(() => toInput(order));
-  const form = useForm<OrderInput>({ resolver: zodResolver(orderSchema), defaultValues: defaults, mode: "onTouched" });
+  const [defaults] = useState(() => toInput(order, prefill));
+  // Lo schema del modulo conosce l'unità dell'articolo scelto: precisione controllata come nel servizio.
+  const resolver = useMemo(() => zodResolver(orderFormSchema((id) => db.products.find((p) => p.id === id)?.unit)), [db.products]);
+  const form = useForm<OrderInput>({ resolver, defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, formState, setValue, getValues } = form;
   const e = formState.errors;
   const items = useFieldArray({ control, name: "items" });
@@ -156,7 +177,7 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8rem_9rem_1fr]">
                   <div>
                     <div className="relative">
-                      <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantity)} />
+                      <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantity)} />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
                     {e.items?.[i]?.quantity && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantity?.message}</p>}
@@ -199,12 +220,23 @@ function OrderForm({ order }: { order?: PurchaseOrder }) {
 }
 
 export function NewOrderView() {
+  const db = useDb();
   const can = usePermission();
+  const params = useSearchParams();
   if (!can("orders.manage")) return <AccessDenied message="Gli ordini sono gestiti dal titolare." />;
+  // `?prodotto=&quantita=` dal Magazzino: articolo, fornitore abituale, prezzo di listino e quantità proposta.
+  const product = db.products.find((p) => p.id === params.get("prodotto") && p.active);
+  const qty = Number(params.get("quantita"));
+  const supplierId = product?.supplierId && db.suppliers.some((s) => s.id === product.supplierId && s.active) ? product.supplierId : null;
+  const prefill: OrderPrefill | null = product ? { productId: product.id, quantity: qty > 0 ? qty : null, supplierId, unitPrice: product.unitCost } : null;
   return (
     <>
-      <PageHeader back={{ href: "/acquisti", label: "Acquisti e ordini" }} title="Nuovo ordine al fornitore" description="I campi con * sono obbligatori." />
-      <OrderForm />
+      <PageHeader
+        back={product ? { href: `/magazzino/${product.id}`, label: product.name } : { href: "/acquisti", label: "Acquisti e ordini" }}
+        title="Nuovo ordine al fornitore"
+        description={product ? "Precompilato dal Magazzino: controlla fornitore, quantità e prezzo. L'ordine si salva in bozza." : "I campi con * sono obbligatori."}
+      />
+      <OrderForm prefill={prefill} />
     </>
   );
 }
