@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Bot, CalendarX2, ClipboardCheck, ClipboardPlus, FilePen, MapPin, PackageMinus, PackagePlus, TriangleAlert, Users } from "lucide-react";
-import { AttentionList, type AttentionItem } from "@/components/shared/attention-list";
+import { Ban, Bot, ClipboardCheck, ClipboardPlus, MapPin, PackageMinus, PackagePlus, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared/page-header";
-import { SectionCard } from "@/components/shared/section-card";
 import { visibleWorkEntries } from "@/features/worker/service";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -15,36 +14,59 @@ import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog
 import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { ActivityProgressDialog } from "@/components/attivita/activity-progress-dialog";
 import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import { ACTIVITY_STATUS, EMPLOYEE_STATUS, ISSUE_SEVERITY, PRIORITY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
+import { EMPLOYEE_STATUS, ISSUE_SEVERITY, PRIORITY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
 import { formatDate, formatDateLong, formatQty, formatRelative } from "@/lib/utils/format";
 import { isPastDate, todayISO } from "@/lib/utils/dates";
+import { buildStockIndex, lowStockProducts } from "@/lib/domain/inventory";
 import { employeeName } from "@/lib/domain/core";
 import { cn } from "@/lib/utils";
-import { ActivityCalendar } from "./activity-calendar";
+import type { Activity } from "@/types/domain";
+import {
+  AllClear,
+  Code,
+  GroupHeading,
+  HomeCard,
+  HomeRow,
+  PreviewMore,
+  SECONDARY,
+  SrPrefix,
+  activityTiming,
+  firstName,
+  greeting,
+  plural,
+  previewRowClass,
+  type ActivityTiming,
+} from "./home-parts";
 
 /** Riquadro azione rapida: grande, con descrizione, utilizzabile con i guanti. */
 export function ActionTile({ icon: Icon, label, description, primary }: { icon: typeof MapPin; label: string; description: string; primary?: boolean }) {
   return (
     <span
       className={cn(
-        "flex h-full min-h-24 flex-col items-start gap-2 rounded-lg border p-3 text-left shadow-xs transition-colors sm:min-h-16 sm:flex-row sm:items-center sm:gap-3",
+        "flex h-full min-h-16 items-center gap-3 rounded-lg border p-3 text-left shadow-xs transition-colors",
         primary ? "border-navy bg-navy text-white hover:bg-navy-2" : "bg-card hover:border-navy/30 active:bg-muted/50",
       )}
     >
-      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-md sm:size-11", primary ? "bg-white/10 text-amber" : "bg-navy-soft text-navy")}>
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-md", primary ? "bg-white/10 text-amber" : "bg-navy-soft text-navy")}>
         <Icon className="size-5" aria-hidden />
       </span>
       <span className="min-w-0">
         <span className={cn("block text-sm leading-snug font-semibold", primary ? "text-white" : "text-navy")}>{label}</span>
-        <span className={cn("block text-xs", primary ? "text-white/80" : "text-muted-foreground")}>{description}</span>
+        <span className={cn("block text-xs leading-4 max-sm:hidden", primary ? "text-white/80" : "text-muted-foreground")}>{description}</span>
       </span>
     </span>
   );
 }
 
 const tileButton = "block w-full rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+/** Righe per gruppo da tablet in su; su telefono {@link previewRowClass} ne lascia 2. */
+const WIDE = 3;
 
-/** Home del capocantiere: il cantiere di oggi, la squadra, i lavori e ciò che manca. */
+/**
+ * Home del capocantiere, sempre riferita a UN cantiere tra quelli assegnati:
+ * il rapportino di oggi e le azioni frequenti in cima, poi problemi, attività divise
+ * in «In ritardo / Oggi / In programma», verifiche, materiali e squadra.
+ */
 export function ForemanHome() {
   const db = useDb();
   const user = useCurrentUser();
@@ -52,161 +74,172 @@ export function ForemanHome() {
   const siteIds = useVisibleSiteIds();
   const now = useMemo(() => new Date(), []);
   const today = todayISO(now);
-  const workPending = visibleWorkEntries(db, user, siteIds).filter((w) => w.status === "da_verificare").length;
-  const greeting = now.getHours() < 13 ? "Buongiorno" : now.getHours() < 18 ? "Buon pomeriggio" : "Buonasera";
+  const hello = `${greeting(now)}, ${firstName(user.fullName)}`;
 
   const mySites = db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato" && siteIds?.has(s.id));
   const operational = mySites.filter((s) => ["attivo", "in_ritardo", "sospeso"].includes(s.status));
   const [selected, setSelected] = useState<string | null>(null);
   const site = mySites.find((s) => s.id === selected) ?? operational[0] ?? mySites[0] ?? null;
+  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
 
   if (!site) {
     return (
       <>
-        <PageHeader eyebrow="Capocantiere" title={`${greeting}, ${user.fullName.split(" ")[0]}`} description={formatDateLong(now)} />
+        <PageHeader title={hello} description={<span className="inline-block first-letter:uppercase max-sm:sr-only">{formatDateLong(now)}</span>} />
         <div className="rounded-lg border bg-card shadow-xs">
-          <EmptyState title="Nessun cantiere assegnato" description="Chiedi al titolare di assegnarti un cantiere." />
+          <EmptyState title="Nessun cantiere assegnato" description="Quando il titolare ti assegna un cantiere, qui trovi attività, rapportini e materiali di ogni giorno." />
         </div>
       </>
     );
   }
 
-  const late = site.status === "in_ritardo" || (site.status === "attivo" && isPastDate(site.expectedEndDate, now));
-  const siteActivities = db.activities.filter((a) => a.siteId === site.id && a.status !== "completata").sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const todayWork = siteActivities.filter((a) => a.status === "in_corso" || (a.startDate <= today && a.dueDate >= today));
-  const crew = db.employees.filter((e) => e.siteId === site.id);
+  const q = `?cantiere=${site.id}`;
+  const siteLate = site.status === "in_ritardo" || (site.status === "attivo" && isPastDate(site.expectedEndDate, now));
+
+  // Attività: le bloccate stanno in «Problemi», le altre per collocazione nel tempo.
+  const open = db.activities.filter((a) => a.siteId === site.id && a.status !== "completata").sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const blocked = open.filter((a) => a.status === "bloccata");
+  const byTiming: Record<ActivityTiming, Activity[]> = { in_ritardo: [], oggi: [], in_programma: [] };
+  for (const a of open) if (a.status !== "bloccata") byTiming[activityTiming(a, today, now)].push(a);
+  byTiming.in_programma.sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  const openIssues = db.issues
+    .filter((i) => i.siteId === site.id && i.status === "aperta")
+    .sort((a, b) => Number(b.severity === "alta") - Number(a.severity === "alta") || b.createdAt.localeCompare(a.createdAt));
+
+  const workPending = visibleWorkEntries(db, user, siteIds).filter((w) => w.siteId === site.id && w.status === "da_verificare");
   const reports = db.dailyReports.filter((r) => r.siteId === site.id).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const todayReport = reports.find((r) => r.date === today) ?? null;
+  const toFix = reports.filter((r) => r.authorId === user.id && (r.status === "bozza" || r.status === "respinto") && r.id !== todayReport?.id);
+
+  const crew = db.employees.filter((e) => e.siteId === site.id);
   const presentToday = new Set(todayReport?.workers.map((w) => w.employeeId) ?? []);
-  const toFix = reports.filter((r) => r.authorId === user.id && (r.status === "bozza" || r.status === "respinto"));
+
   const siteRequests = db.materialRequests.filter((r) => r.siteId === site.id);
-  const waiting = siteRequests.filter((r) => r.status === "in_attesa");
-  const needed = siteRequests
+  const waiting = siteRequests.filter((r) => r.status === "in_attesa").sort((a, b) => a.neededBy.localeCompare(b.neededBy));
+  const incoming = siteRequests
     .filter((r) => ["approvata", "in_ordine", "parzialmente_consegnata"].includes(r.status))
     .flatMap((r) =>
       r.items
         .map((it) => ({ request: r, item: it, missing: (it.quantityApproved ?? it.quantityRequested) - it.quantityDelivered }))
         .filter((x) => x.missing > 0),
     );
-  const openIssues = db.issues.filter((i) => i.siteId === site.id && i.status === "aperta");
+  // «Sotto scorta» solo per i prodotti già usati o richiesti da questo cantiere.
+  const siteProducts = new Set<string>([
+    ...db.movements.filter((m) => m.siteId === site.id).map((m) => m.productId),
+    ...siteRequests.filter((r) => r.status !== "annullata").flatMap((r) => r.items.map((i) => i.productId)),
+  ]);
+  const lowForSite = can("inventory.view") ? lowStockProducts(db, index).filter((x) => siteProducts.has(x.product.id)) : [];
   const productOf = (id: string) => db.products.find((p) => p.id === id);
-  const overdueActivities = siteActivities.filter((a) => isPastDate(a.dueDate, now)).length;
-  const highIssues = openIssues.filter((i) => i.severity === "alta").length;
-  const attention: AttentionItem[] = [
-    {
-      key: "lavori",
-      count: workPending,
-      label: workPending === 1 ? "lavoro degli operai da verificare" : "lavori degli operai da verificare",
-      hint: "Conferma ore e materiali oppure chiedi una correzione",
-      href: "/lavori-operai",
-      icon: ClipboardCheck,
-      tone: "amber",
-    },
-    {
-      key: "rapportini",
-      count: toFix.length,
-      label: toFix.length === 1 ? "rapportino da completare o correggere" : "rapportini da completare o correggere",
-      hint: "Bozze e rapportini respinti",
-      href: "/rapportini",
-      icon: FilePen,
-      tone: "warning",
-    },
-    {
-      key: "problemi",
-      count: openIssues.length,
-      label: openIssues.length === 1 ? "segnalazione aperta" : "segnalazioni aperte",
-      hint: highIssues ? `${highIssues} di gravità alta` : "Dal cantiere",
-      href: "/segnalazioni",
-      icon: TriangleAlert,
-      tone: highIssues ? "danger" : "warning",
-    },
-    {
-      key: "scadute",
-      count: overdueActivities,
-      label: "attività in ritardo",
-      hint: "Scadenza superata",
-      href: `/attivita?cantiere=${site.id}&scadute=1`,
-      icon: CalendarX2,
-      tone: "danger",
-    },
-  ];
-  const q = `?cantiere=${site.id}`;
+  const showMaterials = can("requests.view") || can("requests.create") || can("inventory.view");
+
+  /** Riga attività: tutto il testo apre il dettaglio; «Aggiorna» resta un pulsante separato. */
+  const activityRow = (a: Activity, timing: ActivityTiming, i: number, phone = 2) => (
+    <li key={a.id} className={previewRowClass(i, phone)}>
+      <div className="flex items-center gap-2 pr-2 md:pr-3">
+        <Link
+          href={`/attivita?attivita=${a.id}`}
+          className="min-w-0 flex-1 py-3 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring md:pl-5"
+        >
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="text-sm leading-5 font-medium break-words">{a.title}</span>
+            {a.priority === "urgente" && <StatusBadge def={PRIORITY.urgente} dot={false} />}
+          </span>
+          <span className={cn("mt-0.5 block", SECONDARY)}>
+            {timing === "in_ritardo" ? <span className="font-medium text-danger">Doveva finire il <Code>{formatDate(a.dueDate)}</Code></span> : timing === "oggi" ? <>Scadenza <Code>{formatDate(a.dueDate)}</Code></> : <>Inizio previsto <Code>{formatDate(a.startDate)}</Code></>}
+            {timing !== "in_programma" && <> · {a.progress}%</>} · {employeeName(db, a.assigneeId)}
+          </span>
+        </Link>
+        {can("activities.update") && timing !== "in_programma" && (
+          <ActivityProgressDialog
+            activity={a}
+            trigger={
+              <Button variant="ghost" className="min-h-11 shrink-0 text-navy">
+                Aggiorna<span className="sr-only"> avanzamento: {a.title}</span>
+              </Button>
+            }
+          />
+        )}
+      </div>
+      {timing !== "in_programma" && (
+        <div className="px-4 pb-3 md:px-5">
+          <ProgressBar value={a.progress} tone={timing === "in_ritardo" ? "danger" : "navy"} label={`Avanzamento ${a.title}`} />
+        </div>
+      )}
+    </li>
+  );
 
   return (
     <>
       <PageHeader
-        eyebrow="Capocantiere"
-        title={`${greeting}, ${user.fullName.split(" ")[0]}`}
-        description={<span className="first-letter:uppercase">{formatDateLong(now)}</span>}
+        title={hello}
+        description={<span className="inline-block first-letter:uppercase max-sm:sr-only">{formatDateLong(now)}</span>}
         actions={
-          <Button asChild variant="outline" size="sm">
+          <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
             <Link href="/assistente"><Bot /> Assistente digitale</Link>
           </Button>
         }
       />
 
       {mySites.length > 1 && (
-        <div className="scrollbar-none -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Cantiere visualizzato">
+        <Select value={site.id} onValueChange={setSelected}>
+          {/* Su telefono un solo campo a tutta larghezza (nome intero, va a capo se serve): i pulsanti occuperebbero tre righe. */}
+          <SelectTrigger
+            className="-mt-2 mb-4 min-h-11 w-full bg-card text-left whitespace-normal shadow-xs data-[size=default]:h-auto sm:hidden *:data-[slot=select-value]:line-clamp-none"
+            aria-label="Cantiere visualizzato"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            {mySites.map((s) => (
+              <SelectItem key={s.id} value={s.id} className="whitespace-normal">
+                {s.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      {mySites.length > 1 && (
+        <div className="-mt-2 mb-4 hidden flex-wrap gap-2 sm:flex" role="group" aria-label="Cantiere visualizzato">
+          {/* Il nome va a capo invece di essere tagliato: si legge e si sceglie per intero. */}
           {mySites.map((s) => (
-            <Button key={s.id} variant={s.id === site.id ? "default" : "outline"} aria-pressed={s.id === site.id} onClick={() => setSelected(s.id)} className="shrink-0">
+            <Button
+              key={s.id}
+              variant="outline"
+              aria-pressed={s.id === site.id}
+              onClick={() => setSelected(s.id)}
+              className="h-auto min-h-11 max-w-full justify-start py-2 text-left leading-snug whitespace-normal aria-pressed:border-navy aria-pressed:bg-navy-soft aria-pressed:font-semibold aria-pressed:text-navy sm:min-h-9 sm:py-1.5"
+            >
               {s.name}
             </Button>
           ))}
         </div>
       )}
 
-      <section aria-labelledby="da-gestire" className="mb-4">
-        <h2 id="da-gestire" className="eyebrow mb-2 text-muted-foreground-strong">Da gestire</h2>
-        <AttentionList items={attention} columns={2} emptyTitle="Tutto in ordine" emptyHint="Nessun lavoro da verificare, rapportino da correggere, segnalazione aperta o attività in ritardo." />
-      </section>
-
-      {/* Il mio cantiere + rapportino di oggi */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Link href={`/cantieri/${site.id}`} className="block rounded-lg border bg-card shadow-xs p-4 outline-none hover:border-navy/30 focus-visible:ring-2 focus-visible:ring-ring lg:col-span-2">
-          <p className="eyebrow text-muted-foreground-strong">Il mio cantiere</p>
-          <div className="mt-1 flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-lg font-semibold text-navy">{site.name}</p>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                <MapPin className="size-3.5" aria-hidden />
-                {site.address}, {site.city} · {site.code}
-              </p>
-            </div>
-            <StatusBadge def={late && site.status === "attivo" ? SITE_STATUS.in_ritardo : SITE_STATUS[site.status]} />
-          </div>
-          <div className="mt-3 mb-1 flex justify-between text-xs">
-            <span className="text-muted-foreground">Avanzamento</span>
-            <span className="tabular font-medium">{site.progress}%</span>
-          </div>
-          <ProgressBar value={site.progress} tone={late ? "danger" : "navy"} label={`Avanzamento ${site.name}`} />
-          <p className="mt-2 text-xs text-muted-foreground">
-            Fine prevista {formatDate(site.expectedEndDate)} · {crew.length} {crew.length === 1 ? "persona" : "persone"} in squadra · {openIssues.length}{" "}
-            {openIssues.length === 1 ? "segnalazione aperta" : "segnalazioni aperte"}
-          </p>
-        </Link>
-
-        <div className={cn("rounded-lg border bg-card shadow-xs p-4", !todayReport && "border-l-[3px] border-l-amber")}>
-          <p className="eyebrow text-muted-foreground-strong">Rapportino di oggi</p>
+      {/* Oggi: prima il rapportino (l'azione del giorno), poi il cantiere. */}
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
+        <div className={cn("rounded-lg border bg-card p-4 shadow-xs", !todayReport && "border-amber/70 bg-amber-soft/40")}>
+          <h2 className="text-base leading-6 font-semibold text-navy sm:text-[0.9375rem]">Rapportino di oggi</h2>
           {todayReport ? (
             <>
-              <div className="mt-1 flex items-center gap-2">
-                <ClipboardCheck className="size-5 text-success" aria-hidden />
-                <p className="font-semibold text-navy">{todayReport.number}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-navy"><Code>{todayReport.number}</Code></p>
                 <StatusBadge def={REPORT_STATUS[todayReport.status]} />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {todayReport.workers.length} {todayReport.workers.length === 1 ? "presente" : "presenti"} · {todayReport.works.length} {todayReport.works.length === 1 ? "lavorazione" : "lavorazioni"} · {todayReport.materials.length} {todayReport.materials.length === 1 ? "materiale" : "materiali"}
+              <p className={cn("mt-1", SECONDARY)}>
+                {plural(todayReport.workers.length, "presente", "presenti")} · {plural(todayReport.works.length, "lavorazione", "lavorazioni")} · {plural(todayReport.materials.length, "materiale", "materiali")}
               </p>
-              <Button asChild variant="outline" className="mt-3 w-full">
-                <Link href={`/rapportini/${todayReport.id}`}>Apri rapportino</Link>
+              <Button asChild variant={todayReport.status === "bozza" ? "default" : "outline"} className="mt-3 min-h-11 w-full">
+                <Link href={`/rapportini/${todayReport.id}`}>{todayReport.status === "bozza" ? "Completa e invia" : "Apri rapportino"}</Link>
               </Button>
             </>
           ) : (
             <>
-              <p className="mt-1 text-sm text-foreground">Non ancora compilato.</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">Presenze, lavori, materiali e foto della giornata.</p>
+              <p className="mt-0.5 text-sm text-foreground">
+                <span className="font-medium">Non ancora compilato.</span> Presenze, lavorazioni, materiali e foto della giornata.
+              </p>
               {can("reports.create") && (
-                <Button asChild className="mt-3 w-full">
+                <Button asChild className="mt-3 min-h-11 w-full">
                   <Link href={`/rapportini/nuovo${q}`}>
                     <ClipboardPlus /> Compila rapportino
                   </Link>
@@ -215,17 +248,40 @@ export function ForemanHome() {
             </>
           )}
         </div>
+
+        <Link href={`/cantieri/${site.id}`} className="block rounded-lg border bg-card p-4 shadow-xs outline-none hover:border-navy/30 focus-visible:ring-2 focus-visible:ring-ring lg:col-span-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              {mySites.length === 1 && <p className="text-[0.8125rem] font-semibold text-muted-foreground-strong sm:text-xs">Il tuo cantiere</p>}
+              <p className="text-base leading-6 font-semibold break-words text-navy sm:text-lg">{site.name}</p>
+              <p className={cn("mt-0.5 flex items-start gap-1", SECONDARY)}>
+                <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span><Code>{site.code}</Code> · {site.address}, {site.city}</span>
+              </p>
+            </div>
+            <StatusBadge def={siteLate && site.status === "attivo" ? SITE_STATUS.in_ritardo : SITE_STATUS[site.status]} className="shrink-0" />
+          </div>
+          <div className="mt-3 mb-1 flex justify-between text-[0.8125rem] sm:text-xs">
+            <span className="text-muted-foreground-strong">Avanzamento del cantiere</span>
+            <span className="tabular font-medium">{site.progress}%</span>
+          </div>
+          <div aria-hidden><ProgressBar value={site.progress} tone={siteLate ? "danger" : "navy"} /></div>
+          <p className={cn("mt-2", SECONDARY, siteLate && "font-medium text-danger sm:text-danger")}>
+            {siteLate ? "Fine lavori prevista superata: " : "Fine prevista "}
+            <Code>{formatDate(site.expectedEndDate)}</Code>
+          </p>
+        </Link>
       </div>
 
-      {/* Azioni rapide */}
+      {/* Azioni frequenti: su telefono solo icona e nome, per stare in due righe compatte. */}
       <h2 className="sr-only">Azioni rapide</h2>
-      <div className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 xl:grid-cols-4">
         {can("reports.create") && (
-          <Link href="/lavori-operai" className={tileButton}>
+          <Link href={`/lavori-operai${q}`} className={tileButton}>
             <ActionTile
               icon={ClipboardCheck}
-              label="Lavori degli operai"
-              description={workPending === 0 ? "Nessuno da verificare" : workPending === 1 ? "1 da verificare" : `${workPending} da verificare`}
+              label={workPending.length ? `Verifica lavori (${workPending.length})` : "Verifica lavori"}
+              description={workPending.length === 0 ? "Nessuno da verificare" : `${workPending.length} da verificare`}
             />
           </Link>
         )}
@@ -239,7 +295,7 @@ export function ForemanHome() {
             defaultSiteId={site.id}
             trigger={
               <button type="button" className={tileButton}>
-                <ActionTile icon={PackageMinus} label="Registra consumo" description="Materiale preso dal magazzino per il cantiere" />
+                <ActionTile icon={PackageMinus} label="Registra consumo" description="Materiale preso dal magazzino" />
               </button>
             }
           />
@@ -249,209 +305,257 @@ export function ForemanHome() {
             defaultSiteId={site.id}
             trigger={
               <button type="button" className={tileButton}>
-                <ActionTile icon={TriangleAlert} label="Segnala un problema" description="Blocchi, danni, sicurezza, con foto" />
+                <ActionTile icon={TriangleAlert} label="Segnala un problema" description="Blocchi, danni, sicurezza" />
               </button>
             }
           />
         )}
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SectionCard
-          title="Attività di oggi"
-          description={todayWork.length ? `${todayWork.length} attività in corso o previste per oggi` : undefined}
-          viewAll={{ href: `/attivita${q}`, label: "Attività" }}
-          contentClassName="p-0"
-        >
-          {todayWork.length === 0 ? (
-            <EmptyState compact title="Nessuna attività prevista per oggi" />
-          ) : (
-            <ul className="divide-y">
-              {todayWork.slice(0, 6).map((a) => (
-                <li key={a.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{a.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {employeeName(db, a.assigneeId)} · {a.category}
-                    </span>
-                  </span>
-                  <StatusBadge def={ACTIVITY_STATUS[a.status]} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </SectionCard>
-
-        <SectionCard
-          title={<span className="flex items-center gap-2"><Users className="size-4" aria-hidden /> Squadra</span>}
-          description={todayReport ? `${presentToday.size} ${presentToday.size === 1 ? "presente" : "presenti"} secondo il rapportino di oggi` : "Presenze da confermare nel rapportino di oggi"}
-          contentClassName="p-0"
-        >
-          {crew.length === 0 ? (
-            <EmptyState compact title="Nessuna persona assegnata" />
-          ) : (
-            <ul className="divide-y">
-              {crew.map((e) => {
-                const present = presentToday.has(e.id);
-                return (
-                  <li key={e.id} className="flex items-center gap-3 px-4 py-2.5 md:px-5">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {e.firstName} {e.lastName}
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">{e.jobTitle}</span>
-                    </span>
-                    {e.status !== "attivo" ? (
-                      <StatusBadge def={EMPLOYEE_STATUS[e.status]} />
-                    ) : todayReport ? (
-                      <StatusBadge label={present ? "Presente" : "Non registrato"} tone={present ? "success" : "neutral"} />
-                    ) : (
-                      <StatusBadge label="In servizio" tone="neutral" />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </SectionCard>
-
-        <SectionCard
-          title="Avanzamento attività"
-          viewAll={{ href: `/attivita${q}`, label: "Tutte" }}
-          contentClassName="p-0"
-        >
-          {siteActivities.length === 0 ? (
-            <EmptyState compact title="Nessuna attività aperta" />
-          ) : (
-            <ul className="divide-y">
-              {siteActivities.slice(0, 6).map((a) => {
-                const overdue = isPastDate(a.dueDate, now);
-                return (
-                  <li key={a.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-sm font-medium">{a.title}</p>
-                        {a.priority === "urgente" && <StatusBadge def={PRIORITY.urgente} dot={false} />}
-                      </div>
-                      <p className={cn("mt-0.5 text-xs", overdue ? "font-medium text-danger" : "text-muted-foreground")}>
-                        {a.progress}% · scadenza {formatDate(a.dueDate)}
-                        {overdue ? " (in ritardo)" : ""}
-                      </p>
-                      <ProgressBar value={a.progress} className="mt-1.5" tone={a.status === "bloccata" ? "danger" : "navy"} label={`Avanzamento ${a.title}`} />
-                    </div>
-                    {can("activities.update") && <ActivityProgressDialog activity={a} trigger={<Button variant="outline">Aggiorna</Button>} />}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </SectionCard>
-
-        <SectionCard
-          title="Materiali necessari"
-          description="Richiesti e approvati, non ancora arrivati in cantiere"
-          viewAll={{ href: "/richieste", label: "Richieste" }}
-          contentClassName="p-0"
-        >
-          {needed.length === 0 && waiting.length === 0 ? (
-            <EmptyState compact title="Nessun materiale in arrivo" />
-          ) : (
-            <ul className="divide-y">
-              {waiting.map((r) => (
-                <li key={r.id}>
-                  <Link href={`/richieste/${r.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
-                    <PackagePlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{r.number} · in attesa di approvazione</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {r.items.length} {r.items.length === 1 ? "prodotto" : "prodotti"} · serve entro {formatDate(r.neededBy)}
-                      </span>
-                    </span>
-                    <StatusBadge def={REQUEST_STATUS[r.status]} />
-                  </Link>
-                </li>
-              ))}
-              {needed.slice(0, 6).map(({ request: r, item, missing }) => {
-                const p = productOf(item.productId);
-                return (
-                  <li key={item.id}>
-                    <Link href={`/richieste/${r.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm">{p?.name ?? "Prodotto"}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {r.number} · serve entro {formatDate(r.neededBy)}
-                        </span>
-                      </span>
-                      <span className="tabular shrink-0 text-sm font-semibold">{p ? formatQty(missing, p.unit) : missing}</span>
-                      <StatusBadge def={REQUEST_STATUS[r.status]} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </SectionCard>
-
-        {can("reports.create") && (
-          <SectionCard
-            title="Rapportini"
-            description={toFix.length ? `${toFix.length} da completare o correggere` : "Ultimi rapportini del cantiere"}
-            viewAll={{ href: "/rapportini", label: "Tutti" }}
-            contentClassName="p-0"
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
+          <HomeCard
+            title="Problemi da risolvere"
+            description="Attività bloccate e segnalazioni aperte del cantiere"
+            descriptionOnPhone={false}
+            viewAll={{ href: "/segnalazioni", label: "Segnalazioni", srLabel: "elenco completo" }}
           >
-            {reports.length === 0 ? (
-              <EmptyState compact title="Nessun rapportino" />
+            {blocked.length === 0 && openIssues.length === 0 ? (
+              <AllClear title="Nessun blocco né segnalazione aperta" />
+            ) : (
+              <>
+                {blocked.length > 0 && (
+                  <div>
+                    <GroupHeading id="pr-bloccate" tone="danger" count={blocked.length}>Attività bloccate</GroupHeading>
+                    <ul className="divide-y">
+                      {blocked.slice(0, WIDE).map((a, i) => (
+                        <HomeRow
+                          key={a.id}
+                          className={previewRowClass(i)}
+                          href={`/attivita?attivita=${a.id}`}
+                          leading={<Ban className="size-4 text-danger" aria-hidden />}
+                          title={a.title}
+                          meta={<>{isPastDate(a.dueDate, now) ? <span className="font-medium text-danger">In ritardo dal <Code>{formatDate(a.dueDate)}</Code></span> : <>Scadenza <Code>{formatDate(a.dueDate)}</Code></>} · {a.progress}% · {employeeName(db, a.assigneeId)}</>}
+                        />
+                      ))}
+                    </ul>
+                    <PreviewMore href={`/attivita${q}&stato=bloccata`} label="Tutte le bloccate" count={blocked.length} />
+                  </div>
+                )}
+                {openIssues.length > 0 && (
+                  <div>
+                    <GroupHeading id="pr-segnalazioni" tone={openIssues.some((i) => i.severity === "alta") ? "danger" : "warning"} count={openIssues.length}>Segnalazioni aperte</GroupHeading>
+                    <ul className="divide-y">
+                      {openIssues.slice(0, WIDE).map((issue, i) => (
+                        <HomeRow
+                          key={issue.id}
+                          className={previewRowClass(i)}
+                          href="/segnalazioni"
+                          leading={<TriangleAlert className={cn("size-4", issue.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />}
+                          title={issue.title}
+                          meta={<>Aperta {formatRelative(issue.createdAt, now)}</>}
+                          trailing={<><SrPrefix>Gravità</SrPrefix><StatusBadge def={ISSUE_SEVERITY[issue.severity]} /></>}
+                        />
+                      ))}
+                    </ul>
+                    <PreviewMore href="/segnalazioni" label="Tutte le segnalazioni aperte" count={openIssues.length} />
+                  </div>
+                )}
+              </>
+            )}
+          </HomeCard>
+
+          <HomeCard
+            title="Attività del cantiere"
+            description={blocked.length ? "Divise per scadenza. Le bloccate sono in «Problemi da risolvere»" : "Non completate, divise per scadenza"}
+            viewAll={{ href: `/attivita${q}`, label: "Attività", srLabel: "elenco completo del cantiere" }}
+          >
+            {open.length === blocked.length ? (
+              <AllClear title={open.length === 0 ? "Nessuna attività aperta" : "Nessun'altra attività aperta"} />
+            ) : (
+              <>
+                {byTiming.in_ritardo.length > 0 && (
+                  <div>
+                    <GroupHeading id="att-ritardo" tone="danger" count={byTiming.in_ritardo.length}>In ritardo</GroupHeading>
+                    <ul className="divide-y">{byTiming.in_ritardo.slice(0, WIDE).map((a, i) => activityRow(a, "in_ritardo", i))}</ul>
+                    <PreviewMore href={`/attivita${q}&scadute=1`} label="Tutte le attività in ritardo" count={byTiming.in_ritardo.length} />
+                  </div>
+                )}
+                <div>
+                  <GroupHeading id="att-oggi" tone="info" count={byTiming.oggi.length}>Oggi</GroupHeading>
+                  {byTiming.oggi.length === 0 ? (
+                    <p className={cn("px-4 py-3 md:px-5", SECONDARY)}>Nessuna attività in corso o da iniziare oggi.</p>
+                  ) : (
+                    <>
+                      <ul className="divide-y">{byTiming.oggi.slice(0, WIDE).map((a, i) => activityRow(a, "oggi", i))}</ul>
+                      <PreviewMore href={`/attivita${q}`} label="Tutte le attività di oggi" count={byTiming.oggi.length} />
+                    </>
+                  )}
+                </div>
+                {byTiming.in_programma.length > 0 && (
+                  <div>
+                    <GroupHeading id="att-programma" count={byTiming.in_programma.length}>In programma</GroupHeading>
+                    <ul className="divide-y">{byTiming.in_programma.slice(0, 2).map((a, i) => activityRow(a, "in_programma", i, 1))}</ul>
+                    <PreviewMore href={`/attivita${q}`} label="Tutte le attività in programma" count={byTiming.in_programma.length} phone={1} wide={2} />
+                  </div>
+                )}
+              </>
+            )}
+          </HomeCard>
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          {can("reports.create") && (
+            <HomeCard title="Da verificare" description="Lavori degli operai e rapportini da sistemare">
+              {workPending.length === 0 && toFix.length === 0 ? (
+                <AllClear title="Niente da verificare" hint="Nessun lavoro degli operai in attesa e nessun rapportino da correggere." />
+              ) : (
+                <>
+                  {workPending.length > 0 && (
+                    <div>
+                      <GroupHeading id="ver-lavori" count={workPending.length}>Lavori degli operai</GroupHeading>
+                      <ul className="divide-y">
+                        {workPending.slice(0, WIDE).map((w, i) => (
+                          <HomeRow
+                            key={w.id}
+                            className={previewRowClass(i)}
+                            href={`/lavori-operai/${w.id}`}
+                            title={db.activities.find((a) => a.id === w.activityId)?.title ?? "Lavoro registrato"}
+                            meta={<>{employeeName(db, w.employeeId)} · <Code>{formatDate(w.date)}</Code> · {w.hours.toLocaleString("it-IT")} h</>}
+                          />
+                        ))}
+                      </ul>
+                      <PreviewMore href={`/lavori-operai${q}`} label="Tutti i lavori da verificare" count={workPending.length} />
+                    </div>
+                  )}
+                  {toFix.length > 0 && (
+                    <div>
+                      <GroupHeading id="ver-rapportini" tone="warning" count={toFix.length}>Rapportini da completare o correggere</GroupHeading>
+                      <ul className="divide-y">
+                        {toFix.slice(0, WIDE).map((r, i) => (
+                          <HomeRow
+                            key={r.id}
+                            className={previewRowClass(i)}
+                            href={`/rapportini/${r.id}`}
+                            title={<><Code>{r.number}</Code> · <Code>{formatDate(r.date)}</Code></>}
+                            meta={r.status === "respinto" && r.rejectionReason ? r.rejectionReason : "Bozza non ancora inviata"}
+                            metaClassName={r.status === "respinto" ? "text-danger sm:text-danger" : undefined}
+                            trailing={<StatusBadge def={REPORT_STATUS[r.status]} />}
+                          />
+                        ))}
+                      </ul>
+                      <PreviewMore href={`/rapportini${q}`} label="Tutti i rapportini" count={toFix.length} />
+                    </div>
+                  )}
+                </>
+              )}
+            </HomeCard>
+          )}
+
+          {showMaterials && (
+            <HomeCard
+              title="Materiali del cantiere"
+              description="Richieste, consegne e scorte dei prodotti usati o richiesti qui"
+              descriptionOnPhone={false}
+              viewAll={can("requests.view") ? { href: `/richieste${q}`, label: "Richieste", srLabel: "elenco completo del cantiere" } : undefined}
+            >
+              {waiting.length === 0 && incoming.length === 0 && lowForSite.length === 0 ? (
+                <AllClear title="Nessun materiale in attesa" hint="Nessuna richiesta da approvare, consegna in arrivo o prodotto sotto scorta per questo cantiere." />
+              ) : (
+                <>
+                  {waiting.length > 0 && (
+                    <div>
+                      <GroupHeading id="mat-attesa" count={waiting.length}>In attesa di approvazione</GroupHeading>
+                      <ul className="divide-y">
+                        {waiting.slice(0, WIDE).map((r, i) => {
+                          const overdue = isPastDate(r.neededBy, now);
+                          return (
+                            <HomeRow
+                              key={r.id}
+                              className={previewRowClass(i)}
+                              href={`/richieste/${r.id}`}
+                              title={<Code>{r.number}</Code>}
+                              meta={<>{overdue ? <span className="font-medium text-danger">In ritardo: serviva entro il <Code>{formatDate(r.neededBy)}</Code></span> : <>Serve entro il <Code>{formatDate(r.neededBy)}</Code></>} · {plural(r.items.length, "prodotto", "prodotti")}</>}
+                              trailing={<><SrPrefix>Priorità</SrPrefix><StatusBadge def={PRIORITY[r.priority]} /></>}
+                            />
+                          );
+                        })}
+                      </ul>
+                      <PreviewMore href={`/richieste${q}`} label="Tutte le richieste del cantiere" count={waiting.length} />
+                    </div>
+                  )}
+                  {incoming.length > 0 && (
+                    <div>
+                      <GroupHeading id="mat-arrivo" count={incoming.length}>Da consegnare in cantiere</GroupHeading>
+                      <ul className="divide-y">
+                        {incoming.slice(0, WIDE).map(({ request: r, item, missing }, i) => {
+                          const p = productOf(item.productId);
+                          return (
+                            <HomeRow
+                              key={item.id}
+                              className={previewRowClass(i)}
+                              href={`/richieste/${r.id}`}
+                              title={p?.name ?? "Prodotto"}
+                              meta={<><Code>{r.number}</Code> · {REQUEST_STATUS[r.status].label} · serve entro il <Code>{formatDate(r.neededBy)}</Code></>}
+                              trailing={<span className="tabular text-sm font-semibold whitespace-nowrap">{p ? formatQty(missing, p.unit) : missing}</span>}
+                            />
+                          );
+                        })}
+                      </ul>
+                      <PreviewMore href={`/richieste${q}`} label="Tutti i materiali da consegnare" count={incoming.length} />
+                    </div>
+                  )}
+                  {lowForSite.length > 0 && (
+                    <div>
+                      <GroupHeading id="mat-scorta" tone="warning" count={lowForSite.length}>Sotto scorta in magazzino</GroupHeading>
+                      <ul className="divide-y">
+                        {lowForSite.slice(0, WIDE).map(({ product, stock }, i) => (
+                          <HomeRow
+                            key={product.id}
+                            className={previewRowClass(i)}
+                            href={`/magazzino/${product.id}`}
+                            title={product.name}
+                            meta={<>Scorta minima <span className="whitespace-nowrap">{formatQty(product.minStock, product.unit)}</span></>}
+                            trailing={<span className="tabular text-sm font-semibold whitespace-nowrap text-warning">{formatQty(stock, product.unit)}</span>}
+                          />
+                        ))}
+                      </ul>
+                      <PreviewMore href="/magazzino?scorta=bassa" label="Tutti i prodotti sotto scorta" count={lowForSite.length} />
+                    </div>
+                  )}
+                </>
+              )}
+            </HomeCard>
+          )}
+
+          <HomeCard
+            title="Squadra"
+            description={todayReport ? `${plural(presentToday.size, "presente", "presenti")} secondo il rapportino di oggi` : "Le presenze si confermano nel rapportino di oggi"}
+          >
+            {crew.length === 0 ? (
+              <EmptyState compact title="Nessuna persona assegnata" />
             ) : (
               <ul className="divide-y">
-                {[...toFix, ...reports.filter((r) => !toFix.includes(r))].slice(0, 5).map((r) => (
-                  <li key={r.id}>
-                    <Link href={`/rapportini/${r.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
+                {crew.map((e) => {
+                  const present = presentToday.has(e.id);
+                  return (
+                    <li key={e.id} className="flex min-h-13 items-center gap-3 px-4 py-2.5 md:px-5">
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">
-                          {r.number} · {formatDate(r.date)}
-                        </span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {r.workers.length} {r.workers.length === 1 ? "presente" : "presenti"}
-                          {r.status === "respinto" && r.rejectionReason ? ` · ${r.rejectionReason}` : ""}
-                        </span>
+                        <span className="block text-sm leading-5 font-medium break-words">{e.firstName} {e.lastName}</span>
+                        <span className={cn("block", SECONDARY)}>{e.jobTitle}</span>
                       </span>
-                      <StatusBadge def={REPORT_STATUS[r.status]} />
-                    </Link>
-                  </li>
-                ))}
+                      {e.status !== "attivo" ? (
+                        <StatusBadge def={EMPLOYEE_STATUS[e.status]} />
+                      ) : todayReport ? (
+                        <StatusBadge label={present ? "Presente" : "Non registrato"} tone={present ? "success" : "neutral"} />
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             )}
-          </SectionCard>
-        )}
-
-        <SectionCard
-          title="Segnalazioni aperte"
-          viewAll={{ href: "/segnalazioni", label: "Segnalazioni" }}
-          contentClassName="p-0"
-        >
-          {openIssues.length === 0 ? (
-            <EmptyState compact title="Nessuna segnalazione aperta" />
-          ) : (
-            <ul className="divide-y">
-              {openIssues.map((i) => (
-                <li key={i.id}>
-                  <Link href="/segnalazioni" className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-5">
-                    <TriangleAlert className={cn("size-4 shrink-0", i.severity === "alta" ? "text-danger" : "text-warning")} aria-hidden />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{i.title}</span>
-                      <span className="block text-xs text-muted-foreground">{formatRelative(i.createdAt, now)}</span>
-                    </span>
-                    <StatusBadge def={ISSUE_SEVERITY[i.severity]} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SectionCard>
-      </div>
-
-      <div className="mt-4">
-        <ActivityCalendar db={db} now={now} siteIds={new Set([site.id])} />
+          </HomeCard>
+        </div>
       </div>
     </>
   );
