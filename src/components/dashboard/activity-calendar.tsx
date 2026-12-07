@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, TriangleAlert } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import type { Activity, DemoDatabase, ID } from "@/types/domain";
 import { toISODate } from "@/lib/utils/dates";
@@ -11,6 +11,17 @@ import { cn } from "@/lib/utils";
 interface CalendarEvent {
   activity: Activity;
   kind: "inizio" | "scadenza";
+}
+
+/**
+ * Come si presenta un evento: bordo colorato, simbolo e parola insieme, così lo stato
+ * si capisce anche senza distinguere i colori. La soglia dell'80% è quella già usata dal calendario.
+ */
+function eventLook(a: Activity, kind: CalendarEvent["kind"]) {
+  if (kind === "inizio") return { border: "border-l-info", icon: CalendarPlus, iconClass: "text-info", label: "Inizio" };
+  return a.progress < 80
+    ? { border: "border-l-danger", icon: TriangleAlert, iconClass: "text-danger", label: `Scadenza a rischio · ${a.progress}%` }
+    : { border: "border-l-warning", icon: CalendarClock, iconClass: "text-warning", label: `Scadenza · ${a.progress}%` };
 }
 
 /**
@@ -38,7 +49,10 @@ export function ActivityCalendar({ db, now, siteIds, days = 7 }: { db: DemoDatab
       title="Calendario attività"
       description={total ? `${total} tra inizi e scadenze nei prossimi ${days} giorni` : `Nessun inizio o scadenza nei prossimi ${days} giorni`}
       action={
-        <Link href="/scadenze" className="inline-flex min-h-8 items-center gap-1 rounded px-1 text-[0.8125rem] font-medium text-muted-foreground-strong hover:text-foreground">
+        <Link
+          href="/scadenze"
+          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-[0.8125rem] font-medium text-muted-foreground-strong outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
+        >
           <CalendarDays className="size-4" aria-hidden /> Scadenze documenti
         </Link>
       }
@@ -55,22 +69,28 @@ export function ActivityCalendar({ db, now, siteIds, days = 7 }: { db: DemoDatab
               <p className="mt-2 text-xs text-muted-foreground">—</p>
             ) : (
               <ul className="mt-2 space-y-1.5">
-                {events.map(({ activity: a, kind }) => (
-                  <li key={`${a.id}-${kind}`}>
-                    <Link
-                      href={`/attivita?cantiere=${a.siteId}`}
-                      className={cn(
-                        "block rounded-md border-l-[3px] bg-muted/40 px-2 py-1.5 text-xs hover:bg-muted",
-                        kind === "scadenza" ? (a.progress < 80 ? "border-l-danger" : "border-l-warning") : "border-l-info",
-                      )}
-                    >
-                      <span className="block font-medium text-foreground xl:line-clamp-2">{a.title}</span>
-                      <span className="block truncate text-muted-foreground">
-                        {kind === "scadenza" ? `Scadenza · ${a.progress}%` : "Inizio"} · {siteName(a.siteId)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                {events.map(({ activity: a, kind }) => {
+                  const look = eventLook(a, kind);
+                  const Icon = look.icon;
+                  return (
+                    <li key={`${a.id}-${kind}`}>
+                      <Link
+                        href={`/attivita?cantiere=${a.siteId}`}
+                        className={cn(
+                          "block rounded-md border-l-[3px] bg-muted/40 px-2 py-1.5 text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                          look.border,
+                        )}
+                      >
+                        <span className="block font-medium break-words text-foreground">{a.title}</span>
+                        <span className={cn("mt-0.5 flex items-center gap-1 font-medium", look.iconClass)}>
+                          <Icon className="size-3.5 shrink-0" aria-hidden />
+                          {look.label}
+                        </span>
+                        <span className="block break-words text-muted-foreground">{siteName(a.siteId)}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </li>

@@ -50,6 +50,9 @@ function DemoBanner() {
  * altezza 64px, safe area inferiore. "Altro" apre il menu completo. La voce `accent`
  * (es. "Registra" per l'operaio) è resa come pulsante principale.
  */
+/** Box dell'icona: alto quanto la pastiglia di «Registra» (h-9), così tutte le etichette stanno sulla stessa linea. */
+const ICON_BOX = "flex h-9 shrink-0 items-center justify-center";
+
 function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const pathname = usePathname();
   const items = useMobileNav();
@@ -67,7 +70,9 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
             return (
               <li key="menu">
                 <button type="button" onClick={onOpenMenu} className={cn(base, "font-medium text-muted-foreground active:bg-muted/60")} aria-haspopup="dialog">
-                  <Icon className="size-[1.375rem]" aria-hidden />
+                  <span className={ICON_BOX}>
+                    <Icon className="size-[1.375rem]" aria-hidden />
+                  </span>
                   {i.label}
                 </button>
               </li>
@@ -81,7 +86,7 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
                 <Link href={i.href} className={cn(base, "font-semibold text-navy")} aria-current={active ? "page" : undefined}>
                   <span
                     className={cn(
-                      "flex h-9 w-14 items-center justify-center rounded-lg bg-navy text-amber shadow-xs transition-colors active:bg-navy-2",
+                      "flex h-9 w-14 shrink-0 items-center justify-center rounded-lg bg-navy text-amber shadow-xs transition-colors active:bg-navy-2",
                       active && "ring-2 ring-amber ring-offset-2 ring-offset-card",
                     )}
                   >
@@ -100,7 +105,7 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
                 aria-current={active ? "page" : undefined}
               >
                 {active && <span className="absolute inset-x-4 top-0 h-[3px] rounded-b bg-amber" aria-hidden />}
-                <span className="relative">
+                <span className={cn(ICON_BOX, "relative")}>
                   <Icon className="size-[1.375rem]" aria-hidden strokeWidth={active ? 2.25 : 2} />
                   {count > 0 && (
                     <span className="tabular absolute -top-2 -right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-xs leading-none font-semibold text-navy ring-2 ring-card">

@@ -93,7 +93,7 @@ export function DemoTour() {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
 
   const steps: Step[] = [
-    { title: "Home del titolare", text: "Indicatori calcolati sui dati, cantieri con criticità, prodotti sotto scorta e ultime attività: ogni riquadro apre il dettaglio.", href: "/dashboard", path: "/dashboard", key: "/dashboard", onVisit: true },
+    { title: "Home del titolare", text: "Prima le decisioni da prendere (richieste, rapportini, lavori degli operai), poi cantieri da seguire, attività ferme o in ritardo e prodotti sotto scorta: ogni riga apre il dettaglio.", href: "/dashboard", path: "/dashboard", key: "/dashboard", onVisit: true },
     { title: "Elenco cantieri", text: "Ricerca, filtri per stato e ordinamento. Da qui crei un nuovo cantiere.", href: "/cantieri", path: "/cantieri", key: "/cantieri", onVisit: true },
     ...(villa ? [{ title: villa.name, text: "Scheda cantiere: avanzamento, costi rispetto al budget, squadra, rapportini, materiali e cronologia.", href: `/cantieri/${villa.id}`, path: `/cantieri/${villa.id}`, key: `/cantieri/${villa.id}`, onVisit: true }] : []),
     ...(villa ? [{ title: "Compila un rapportino", text: `Squadra, ore e lavorazioni. Nei materiali aggiungi 5 sacchi di ${cement?.name ?? "cemento"} con provenienza «Dal magazzino» e premi «Invia rapportino». Il passo si completa solo quando l'invio riesce.`, href: `/rapportini/nuovo?cantiere=${villa.id}`, path: "/rapportini/nuovo", key: DEMO_STEP_REPORT_SENT, onVisit: false }] : []),
