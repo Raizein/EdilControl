@@ -104,3 +104,85 @@ In sintesi:
 
 Prima di usare dati reali bisogna completare l'autenticazione e l'adattatore Supabase
 (vedi "Lavoro restante" nella documentazione di architettura).
+info nuovo aggiornamento, piano d'azione per sopralluogi: 
+n1. sopralluogo e preventivo dati da prendere: posizione(locazione cantiere), risorse umane(nr. operai), materiali mezzi, costi e tempistiche(stima). input output
+disporre. un reparto sopralluogo per realizzazione poi di un eventuale preventivo, se ne occupa il responsabile(capo cantiere) che dovrà fornire Piu informazioni possibili, per poter poi realizzare un progetto, con attività del cantiere(pavimento, pittura, cartongesso cucina, rifare balconata/facciata etc.) , e fornire un preventivo al cliente compito che non sarà del capocantiere ma serviranno i dati del capo cantiere presi durante il sopralluogo misure particolari, planimetria le stime su tempi, costi e materiali. possibilità di aggiunte fotografiche, e possibilità di fare un audio che poi viene trascritto per bene
+
+CAPOCANTIERE (in cantiere, da telefono)        TITOLARE / UFFICIO
+───────────────────────────────────────        ─────────────────────────────────
+1. Crea il sopralluogo (bozza)
+2. Posizione, cliente, accessi
+3. Lavorazioni con misure, materiali,
+   ore e foto
+4. Planimetria e foto generali
+5. Note vocali → trascrizione
+6. Squadra, mezzi, tempi, costi stimati
+7. "Invia all'ufficio" ─────────────────►      8. Rivede (o rimanda in bozza con una nota)
+                                               9. "Crea preventivo" dal sopralluogo
+                                              10. Prezzi, ricarico, IVA → "Scarica PDF"
+                                              ─────────── fine del perimetro dell'app ───────────
+                                              (invio al cliente, accettazione, apertura del
+                                               cantiere: fuori, via email; il cantiere si crea
+                                               a mano con "Nuovo cantiere" come oggi)
+
+Fase	Contenuto
+1	Tipi, migrazione 2→3, seed, permessi, servizi sopralluogo con test
+2	Procedura a passi su telefono e scheda sopralluogo, con foto e planimetrie
+3	Note vocali: registrazione, archiviazione, trascrizione
+4	Preventivo: generazione dal sopralluogo, modifica, definitivo, revisioni, PDF
+5	Migrazione Supabase (senza la RPC di conversione), RLS, db:verify
+6	Navigazione, elementi in home, notifica "sopralluogo inviato"
+
+
+
+Chi compila il preventivo: solo il titolare o un nuovo ruolo "ufficio"?
+Il capocantiere vede i costi stimati?
+Il prezzo è costo + ricarico, oppure serve un listino lavorazioni?
+Va bene la trascrizione su Cloudflare?
+Servono sopralluoghi su un cantiere già esistente?
+
+
+ il capo cantiere prepara il il preventivo, che deve essere accettato poi dal reparto di produzione, il passaggio è ( teorico perché prima del sopralluogo avviene tutto al di fuori,: cliente invia richiesta- reparto commerciale che verifica se serve un sopralluogo ecc o dati particolari- reaprto produttivo, che assegna il lavoro a un capo cantiere,  che va a  fare il sopraluogo sapendo già alcuni dati ovvero quelli forniti dal cliente  nella primka domanda, va a fare il delle stime,e realizza una prima bozza di preventivo, passa tutto al ufficio tecnico che si occupa di sistemare il progetto , presenta ikl progetto al ufficio produttivo, che valida il progetto e organizza tutte le attività del progetto quindi balcone, rifare il pavimento, etc. e infine passa tutto al ufficio commerciale che si occupa di di finalizzare il preventivo da dare la cliente
+
+
+
+FUORI DALL'APP (per ora)                  NELL'APP (adesso)                          PIÙ AVANTI
+───────────────────────                   ─────────────────────────────              ─────────────────────
+Cliente → richiesta                       Capocantiere:                              Ufficio tecnico: sistema il progetto
+Commerciale → serve sopralluogo?   ──►    • sopralluogo (dati del cliente       ──►  Produzione: valida, organizza attività
+Produzione → assegna capocantiere           già noti + rilievo sul posto)            Commerciale: preventivo finale al cliente
+                                          • stime di risorse, tempi, costi
+                                          • prima bozza di preventivo
+                                          • "Invia all'ufficio tecnico"
+
+(gni passo si salva in bozza da solo: si può interrompere in cantiere e riprendere dopo.)
+
+Procedura a passi del capocantiere
+Passo	Contenuto
+1. Richiesta	Dati già noti: cliente, contatti, indirizzo, testo della richiesta del cliente, dati particolari segnalati da commerciale o produzione, data del sopralluogo
+2. Posizione e accessi	GPS ("Usa la mia posizione"), piano, ascensore, ZTL, condominio, occupazione suolo, ponteggio necessario
+3. Lavorazioni	Per ognuna (pavimento, pittura, cartongesso, cucina, balcone, facciata…): zona, misure, materiali, ore stimate, foto, note vocali
+4. Planimetria e foto	Planimetria (immagine o PDF) e foto generali
+5. Risorse e tempi	N. operai, mezzi (da anagrafica o a noleggio) con giorni di utilizzo, data di inizio possibile, durata
+6. Bozza di preventivo	Costi calcolati in automatico e modificabili: materiali, manodopera, mezzi, voci extra (smaltimento, ponteggio, oneri sicurezza)
+7. Riepilogo e invio	Controllo dei dati mancanti, poi "Invia all'ufficio tecnico"
+
+
+Ruoli, finché non esistono gli uffici
+Capocantiere: crea, compila e invia i propri sopralluoghi. Vede i costi, perché la bozza la prepara lui.
+Titolare: vede tutti i sopralluoghi e può rimandarli "da integrare". Fa le veci dell'ufficio tecnico finché quel ruolo non esiste.
+Titolare, facoltativo: può creare un sopralluogo già con i dati della richiesta e assegnarlo a un capocantiere, che lo trova pronto.
+Operaio: nessun accesso.
+Cosa produce
+Scheda sopralluogo completa: posizione su mappa, lavorazioni con misure, galleria foto, planimetrie, note vocali con trascrizione.
+Bozza di preventivo stampabile / PDF per l'ufficio tecnico: costi per lavorazione e totali, tempi, risorse.
+
+
+Fasi
+Dominio:
+tipi, migrazione dei dati demo dalla versione 2 alla 3, sopralluoghi di esempio;
+
+Interfaccia: elenco, procedura a 7 passi per telefono, scheda, foto e planimetrie, voce di menu e scorciatoia nella home del capocantiere.
+Note vocali: registrazione salvata subito sul telefono, poi trascrizione. Se la trascrizione non è disponibile, il testo si scrive a mano.
+Bozza di preventivo: calcolo, stampa/PDF, invio all'ufficio tecnico con notifica.
+Supabase: tabelle, RLS e bucket per i file del sopralluogo.
