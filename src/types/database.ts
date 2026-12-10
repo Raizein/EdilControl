@@ -2987,6 +2987,10 @@ export type Database = {
         Args: { p_after_seq?: number };
         Returns: { movement_id: string; seq: number; unit_cost: number }[];
       };
+      people_directory: {
+        Args: Record<PropertyKey, never>;
+        Returns: { profile_id: string; employee_id: string; display_name: string; role: string }[];
+      };
       product_costs: {
         Args: Record<PropertyKey, never>;
         Returns: { product_id: string; unit_cost: number }[];

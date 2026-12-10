@@ -21,6 +21,7 @@ import {
   READ_TABLES,
   fromRows,
   type CostRows,
+  type PeopleRow,
   type ReadRow,
   type ReadRows,
   type ReadTable,
@@ -86,6 +87,7 @@ export class SupabaseDataRepository implements DataRepository {
   private rows: ReadRows | null = null;
   private costs: CostRows | null = null;
   private stockLevels: StockLevel[] = [];
+  private people: PeopleRow[] | null = null;
   private cursor: SupabaseCursor | null = null;
 
   /**
@@ -104,15 +106,17 @@ export class SupabaseDataRepository implements DataRepository {
 
   /** Lettura completa: tutte le tabelle visibili, le giacenze e (titolare) i costi, in parallelo. */
   async load(): Promise<LoadResult> {
-    const [tables, incremental, stockLevels, costs] = await Promise.all([
+    const [tables, incremental, stockLevels, costs, people] = await Promise.all([
       this.readTables(FULL_TABLES),
       this.readTables(INCREMENTAL_TABLES),
       this.readStockLevels(),
       this.isAdmin ? this.readAllCosts() : Promise.resolve(null),
+      this.readPeople(),
     ]);
     this.rows = { ...tables, ...incremental } as ReadRows;
     this.stockLevels = stockLevels;
     this.costs = costs;
+    this.people = people;
     this.cursor = this.buildCursor(this.rows);
     return { status: "ok", db: this.compose() };
   }
@@ -136,13 +140,15 @@ export class SupabaseDataRepository implements DataRepository {
     const full = kind === "completo";
     // Dopo una scrittura: si rileggono anche le tabelle che la scrittura ha toccato (le incrementali lo sono già).
     const extra = FULL_TABLES.filter((t) => extraTables.includes(t));
-    const [tables, productCosts, employeeCosts, siteFinancials, equipmentCosts] = await Promise.all([
+    const [tables, productCosts, employeeCosts, siteFinancials, equipmentCosts, people] = await Promise.all([
       full ? this.readTables(FULL_TABLES) : extra.length ? this.readTables(extra) : Promise.resolve(null),
       (full || extra.includes("products")) && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
       full && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
       (full || extra.includes("sites")) && this.isAdmin ? this.readSiteFinancials() : Promise.resolve(null),
       (full || extra.includes("equipment")) && this.isAdmin ? this.readEquipmentCosts() : Promise.resolve(null),
+      full || extra.includes("profiles") || extra.includes("employees") ? this.readPeople() : Promise.resolve(undefined),
     ]);
+    if (people !== undefined) this.people = people;
     const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
     const scopeChanged = full && scopeOf(nextRows) !== cursor.scope;
 
@@ -174,7 +180,7 @@ export class SupabaseDataRepository implements DataRepository {
 
   private compose(): DemoDatabase {
     if (!this.rows) throw new Error("Dati non caricati");
-    return fromRows(this.rows, { loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels });
+    return fromRows(this.rows, { loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels, people: this.people });
   }
 
   private buildCursor(rows: ReadRows): SupabaseCursor {
@@ -270,6 +276,31 @@ export class SupabaseDataRepository implements DataRepository {
     return fetchAllPages<CostRows["equipment"][number]>("costi dei mezzi", (from, to) =>
       this.client.rpc("equipment_costs").order("equipment_id").range(from, to),
     );
+  }
+
+  /**
+   * Nomi dell'organizzazione (`people_directory()`, migrazione 0010). Se la funzione non esiste ancora sul server
+   * (PGRST202, migrazione non applicata) l'app continua senza elenco dei nomi e lo segnala in console; ogni altro
+   * errore fa fallire la lettura come per le tabelle.
+   */
+  private async readPeople(): Promise<PeopleRow[] | null> {
+    try {
+      return await fetchAllPages<PeopleRow>("elenco dei nomi", (from, to) =>
+        this.client
+          .rpc("people_directory")
+          .order("profile_id", { ascending: true, nullsFirst: false })
+          .order("employee_id", { ascending: true })
+          .range(from, to),
+      );
+    } catch (e) {
+      const code = e instanceof SupabaseLoadError ? (e.cause as { code?: unknown } | undefined)?.code : undefined;
+      if (code !== "PGRST202") throw e;
+      console.warn(
+        "[EDILCONTROL] people_directory() non disponibile sul database (PGRST202): migrazione 0010 non applicata? " +
+          "I nomi di colleghi e autori potrebbero comparire come «Utente sconosciuto».",
+      );
+      return null;
+    }
   }
 
   private async readAllCosts(): Promise<CostRows> {
@@ -394,6 +425,8 @@ export function supabaseCommands(client: Client) {
     movementCosts: (afterSeq = 0) => client.rpc("movement_costs", { p_after_seq: afterSeq }),
     employeeCosts: () => client.rpc("employee_costs"),
     siteFinancials: () => client.rpc("site_financials"),
+    /** Nomi dell'organizzazione: solo profile_id, employee_id, display_name, role. */
+    peopleDirectory: () => client.rpc("people_directory"),
     equipmentCosts: () => client.rpc("equipment_costs"),
     submitDailyReport: (reportId: string) =>
       client.rpc("submit_daily_report", { p_report: reportId }),

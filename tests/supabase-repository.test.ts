@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createDemoDatabase } from "@/lib/seed/demo-seed";
 import { FULL_TABLES, PAGE_SIZE, SupabaseDataRepository, SupabaseLoadError, SupabaseWriter } from "@/repositories/supabase/supabase-repository";
@@ -6,6 +6,7 @@ import { NETWORK_ERROR, RemoteWriteError } from "@/repositories/supabase/server-
 import type { CostRows, ReadRows } from "@/repositories/supabase/mappers";
 import type { Database } from "@/types/database";
 import { seedToReadRows } from "./helpers/supabase-rows";
+import { employeeName, userName } from "@/lib/domain/core";
 
 type Row = Record<string, unknown>;
 
@@ -20,7 +21,7 @@ interface Call {
  * Client Supabase finto: tabelle e funzioni in memoria, con i soli metodi usati dal repository
  * (`select`, `gt`, `or`, `order`, `range`). Registra ogni lettura.
  */
-function fakeClient(data: { tables: Record<string, Row[]>; rpc: Record<string, (args: Row) => Row[]>; failOn?: string }) {
+function fakeClient(data: { tables: Record<string, Row[]>; rpc: Record<string, (args: Row) => Row[]>; failOn?: string; failCode?: string }) {
   const calls: Call[] = [];
   const builder = (source: string, rows: () => Row[], columns?: string) => {
     const call: Call = { source, columns, filters: [] };
@@ -47,7 +48,7 @@ function fakeClient(data: { tables: Record<string, Row[]>; rpc: Record<string, (
       range(from: number, to: number) {
         call.range = [from, to];
         calls.push(call);
-        if (data.failOn === source) return Promise.resolve({ data: null, error: { message: "permission denied for table " + source } });
+        if (data.failOn === source) return Promise.resolve({ data: null, error: { message: "permission denied for table " + source, code: data.failCode } });
         let list = rows().filter((r) => preds.every((p) => p(r)));
         list = [...list].sort((a, z) => {
           for (const c of orders) {
@@ -76,6 +77,12 @@ function dataset() {
     product_costs: () => c.products as unknown as Row[],
     employee_costs: () => c.employees as unknown as Row[],
     site_financials: () => c.sites as unknown as Row[],
+    people_directory: () => [
+      ...tables.profiles.map((p) => ({ profile_id: p.id, employee_id: p.employee_id, display_name: p.full_name, role: p.role })),
+      ...tables.employees
+        .filter((e) => !tables.profiles.some((p) => p.employee_id === e.id))
+        .map((e) => ({ profile_id: null, employee_id: e.id, display_name: `${e.first_name} ${e.last_name}`, role: null })),
+    ],
     equipment_costs: () => c.equipment as unknown as Row[],
     movement_costs: (args: Row) => c.movements.filter((m) => Number(m.seq) > Number(args.p_after_seq ?? 0)) as unknown as Row[],
   });
@@ -128,6 +135,47 @@ describe("SupabaseDataRepository: lettura", () => {
     expect(fake.calls.some((c) => c.source === "rpc:site_financials")).toBe(true);
     expect(fake.calls.some((c) => c.source === "rpc:equipment_costs")).toBe(false);
     expect(db.sites.find((s) => s.id === d.costs.sites[0].site_id)?.budget).toBe(123456);
+  });
+
+  it("0010: chi non è titolare legge solo il proprio profilo, i nomi degli altri arrivano da people_directory", async () => {
+    const d = dataset();
+    const own = d.tables.profiles.find((p) => p.role === "operaio")!;
+    const all = d.tables.profiles;
+    const tables = { ...d.tables, profiles: [own] };
+    const { client, calls } = fakeClient({ tables, rpc: { ...d.rpc, people_directory: () => d.rpc.people_directory() } });
+    const res = await new SupabaseDataRepository(client, "operaio").load();
+    if (res.status !== "ok") throw new Error("lettura non riuscita");
+    expect(calls.some((c) => c.source === "rpc:people_directory")).toBe(true);
+    expect(res.db.users).toHaveLength(1);
+    const admin = all.find((p) => p.role === "admin")!;
+    expect(userName(res.db, admin.id as string)).toBe(admin.full_name);
+    // Dipendente senza account e non leggibile da `employees` (qui tolto): nome dall'elenco.
+    const noAccount = d.tables.employees.find((e) => !all.some((p) => p.employee_id === e.id))!;
+    const db = { ...res.db, employees: [] };
+    expect(employeeName(db, noAccount.id as string)).toBe(`${noAccount.first_name} ${noAccount.last_name}`);
+    // Solo nomi e ruoli: nessuna email o telefono nell'elenco.
+    for (const p of res.db.people ?? []) expect(Object.keys(p).sort()).toEqual(["displayName", "employeeId", "profileId", "role"]);
+  });
+
+  it("0010 non applicata (PGRST202): lettura riuscita senza elenco dei nomi e avviso in console", async () => {
+    const d = dataset();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const { client } = fakeClient({ tables: d.tables, rpc: d.rpc, failOn: "rpc:people_directory", failCode: "PGRST202" });
+      const res = await new SupabaseDataRepository(client, "capocantiere").load();
+      if (res.status !== "ok") throw new Error("lettura non riuscita");
+      expect(res.db.people).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toMatch(/people_directory.*PGRST202/);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("people_directory: un errore diverso da PGRST202 fa fallire la lettura", async () => {
+    const d = dataset();
+    const { client } = fakeClient({ tables: d.tables, rpc: d.rpc, failOn: "rpc:people_directory", failCode: "42501" });
+    await expect(new SupabaseDataRepository(client, "capocantiere").load()).rejects.toBeInstanceOf(SupabaseLoadError);
   });
 
   it("un errore su una tabella fa fallire la lettura (mai dati parziali)", async () => {

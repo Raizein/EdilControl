@@ -857,6 +857,22 @@ export interface DemoDatabase {
    * (che per chi non è titolare sono solo una parte).
    */
   stockLevels?: StockLevel[];
+  /**
+   * Elenco dei nomi dell'organizzazione (`people_directory()`), solo in modalità Supabase. Chi non è titolare legge
+   * solo il proprio profilo: i nomi di colleghi, autori e responsabili arrivano da qui (`userName`, `employeeName`).
+   * Assente nella demo locale.
+   */
+  people?: PersonRef[];
+}
+
+/** Nome visibile di una persona: niente email, telefono, costi, stato o note. */
+export interface PersonRef {
+  /** Profilo (account); `null` per i dipendenti senza account. */
+  profileId: ID | null;
+  employeeId: ID | null;
+  displayName: string;
+  /** Ruolo del profilo; `null` per i dipendenti senza account. */
+  role: AppRole | null;
 }
 
 export interface StockLevel {

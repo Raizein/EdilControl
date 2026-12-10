@@ -12,6 +12,8 @@
  *   0009) non sono leggibili da `authenticated`; il titolare li legge con `product_costs()`, `movement_costs()`,
  *   `employee_costs()`, `site_financials()` ed `equipment_costs()`;
  * - un costo non leggibile diventa `null` nel dominio (valore assente), non 0;
+ * - chi non è titolare legge solo il proprio profilo (migrazione 0010): i nomi degli altri arrivano da
+ *   `people_directory()` in `DemoDatabase.people`;
  * - collezioni senza tabella (`workEntries`, chiusure dei residui) restano vuote o assenti.
  */
 import type { Database } from "@/types/database";
@@ -25,6 +27,7 @@ import type {
   Employee,
   MaterialRequest,
   Organization,
+  PersonRef,
   PhotoRecord,
   Product,
   PurchaseOrder,
@@ -384,6 +387,20 @@ export interface FromRowsContext {
   loadedAt: string;
   costs?: CostRows | null;
   stockLevels?: StockLevel[];
+  /** Righe di `people_directory()`; assente se la funzione non è disponibile. */
+  people?: PeopleRow[] | null;
+}
+
+/** Riga di `people_directory()` (migrazione 0010). */
+export interface PeopleRow {
+  profile_id: string | null;
+  employee_id: string | null;
+  display_name: string;
+  role: string | null;
+}
+
+export function personFromRow(r: PeopleRow): PersonRef {
+  return { profileId: r.profile_id, employeeId: r.employee_id, displayName: r.display_name, role: (r.role as AppRole | null) ?? null };
 }
 
 export const emptyReadRows = (): ReadRows =>
@@ -626,5 +643,6 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     // `document_counters` non è leggibile: la numerazione la assegna il server.
     counters: {},
     stockLevels: ctx.stockLevels,
+    people: ctx.people ? ctx.people.map(personFromRow) : undefined,
   };
 }
