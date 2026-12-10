@@ -14,7 +14,7 @@ import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog
 import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { ActivityProgressDialog } from "@/components/attivita/activity-progress-dialog";
 import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import { EMPLOYEE_STATUS, ISSUE_SEVERITY, PRIORITY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
+import { ISSUE_SEVERITY, PRIORITY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
 import { formatDate, formatDateLong, formatQty, formatRelative } from "@/lib/utils/format";
 import { isPastDate, todayISO } from "@/lib/utils/dates";
 import { REQUEST_AWAITING_DELIVERY, lowStockProducts, requestItemResidual, stockIndexOf } from "@/lib/domain/inventory";
@@ -37,6 +37,7 @@ import {
   previewRowClass,
   type ActivityTiming,
 } from "./home-parts";
+import { availabilityOf, employeeStatusDef } from "@/lib/domain/people";
 
 /** Riquadro azione rapida: grande, con descrizione, utilizzabile con i guanti. */
 export function ActionTile({ icon: Icon, label, description, primary }: { icon: typeof MapPin; label: string; description: string; primary?: boolean }) {
@@ -545,8 +546,8 @@ export function ForemanHome() {
                         <span className="block text-sm leading-5 font-medium break-words">{e.firstName} {e.lastName}</span>
                         <span className={cn("block", SECONDARY)}>{e.jobTitle}</span>
                       </span>
-                      {e.status !== "attivo" ? (
-                        <StatusBadge def={EMPLOYEE_STATUS[e.status]} />
+                      {availabilityOf(e) !== "attivo" ? (
+                        <StatusBadge def={employeeStatusDef(e)} />
                       ) : todayReport ? (
                         <StatusBadge label={present ? "Presente" : "Non registrato"} tone={present ? "success" : "neutral"} />
                       ) : null}

@@ -14,10 +14,11 @@ import { EmployeeFormDialog } from "./employee-form-dialog";
 import { useEmployeeScope } from "./use-employee-scope";
 import { useDb, usePermission } from "@/store/hooks";
 import { COUNTED_REPORT_STATUSES } from "@/lib/domain/metrics";
-import { EMPLOYEE_STATUS } from "@/config/labels";
+import { EMPLOYEE_AVAILABILITY, EMPLOYEE_STATUS } from "@/config/labels";
 import { inPeriod } from "@/lib/utils/dates";
 import { formatCurrency, formatNumber } from "@/lib/utils/format";
-import type { Employee, EmployeeStatus } from "@/types/domain";
+import type { Employee, EmployeeAvailability, EmployeeStatus } from "@/types/domain";
+import { availabilityOf, employeeStatusDef, matchesEmployeeStatus } from "@/lib/domain/people";
 
 const UNASSIGNED = "__unassigned__";
 
@@ -55,8 +56,14 @@ export function EmployeesList() {
     ...[...new Set(employees.map((e) => e.siteId).filter(Boolean) as string[])].map((id) => ({ value: id, label: siteName(id) })),
   ];
 
+  // Chi non è titolare (modalità Supabase) non legge lo stato: filtra per disponibilità.
+  const statusReadable = employees.length === 0 || employees.some((e) => e.status !== null);
+  const statusOptions = statusReadable
+    ? (Object.keys(EMPLOYEE_STATUS) as EmployeeStatus[]).map((s) => ({ value: s, label: EMPLOYEE_STATUS[s].label }))
+    : (Object.keys(EMPLOYEE_AVAILABILITY) as EmployeeAvailability[]).map((s) => ({ value: s, label: EMPLOYEE_AVAILABILITY[s].label }));
+
   const rows = employees.filter((e) => {
-    if (status !== ALL && e.status !== status) return false;
+    if (status !== ALL && !(statusReadable ? matchesEmployeeStatus(e, status as EmployeeStatus) : availabilityOf(e) === status)) return false;
     if (title !== ALL && e.jobTitle !== title) return false;
     if (site === UNASSIGNED && e.siteId) return false;
     if (site !== ALL && site !== UNASSIGNED && e.siteId !== site) return false;
@@ -67,8 +74,8 @@ export function EmployeesList() {
     return true;
   });
 
-  const active = employees.filter((e) => e.status === "attivo").length;
-  const assigned = employees.filter((e) => e.siteId && e.status !== "non_attivo").length;
+  const active = employees.filter((e) => availabilityOf(e) === "attivo").length;
+  const assigned = employees.filter((e) => e.siteId && availabilityOf(e) !== "non_attivo").length;
 
   const filters = [status, title, site].filter((v) => v !== ALL).length;
   const count = (n: number) => `${n} ${n === 1 ? "dipendente" : "dipendenti"}`;
@@ -99,7 +106,7 @@ export function EmployeesList() {
     ...(showCost
       ? [{ key: "cost", header: "Costo orario (stima)", align: "right" as const, sortValue: (e: Employee) => e.hourlyCost, cell: (e: Employee) => <span className="tabular">{formatCurrency(e.hourlyCost)}</span> }]
       : []),
-    { key: "status", header: "Stato", sortValue: (e) => e.status, cell: (e) => <StatusBadge def={EMPLOYEE_STATUS[e.status]} /> },
+    { key: "status", header: "Stato", sortValue: (e) => e.status ?? availabilityOf(e), cell: (e) => <StatusBadge def={employeeStatusDef(e)} /> },
   ];
 
   return (
@@ -130,7 +137,7 @@ export function EmployeesList() {
         summary={rows.length === employees.length ? count(employees.length) : `${rows.length} di ${count(employees.length)}`}
         resultCount={rows.length}
       >
-        <FilterSelect label="Stato" value={status} onChange={setStatus} options={(Object.keys(EMPLOYEE_STATUS) as EmployeeStatus[]).map((s) => ({ value: s, label: EMPLOYEE_STATUS[s].label }))} allLabel="Tutti gli stati" />
+        <FilterSelect label="Stato" value={status} onChange={setStatus} options={statusOptions} allLabel="Tutti gli stati" />
         {titles.length > 1 && <FilterSelect label="Mansione" value={title} onChange={setTitle} options={titles} allLabel="Tutte le mansioni" />}
         <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
       </FilterBar>
@@ -147,7 +154,7 @@ export function EmployeesList() {
               <p className="min-w-0 truncate text-sm font-semibold text-navy">
                 {e.firstName} {e.lastName}
               </p>
-              <StatusBadge def={EMPLOYEE_STATUS[e.status]} />
+              <StatusBadge def={employeeStatusDef(e)} />
             </div>
             <p className="truncate text-xs text-muted-foreground">
               {e.jobTitle} · {siteName(e.siteId)}

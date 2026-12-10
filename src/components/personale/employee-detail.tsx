@@ -16,10 +16,11 @@ import { useEmployeeScope } from "./use-employee-scope";
 import { useDb, usePermission } from "@/store/hooks";
 import { COUNTED_REPORT_STATUSES } from "@/lib/domain/metrics";
 import { userName } from "@/lib/domain/core";
-import { ACTIVITY_STATUS, EMPLOYEE_STATUS, ROLE_LABELS } from "@/config/labels";
+import { ACTIVITY_STATUS, ROLE_LABELS } from "@/config/labels";
 import { isPastDate } from "@/lib/utils/dates";
 import { formatCurrency, formatDate, formatNumber } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
+import { employeeStatusDef } from "@/lib/domain/people";
 
 const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 
@@ -81,7 +82,7 @@ export function EmployeeDetail({ id }: { id: string }) {
         title={`${employee.firstName} ${employee.lastName}`}
         meta={
           <>
-            <StatusBadge def={EMPLOYEE_STATUS[employee.status]} />
+            <StatusBadge def={employeeStatusDef(employee)} />
             <span className="text-muted-foreground">{employee.jobTitle}</span>
             {linkedUser && <span className="text-muted-foreground">· profilo demo: {ROLE_LABELS[linkedUser.role]}</span>}
           </>

@@ -683,6 +683,7 @@ export type Database = {
           notes: string;
           created_at: string;
           updated_at: string;
+          availability: string | null;
         };
         Insert: {
           id?: string;
@@ -700,6 +701,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           updated_at?: string;
+          availability?: string | null;
         };
         Update: {
           id?: string;
@@ -717,6 +719,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           updated_at?: string;
+          availability?: string | null;
         };
         Relationships: [
           {
@@ -2978,6 +2981,10 @@ export type Database = {
       employee_costs: {
         Args: Record<PropertyKey, never>;
         Returns: { employee_id: string; hourly_cost: number }[];
+      };
+      employee_private: {
+        Args: Record<PropertyKey, never>;
+        Returns: { employee_id: string; status: string; hire_date: string; notes: string }[];
       };
       equipment_costs: {
         Args: Record<PropertyKey, never>;

@@ -3,6 +3,7 @@ import { createDemoDatabase } from "@/lib/seed/demo-seed";
 import { COLUMNS, fromRows, READ_TABLES } from "@/repositories/supabase/mappers";
 import type { DemoDatabase } from "@/types/domain";
 import { seedToReadRows } from "./helpers/supabase-rows";
+import { availabilityFromStatus } from "@/lib/domain/people";
 
 const NOW = new Date("2026-12-10T09:00:00.000Z");
 const LOADED_AT = "2026-12-10T10:00:00.000Z";
@@ -19,6 +20,8 @@ function normalize(db: DemoDatabase): DemoDatabase {
     // Gli id dell'audit sono assegnati dal database (bigint) nell'ordine di inserimento.
     auditLogs: db.auditLogs.map((a, i) => ({ ...a, id: String(i + 1) })),
     movements: byId(db.movements),
+    // 0011: la disponibilità è una colonna generata dal server (attivo / assente / non_attivo).
+    employees: db.employees.map((e) => ({ ...e, availability: availabilityFromStatus(e.status!) })),
   };
 }
 
@@ -41,6 +44,9 @@ describe("Mapper Supabase: righe SQL ↔ dominio", () => {
     expect(COLUMNS.employees).not.toMatch(/hourly_cost/);
     // Migrazione 0009: dati economici di cantieri e mezzi
     expect(COLUMNS.sites).not.toMatch(/budget|contract_value/);
+    // Migrazione 0011: stato, data di assunzione e note dei dipendenti
+    expect(COLUMNS.employees).not.toMatch(/\bstatus\b|\bnotes\b|hire_date/);
+    expect(COLUMNS.employees).toMatch(/availability/);
     expect(COLUMNS.equipment).not.toMatch(/daily_cost/);
   });
 
@@ -55,6 +61,8 @@ describe("Mapper Supabase: righe SQL ↔ dominio", () => {
     expect(db.sites.every((s) => s.budget === null && s.contractValue === null)).toBe(true);
     expect(db.equipment.length).toBeGreaterThan(0);
     expect(db.equipment.every((e) => e.dailyCost === null)).toBe(true);
+    // 0011: niente stato, data di assunzione né note; solo la disponibilità
+    expect(db.employees.every((e) => e.status === null && e.notes === null && e.hireDate === "" && e.availability !== undefined)).toBe(true);
   });
 
   it("titolare: budget, importo contrattuale (null = non indicato) e costo giornaliero da site_financials ed equipment_costs", () => {

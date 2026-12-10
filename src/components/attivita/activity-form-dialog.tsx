@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import type { Activity, ActivityStatus, Priority } from "@/types/domain";
+import { assigneeOptions } from "@/lib/domain/people";
 
 const NONE = "__none__";
 
@@ -87,9 +88,11 @@ export function ActivityFormDialog({
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
   const siteId = useWatch({ control, name: "siteId" });
-  const employees = db.employees
-    .filter((emp) => emp.status !== "non_attivo")
-    .sort((a, b) => Number(b.siteId === siteId) - Number(a.siteId === siteId) || a.lastName.localeCompare(b.lastName));
+  // Solo chi lavora nel cantiere dell'attività o ne è il capocantiere: gli altri non la vedrebbero (0010).
+  // In modifica l'assegnatario attuale resta selezionabile anche se non rispetta più la regola.
+  const eligible = assigneeOptions(db, siteId);
+  const current = activity?.assigneeId && activity.siteId === siteId ? db.employees.find((emp) => emp.id === activity.assigneeId) : undefined;
+  const employees = current && !eligible.some((emp) => emp.id === current.id) ? [current, ...eligible] : eligible;
 
   const onSubmit = handleSubmit((values) => {
     const res = activity
@@ -156,7 +159,7 @@ export function ActivityFormDialog({
                       <SelectItem value={NONE}>Non assegnata</SelectItem>
                       {employees.map((emp) => (
                         <SelectItem key={emp.id} value={emp.id}>
-                          {emp.firstName} {emp.lastName} · {emp.jobTitle}{emp.siteId === siteId ? "" : " (altro cantiere)"}
+                          {emp.firstName} {emp.lastName} · {emp.jobTitle}{emp.siteId === siteId ? "" : " (capocantiere)"}
                         </SelectItem>
                       ))}
                     </SelectContent>

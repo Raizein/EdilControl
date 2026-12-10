@@ -5,6 +5,7 @@ import type {
   AppRole,
   DocumentCategory,
   DocumentStatus,
+  EmployeeAvailability,
   EmployeeStatus,
   EquipmentCategory,
   EquipmentStatus,
@@ -177,6 +178,13 @@ export const EMPLOYEE_STATUS: Record<EmployeeStatus, LabelDef> = {
   attivo: { label: "Attivo", tone: "success" },
   ferie: { label: "In ferie", tone: "info" },
   malattia: { label: "Assente", tone: "warning" },
+  non_attivo: { label: "Non attivo", tone: "neutral" },
+};
+
+/** Disponibilità (chi non è titolare non vede lo stato: ferie e malattia sono «Assente»). */
+export const EMPLOYEE_AVAILABILITY: Record<EmployeeAvailability, LabelDef> = {
+  attivo: { label: "Attivo", tone: "success" },
+  assente: { label: "Assente", tone: "warning" },
   non_attivo: { label: "Non attivo", tone: "neutral" },
 };
 

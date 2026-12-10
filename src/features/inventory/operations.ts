@@ -1,10 +1,11 @@
-import type { DemoDatabase, DemoUser, Employee, ID, StockOperation, StockOperationKind, Warehouse } from "@/types/domain";
+import type { DemoDatabase, DemoUser, ID, StockOperation, StockOperationKind, Warehouse } from "@/types/domain";
 import { stockOperationSchema, type StockOperationInput } from "@/lib/validation/schemas";
 import { type Action, DomainError, addAudit, assertCan, guard, iso, nextNumber, ok, roundQty } from "@/lib/domain/core";
 import { applyMovements, canUseTemporaryWarehouse, isPermanentWarehouse, isTemporaryWarehouse, siteReturnError, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { canAccessSite, stockOperationPermission } from "@/lib/permissions";
 import { STOCK_OPERATION_KIND } from "@/config/labels";
+import { availabilityOf, knownEmployee } from "@/lib/domain/people";
 
 /**
  * Operazioni di magazzino (testata + righe). Ogni riga diventa un movimento del tipo previsto per l'operazione;
@@ -81,11 +82,15 @@ function warehouseOrThrow(db: DemoDatabase, id: ID | null, what: string): Wareho
   return w;
 }
 
-function activeEmployee(db: DemoDatabase, id: ID): Employee {
-  const e = db.employees.find((x) => x.id === id);
-  if (!e) throw new DomainError("Dipendente non trovato: scegline uno dall'elenco.");
-  if (e.status === "non_attivo") throw new DomainError(`${e.firstName} ${e.lastName} non è attivo: scegli un'altra persona.`);
-  return e;
+/**
+ * Persona collegata all'operazione (responsabile del magazzino temporaneo, chi consuma o restituisce). Chi non è
+ * titolare legge solo il personale dei suoi cantieri: le persone di altri cantieri arrivano dall'elenco dei nomi e
+ * la loro attività la verifica il server (`_active_employee`).
+ */
+function activeEmployee(db: DemoDatabase, id: ID): void {
+  const known = knownEmployee(db, id);
+  if (!known) throw new DomainError("Dipendente non trovato: scegline uno dall'elenco.");
+  if (known.employee && availabilityOf(known.employee) === "non_attivo") throw new DomainError(`${known.name} non è attivo: scegli un'altra persona.`);
 }
 
 export { canUseTemporaryWarehouse };

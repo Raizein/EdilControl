@@ -16,6 +16,7 @@ import { createEquipment, updateEquipment } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import type { Equipment, EquipmentCategory, EquipmentStatus } from "@/types/domain";
+import { availabilityOf } from "@/lib/domain/people";
 
 const NONE = "__none__";
 
@@ -69,7 +70,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
   const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "completato" && s.status !== "archiviato");
-  const employees = db.employees.filter((x) => x.status !== "non_attivo");
+  const employees = db.employees.filter((x) => availabilityOf(x) !== "non_attivo");
   const siteId = useWatch({ control, name: "siteId" });
 
   const onSubmit = handleSubmit((values) => {
