@@ -417,8 +417,73 @@ Gira come `SECURITY DEFINER`, quindi rifà esplicitamente le regole della 0004:
 
 Verificata in `db:verify` (sezione «Rapportino salvato con save_daily_report»).
 
-Tutto ciò che non è in lista bianca risponde «Disponibile a breve». Restano fuori anche le foto e la coda
-offline (pacchetto 4b).
+Tutto ciò che non è in lista bianca risponde «Disponibile a breve». Restano fuori anche le foto.
+
+## 6quinquies. Coda offline (pacchetto 4b)
+
+In cantiere il telefono resta senza campo, la pagina si chiude, il token scade: nessuna operazione di magazzino o
+del rapportino deve andare persa o essere registrata due volte.
+
+**Cosa passa dalla coda.** Consumo in cantiere e scarico manuale (`register_stock_movement`), movimenti manuali e
+operazioni di magazzino (`register_stock_operation`), salvataggio e invio del rapportino (`save_daily_report`,
+`submit_daily_report_once`, migrazione 0012). Articoli, ricevimenti degli ordini e consegne delle richieste
+funzionano solo online, come nel pacchetto 4a.
+
+**Registro dei comandi** (`src/store/outbox/commands.ts`): nome del comando → funzione che lo invia. La coda conosce
+solo il nome e il payload, costruito quando l'operazione viene registrata (dopo una chiusura della pagina lo stato
+simulato non esiste più). Per togliere `register_stock_movement` (pacchetto 7) basta cambiare la sua riga lì e il
+comando di dominio in `remote-commands.ts`.
+
+**Archivio.** IndexedDB `edilcontrol-outbox`, separato da quello delle foto (`src/store/outbox/idb-storage.ts`):
+una voce per operazione con `operationKey`, comando, payload, `clientRecordedAt`, tentativi, ultimo errore e stato.
+Le voci appartengono a un utente (id profilo): le invia solo una sessione dello stesso utente. L'uscita dall'account
+non cancella la coda (chiede conferma se non è vuota); anche la chiusura della pagina chiede conferma. Alla prima
+registrazione si chiama `navigator.storage.persist()`; se il browser lo nega, la pagina «Invii in attesa» lo dice.
+
+**Ciclo di una voce** (`src/store/outbox/outbox.ts`):
+1. l'azione di dominio valida in locale, sui dati del server più le voci ancora in coda (due consumi senza campo
+   contano la stessa giacenza; l'invio di un rapportino si valida sulla bozza in coda). Questo stato serve solo a
+   validare: non si mostra mai;
+2. la voce si scrive in IndexedDB **prima** di chiamare il server;
+3. invio con la stessa `operationKey` a ogni tentativo; esce dalla coda **solo** con la conferma del server, anche
+   come «duplicato».
+
+| Errore | Esito |
+|---|---|
+| rete, timeout (20 s), HTTP 5xx, `40001`, `40P01`, `57014` | resta in coda; l'invio si ferma (l'ordine non si salta) |
+| 401, `PGRST301`/`PGRST303`, JWT scaduto | resta in coda; «Accedi di nuovo per inviare» |
+| `P0001` con `EC_*`, `23514`, `42501` | **rifiutata**: non si reinvia mai da sola; resta visibile finché l'utente non la corregge («Correggi e rinvia», stessa chiave) o la annulla |
+| altro (es. migrazione non applicata) | resta in coda; dopo 5 tentativi **richiede attenzione** (in rosso, con il messaggio), non viene mai scartata |
+
+**Quando riparte.** All'avvio, all'evento `online`, con «Riprova ora» e con un timer di 30 s; dopo un fallimento
+l'attesa raddoppia fino a 5 minuti. Un solo invio alla volta anche tra più schede (`navigator.locks`; in mancanza,
+un mutex nella scheda): dentro il lock la coda si rilegge, quindi una voce già inviata da un'altra scheda non
+riparte. Le voci partono nell'ordine di registrazione; una rifiutata ferma solo le voci successive dello stesso
+rapportino.
+
+**Interfaccia.** Intestazione: «N in attesa di invio» (giallo), «N rifiutate» (rosso), «Accedi di nuovo».
+Pagina `/invii-in-attesa` con il dettaglio. In Magazzino › Movimenti e nell'elenco dei Rapportini le voci in coda
+compaiono a parte, con l'etichetta «In attesa di invio» o «Rifiutata»: giacenze ed elenchi restano quelli confermati
+dal server, e un modulo inviato senza campo mostra «Salvato sul telefono», mai «Registrato».
+
+**Ora del dispositivo.** `register_stock_operation` e `register_stock_movement` ricevono `client_recorded_at`
+(l'ora in cui l'operazione è stata registrata sul telefono), distinta da `occurred_at` (arrivo al server).
+
+**Migrazione 0012.** `submit_daily_report` non era idempotente: un reinvio dopo una risposta persa riceveva
+«già inviato» e sarebbe risultato rifiutato. `submit_daily_report_once(p_report, p_operation_key)` registra la chiave
+in `report_submissions` nella stessa transazione: stessa chiave → `duplicate: true`; chiave su un altro rapportino →
+`EC_CHIAVE`. `report_submissions` è un registro immutabile come `stock_movements` (UPDATE, DELETE e TRUNCATE
+bloccati, salvo la cancellazione a cascata dell'organizzazione con consenso esplicito), senza accesso dalle API.
+Verificata in `db:verify` (sezione «Invio del rapportino idempotente»).
+
+**Limite: niente service worker.** L'app non si apre senza rete: riaprendo la pagina in modalità aereo il browser
+mostra la sua pagina «nessuna connessione». La coda parte solo se la pagina era già aperta (alla ripresa della
+rete, con l'evento `online` o il timer) oppure alla riapertura con la rete. Le operazioni registrate restano
+comunque sul dispositivo. L'apertura offline (PWA con service worker) è un lavoro separato.
+
+**Test.** `tests/outbox.test.ts` (fake-indexeddb e server finto: rete, 401, duplicato, rifiuto, ordine, due schede,
+utenti, consumo offline con reinvio doppio, «richiede attenzione»), `tests/outbox-classify.test.ts`,
+`tests/dispatch-queue.test.ts`.
 
 ## 7. Messa in produzione
 

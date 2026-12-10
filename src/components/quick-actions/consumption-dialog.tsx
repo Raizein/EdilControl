@@ -33,17 +33,26 @@ export function ConsumptionDialog({
   defaultSiteId,
   defaultProductId,
   trigger,
+  correction,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   defaultSiteId?: string | null;
   defaultProductId?: string | null;
   trigger?: React.ReactNode;
+  /** «Correggi e rinvia» di un consumo rifiutato: stessi dati e stessa chiave della voce in coda. */
+  correction?: { values: ConsumptionInput; operationKey: string };
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const db = useDb();
   const siteIds = useVisibleSiteIds();
   const { runAsync, pending } = useActions();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (o: boolean) => (onOpenChange ?? setInternalOpen)(o);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [opKey, renewKey] = useOperationKey();
+  const [opKey, renewKey, reuseKey] = useOperationKey();
   const doneRef = useRef<HTMLHeadingElement>(null);
 
   const sites = db.sites.filter((s) => !s.deletedAt && (s.status === "attivo" || s.status === "in_ritardo" || s.status === "sospeso") && (siteIds === null || siteIds.has(s.id)));
@@ -94,6 +103,12 @@ export function ConsumptionDialog({
 
   /** Nuovo consumo: chiave nuova, cantiere e magazzino restano quelli dell'ultima registrazione. */
   const startNew = (keepContext: boolean) => {
+    if (correction) {
+      reset(correction.values);
+      reuseKey(correction.operationKey);
+      setSavedKey(null);
+      return;
+    }
     const current = getValues();
     reset({
       siteId: keepContext && sites.some((s) => s.id === current.siteId) ? current.siteId : initialSite,
@@ -122,11 +137,23 @@ export function ConsumptionDialog({
       success: () => `Consumo registrato: ${formatQty(values.quantity, product!.unit)} di ${product!.name} per ${siteName(values.siteId)}.`,
     });
     // Il riepilogo compare solo se il salvataggio è riuscito; un errore lascia il modulo compilato.
-    if (res.ok) {
+    // In coda (senza campo): non è registrato, nessun riepilogo «registrato»; il consumo compare «In attesa di invio».
+    if (res.ok && res.queued) {
+      renewKey();
+      setOpen(false);
+    } else if (res.ok) {
       setSavedKey(opKey);
     }
   };
   const onSubmit = (ev: FormEvent<HTMLFormElement>) => handleSubmit(onValid)(ev);
+
+  // Apertura comandata dall'esterno (correzione dalla coda): si caricano i dati della voce.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (controlledOpen && !wasOpen.current) startNew(true);
+    wasOpen.current = Boolean(controlledOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura
+  }, [controlledOpen]);
 
   return (
     <Dialog
@@ -136,13 +163,15 @@ export function ConsumptionDialog({
         setOpen(o);
       }}
     >
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline">
-            <PackageMinus /> Registra consumo
-          </Button>
-        )}
-      </DialogTrigger>
+      {controlledOpen === undefined && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="outline">
+              <PackageMinus /> Registra consumo
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         {saved && savedProduct ? (
           <>

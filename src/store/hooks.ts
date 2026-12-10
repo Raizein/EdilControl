@@ -5,7 +5,13 @@ import { toast } from "sonner";
 import type { DemoDatabase, DemoUser, ID } from "@/types/domain";
 import type { Action, ActionResult } from "@/lib/domain/core";
 import { can, visibleSiteIds, type Permission } from "@/lib/permissions";
-import { appStore, type AppState } from "./app-store";
+import { appStore, QUEUED_MESSAGE, type AppState } from "./app-store";
+import type { OutboxState } from "./outbox/outbox";
+
+/** Coda offline dell'utente: voci in attesa, rifiutate, sessione scaduta, archiviazione persistente. */
+export function useOutbox(): OutboxState {
+  return useSyncExternalStore(appStore.subscribeOutbox, appStore.getOutboxState, appStore.getOutboxState);
+}
 
 export function useAppState(): AppState {
   return useSyncExternalStore(appStore.subscribe, appStore.getState, appStore.getServerState);
@@ -40,11 +46,16 @@ export function useVisibleSiteIds(): Set<ID> | null {
 interface RunOptions<T> {
   success?: string | ((value: T) => string);
   silent?: boolean;
+  /** Chiave di idempotenza per i comandi in coda senza chiave nell'input (rapportino). */
+  operationKey?: string;
 }
 
 function feedback<T>(res: ActionResult<T>, opts: RunOptions<T>) {
   if (!res.ok) {
     toast.error(res.error);
+  } else if (res.queued) {
+    // Mai «Registrato» per un'operazione non confermata dal server.
+    toast.warning(res.message ?? QUEUED_MESSAGE);
   } else if (res.duplicate) {
     toast.info("Operazione già registrata: nessun movimento duplicato.");
   } else if (opts.success && !opts.silent) {
@@ -73,7 +84,7 @@ export function useActions() {
     inFlight.current += 1;
     setPending(true);
     try {
-      const res = await appStore.dispatchRemote(action, input);
+      const res = await appStore.dispatchRemote(action, input, undefined, { operationKey: opts.operationKey });
       feedback(res, opts);
       return res;
     } finally {

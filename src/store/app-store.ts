@@ -10,7 +10,20 @@ import { isAuthEnabled } from "@/config/env";
 import { uuid } from "@/lib/utils/id";
 import type { ReadTable } from "@/repositories/supabase/mappers";
 import { remoteCommandFor, type RemoteCommand, type RemoteWriter } from "@/store/remote-commands";
-import { remoteErrorMessage } from "@/repositories/supabase/server-errors";
+import { NETWORK_ERROR, remoteErrorMessage } from "@/repositories/supabase/server-errors";
+import { remoteCommandByName } from "@/store/remote-commands";
+import { EMPTY_OUTBOX_STATE, Outbox, pendingForValidation, type OutboxDeps, type OutboxState } from "@/store/outbox/outbox";
+import { IdbOutboxStorage } from "@/store/outbox/idb-storage";
+
+/** Esito «in coda»: mai «Registrato» finché il server non conferma. */
+export const QUEUED_MESSAGE = "Salvato sul telefono: verrà inviato appena c'è campo. Finché non arriva al server non risulta registrato.";
+/** L'archivio della coda non è disponibile e il server non risponde: nulla è stato salvato. */
+export const OUTBOX_UNAVAILABLE_MESSAGE = "Impossibile salvare l'operazione sul dispositivo e il server non risponde: nulla è stato registrato. Riprova.";
+
+export interface DispatchOptions {
+  /** Chiave di idempotenza per i comandi senza chiave nell'input (rapportino): la stessa per ogni reinvio. */
+  operationKey?: string;
+}
 
 /** Messaggio quando un'altra scrittura è ancora in attesa di conferma dal server. */
 export const WRITE_IN_PROGRESS_MESSAGE = "Attendi la conferma della registrazione in corso.";
@@ -61,6 +74,11 @@ export interface StoreDeps {
   storage?: () => Storage | null;
   /** Avvia l'aggiornamento automatico (focus, visibilità, timer). Predefinito: sì. */
   autoRefresh?: boolean;
+  /**
+   * Crea la coda offline dell'utente (modalità Supabase). Predefinito: IndexedDB `edilcontrol-outbox`.
+   * `null`: nessuna coda (le scritture partono solo online, come nel pacchetto 4a).
+   */
+  createOutbox?: ((deps: Pick<OutboxDeps, "userId" | "writer" | "onConfirmed">) => Outbox) | null;
 }
 
 const initialState: AppState = { status: "loading", mode: "local", db: null, currentUserId: null, notice: null, error: null, lastUpdatedAt: null, refreshError: null };
@@ -94,6 +112,10 @@ export class AppStore {
    * In quel caso il selettore di ruolo simulato è disattivato.
    */
   private authUser: DemoUser | null = null;
+  /** Coda offline dell'utente autenticato (modalità Supabase). */
+  private outbox: Outbox | null = null;
+  private outboxUnsub: (() => void) | null = null;
+  private outboxListeners = new Set<() => void>();
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -174,12 +196,18 @@ export class AppStore {
       this.setState({ status: "error", db: null, currentUserId: null, error: "Accesso non valido: esci e accedi di nuovo" });
       return;
     }
-    if (this.initialized && this.remote && this.state.currentUserId === authUser.id) return;
+    if (this.initialized && this.remote && this.state.currentUserId === authUser.id) {
+      // Nuovo accesso dello stesso utente dopo una sessione scaduta: la coda riparte subito.
+      if (this.outbox?.getState().authRequired) void this.outbox.retryNow();
+      return;
+    }
     // Nuovo accesso (o altro utente nella stessa scheda): si riparte da zero.
     this.stopAutoRefresh();
     await this.remote?.clear();
     this.remote = this.deps.createRemote ? this.deps.createRemote(authUser) : null;
     this.initialized = true;
+    // La coda parte prima della lettura dei dati: invia anche se la lettura non riesce.
+    this.startOutbox(authUser);
     const storage = this.storage();
     // La sessione simulata della demo non serve con l'accesso reale.
     try {
@@ -192,6 +220,83 @@ export class AppStore {
       return;
     }
     await this.loadRemote();
+  }
+
+  // -------------------------------------------------------------------------
+  // Coda offline (pacchetto 4b)
+  // -------------------------------------------------------------------------
+
+  private startOutbox(user: DemoUser) {
+    if (this.outbox?.userId === user.id) return;
+    this.outbox?.stop();
+    this.outboxUnsub?.();
+    this.outbox = null;
+    this.outboxUnsub = null;
+    const remote = this.remote;
+    const factory = this.deps.createOutbox === undefined ? defaultOutbox : this.deps.createOutbox;
+    if (!remote || !factory) {
+      this.emitOutbox();
+      return;
+    }
+    const outbox = factory({
+      userId: user.id,
+      writer: () => remote.writer(),
+      onConfirmed: async (confirmed) => {
+        if (remote !== this.remote || this.state.status !== "ready") return;
+        const tables = new Set<ReadTable>();
+        for (const { entry } of confirmed) for (const t of remoteCommandByName(entry.action)?.command.reload ?? []) tables.add(t);
+        await this.reloadAfterWrite(remote, [...tables]);
+      },
+    });
+    this.outbox = outbox;
+    this.outboxUnsub = outbox.subscribe(() => this.emitOutbox());
+    this.emitOutbox();
+    void outbox.start();
+  }
+
+  private emitOutbox() {
+    for (const l of this.outboxListeners) l();
+  }
+
+  subscribeOutbox = (listener: () => void) => {
+    this.outboxListeners.add(listener);
+    return () => this.outboxListeners.delete(listener);
+  };
+
+  /** Stato della coda dell'utente corrente (vuoto in modalità locale). */
+  getOutboxState = (): OutboxState => this.outbox?.getState() ?? EMPTY_OUTBOX_STATE;
+
+  /** «Riprova ora» (anche dopo un nuovo accesso). */
+  retryOutbox(): Promise<void> {
+    return this.outbox?.retryNow() ?? Promise.resolve();
+  }
+
+  /** «Annulla» una voce rifiutata o che richiede attenzione. */
+  cancelOutboxEntry(operationKey: string): Promise<boolean> {
+    return this.outbox?.cancel(operationKey) ?? Promise.resolve(false);
+  }
+
+  /**
+   * Stato per VALIDARE una nuova operazione: dati letti dal server più le voci ancora in coda (non rifiutate),
+   * riapplicate con le loro azioni pure. Due consumi registrati senza campo contano la stessa giacenza; l'invio
+   * di un rapportino si valida sulla bozza ancora in coda. Non si mostra mai: un'operazione non confermata non
+   * risulta registrata.
+   */
+  private withPending(db: DemoDatabase, user: DemoUser, except: string | null = null): DemoDatabase {
+    const entries = this.outbox ? pendingForValidation(this.outbox.getState().entries) : [];
+    let acc = db;
+    for (const e of entries) {
+      if (e.operationKey === except) continue;
+      const found = remoteCommandByName(e.action);
+      if (!found) continue;
+      try {
+        const res = found.action(acc, e.input, { user, now: new Date(e.clientRecordedAt), newId: this.newId });
+        if (res.ok) acc = res.db;
+      } catch {
+        /* una voce non riapplicabile non blocca la validazione delle altre */
+      }
+    }
+    return acc;
   }
 
   /** Dati di prova ancora nel browser (modalità Supabase): il documento salvato, per la copia prima della cancellazione. */
@@ -391,15 +496,21 @@ export class AppStore {
    * 4. dopo la conferma rilegge solo i dati interessati (movimenti nuovi, giacenze e le tabelle del comando)
    *    e restituisce l'esito con il nuovo stato.
    */
-  dispatchRemote<I, T>(action: Action<I, T>, input: I, command: RemoteCommand<I, T> | null = remoteCommandFor(action)): Promise<ActionResult<T>> {
+  dispatchRemote<I, T>(
+    action: Action<I, T>,
+    input: I,
+    command: RemoteCommand<I, T> | null = remoteCommandFor(action),
+    opts: DispatchOptions = {},
+  ): Promise<ActionResult<T>> {
     if (!this.isRemote) return Promise.resolve(this.dispatch(action, input));
     if (!command) return Promise.resolve({ ok: false, error: READ_ONLY_MESSAGE });
-    const key = `${command.name}:${stableKey(input)}`;
+    const key = `${command.name}:${stableKey(input)}:${opts.operationKey ?? ""}`;
     if (this.writing) {
       if (this.writing.key === key) return this.writing.promise as Promise<ActionResult<T>>;
       return Promise.resolve({ ok: false, error: WRITE_IN_PROGRESS_MESSAGE });
     }
-    const promise = this.runRemote(action, input, command).finally(() => {
+    const run = command.queue && this.outbox ? this.runQueued(action, input, command, this.outbox, opts) : this.runRemote(action, input, command);
+    const promise = run.finally(() => {
       if (this.writing?.promise === promise) this.writing = null;
     });
     this.writing = { key, promise };
@@ -437,6 +548,54 @@ export class AppStore {
     // registrata: l'aggiornamento successivo mostrerà i dati.
     const next = await this.reloadAfterWrite(remote, command.reload);
     return { ok: true, db: next ?? this.state.db ?? db, value: sent.value, duplicate: sent.duplicate || undefined };
+  }
+
+  /**
+   * Comando dalla coda offline: valida in locale (dati del server più le voci in coda), scrive l'operazione
+   * sul dispositivo PRIMA di chiamare il server, poi prova a inviarla subito e attende l'esito:
+   * - confermata (anche «duplicato»): come `runRemote`;
+   * - nessuna conferma (rete, timeout, sessione scaduta…): `ok` con `queued`, mai «Registrato»;
+   * - rifiutata: errore per il modulo; la voce resta comunque tra le rifiutate (non si perde se il modulo si chiude).
+   */
+  private async runQueued<I, T>(action: Action<I, T>, input: I, command: RemoteCommand<I, T>, outbox: Outbox, opts: DispatchOptions): Promise<ActionResult<T>> {
+    const spec = command.queue!;
+    const { db } = this.state;
+    const user = this.currentUser();
+    const remote = this.remote;
+    if (!db || !user || !remote || this.state.status !== "ready") {
+      return { ok: false, error: "Dati non ancora caricati: attendi qualche secondo e riprova." };
+    }
+    const operationKey = opts.operationKey ?? spec.key(input) ?? uuid();
+    // La voce con la stessa chiave (correzione di una rifiutata) non conta nella validazione: la sostituisce.
+    const base = this.withPending(db, user, operationKey);
+    let local: ActionResult<T>;
+    try {
+      local = action(base, input, { user, now: new Date(), newId: this.newId });
+    } catch (e) {
+      console.error(e);
+      return { ok: false, error: "Errore imprevisto: l'operazione non è stata registrata. Riprova." };
+    }
+    if (!local.ok) return local;
+    const ctx = { input, local: { db: local.db, value: local.value }, before: base, user };
+    const clientRecordedAt = new Date().toISOString();
+    let call;
+    try {
+      call = spec.build({ ...ctx, operationKey, clientRecordedAt });
+      await outbox.enqueue({ operationKey, userId: user.id, action: command.name, input, clientRecordedAt, ...call });
+    } catch (e) {
+      console.error(e);
+      // Archivio della coda non disponibile (es. navigazione privata): invio diretto, come prima della coda.
+      const res = await this.runRemote(action, input, command);
+      return res.ok || res.error !== NETWORK_ERROR ? res : { ok: false, error: OUTBOX_UNAVAILABLE_MESSAGE };
+    }
+    const outcome = await outbox.sendNow(operationKey);
+    if (outcome.status === "rejected") return { ok: false, error: outcome.message };
+    if (outcome.status === "queued") {
+      return { ok: true, db: this.state.db ?? db, value: spec.value(ctx, null), queued: true, message: QUEUED_MESSAGE };
+    }
+    // La rilettura l'ha fatta la coda (onConfirmed); se non ancora finita si attende quella in corso.
+    await this.refreshing?.catch(() => undefined);
+    return { ok: true, db: this.state.db ?? db, value: spec.value(ctx, outcome.result), duplicate: outcome.result.duplicate || undefined };
   }
 
   private async reloadAfterWrite(remote: RemoteRepository, tables: readonly ReadTable[]): Promise<DemoDatabase | null> {
@@ -479,6 +638,11 @@ function stableKey(value: unknown): string {
   return JSON.stringify(value, (_k, v: unknown) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : v,
   );
+}
+
+/** Coda in IndexedDB (`edilcontrol-outbox`), un solo invio alla volta tra le schede con `navigator.locks`. */
+function defaultOutbox(deps: Pick<OutboxDeps, "userId" | "writer" | "onConfirmed">): Outbox {
+  return new Outbox({ ...deps, storage: new IdbOutboxStorage() });
 }
 
 /** Crea il repository Supabase solo nel browser e solo in modalità Supabase (import pigro del client). */

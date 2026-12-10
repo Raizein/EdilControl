@@ -364,28 +364,42 @@ const mergeById = <T extends { id: string | number }>(prev: T[], next: T[]) => m
 export { parseServerError, type ServerError, type ServerErrorCode } from "@/repositories/supabase/server-errors";
 
 type PostgrestLikeError = { message?: string; code?: string } | null;
+type PostgrestLikeResponse<T> = { data: T | null; error: PostgrestLikeError; status?: number };
+
+/** Oltre questo tempo una scrittura senza risposta si considera non confermata (la coda la reinvia con la stessa chiave). */
+export const WRITE_TIMEOUT_MS = 20_000;
 
 /**
  * Scritture verso Supabase. Ogni errore diventa `RemoteWriteError`: `network` se la richiesta non ha avuto
  * risposta, `server` con il messaggio del database (EC_* in italiano). Gli insert e gli update non chiedono la
  * riga indietro (`return=minimal`): le colonne di costo non sono leggibili e la lettura arriva dal refresh.
  */
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
+
 export class SupabaseWriter implements RemoteWriter {
   constructor(private readonly client: Client) {}
 
-  private async run<T>(call: () => PromiseLike<{ data: T | null; error: PostgrestLikeError }>): Promise<T | null> {
-    let res: { data: T | null; error: PostgrestLikeError };
+  private async run<T>(call: () => PromiseLike<PostgrestLikeResponse<T>>): Promise<T | null> {
+    let res: PostgrestLikeResponse<T>;
     try {
       res = await call();
     } catch {
       throw new RemoteWriteError("network");
     }
-    if (res.error) throw new RemoteWriteError(isNetworkError(res.error) ? "network" : "server", res.error);
+    if (res.error) {
+      const network = isNetworkError(res.error) || (res.status === 0 && !res.error.code);
+      throw new RemoteWriteError(network ? "network" : "server", res.error, res.status);
+    }
     return res.data;
   }
 
   rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
-    return this.run(() => (this.client as unknown as SupabaseClient).rpc(name, args));
+    return this.run(() => (this.client as unknown as SupabaseClient).rpc(name, args).abortSignal(timeoutSignal(WRITE_TIMEOUT_MS)));
   }
 
   async insert(table: WritableTable, row: Record<string, unknown>): Promise<void> {

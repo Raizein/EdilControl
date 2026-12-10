@@ -18,6 +18,7 @@ const RPC_FUNCTIONS = [
   "stock_levels",
   "register_stock_movement",
   "save_daily_report",
+  "submit_daily_report_once",
   "submit_daily_report",
   "reopen_daily_report",
   "review_daily_report",

@@ -174,6 +174,19 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
     }
   }, []);
 
+  // Operazioni non ancora inviate: il browser chiede conferma prima di chiudere o ricaricare la pagina.
+  // La coda resta comunque sul dispositivo e riparte alla riapertura.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const o = appStore.getOutboxState();
+      if (o.pending + o.rejected === 0) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
   useEffect(() => {
     if (state.notice) {
       toast.info(state.notice, { duration: 8000 });

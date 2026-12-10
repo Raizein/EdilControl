@@ -666,12 +666,69 @@ api "$T_ADMIN" PATCH "/rest/v1/employees?id=eq.$EMP_DAVIDE" '{"status":"attivo"}
 
 Le stesse verifiche, senza rete, sono in `npm run db:verify` (sezione «Dipendenti e assegnatari (0011)»).
 
+## 10. Migrazione 0012 e prova senza campo (coda offline)
+
+La 0012 aggiunge `submit_daily_report_once` e la tabella `report_submissions` (invio del rapportino idempotente).
+Non modifica dati né funzioni esistenti. Applicarla **prima** di pubblicare l'app di questo branch: senza la 0012
+l'invio del rapportino dalla coda risponde «funzione non trovata» e la voce resta in coda («richiede attenzione»
+dopo 5 tentativi), senza perdere nulla.
+
+```bash
+supabase db push   # oppure: SQL Editor › incolla 20261210000012_invio_rapportino_idempotente.sql › Run
+```
+
+Verifica nel SQL Editor:
+
+```sql
+select has_function_privilege('anon', 'public.submit_daily_report_once(uuid,text)', 'execute');          -- false
+select has_function_privilege('authenticated', 'public.submit_daily_report_once(uuid,text)', 'execute'); -- true
+select has_table_privilege('authenticated', 'public.report_submissions', 'select');                       -- false
+```
+
+### Prova a mano (telefono)
+
+Con il capocantiere (Luca) sul telefono, app aperta e dati caricati:
+
+1. Annota la giacenza di un articolo nel magazzino principale (es. Cemento: 20 sacchi).
+2. Attiva la **modalità aereo**.
+3. *Registra consumo*: 4 sacchi per il tuo cantiere. Dopo qualche secondo il modulo si chiude con l'avviso giallo
+   «Salvato sul telefono: verrà inviato appena c'è campo».
+   - In alto compare «1 in attesa di invio» (giallo).
+   - In Magazzino › Movimenti il consumo compare **a parte**, con l'etichetta «In attesa di invio»; la giacenza
+     resta 20.
+4. **Chiudi l'app** (o la scheda). Se il browser chiede conferma, conferma l'uscita: la coda resta sul telefono.
+5. **Riattiva la rete**, poi riapri l'app. Senza service worker l'app non si apre in modalità aereo: va riaperta
+   con la rete attiva.
+6. Entro pochi secondi la pastiglia gialla scompare. In Magazzino › Movimenti c'è **un solo** consumo di 4 sacchi
+   e la giacenza è 16.
+7. Controllo nel SQL Editor (deve restituire **una** riga, con `client_recorded_at` all'ora del punto 3 e
+   `occurred_at` all'ora del punto 6):
+
+   ```sql
+   select id, quantity, client_recorded_at, occurred_at, operation_key
+   from stock_movements where source_type = 'consumo' order by seq desc limit 3;
+   ```
+
+Varianti:
+- **Rifiutata**: in modalità aereo registra un consumo superiore alla giacenza **sul server** (riducila prima da
+  un altro dispositivo). Al ritorno della rete compare «1 rifiutata» (rosso) con il messaggio di giacenza
+  insufficiente. *Correggi e rinvia* riapre il modulo con gli stessi dati; con una quantità valida parte.
+  *Annulla* chiede conferma.
+- **Due schede**: due schede aperte con la stessa coda; al ritorno della rete il movimento resta uno solo.
+- **Uscita con la coda piena**: *Esci* chiede conferma; riaccedendo con lo stesso utente la coda parte. Con un
+  altro utente sullo stesso telefono non parte (e non si vede).
+- **Rapportino**: in modalità aereo *Salva e invia* → l'elenco mostra il salvataggio e l'invio «In attesa di
+  invio»; alla ripresa partono in quest'ordine.
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi
   pronti, senza schermata), operazioni e movimenti di magazzino, consumi, ricevimento degli ordini,
   consegna delle richieste, bozza e invio del rapportino. Tutto il resto risponde «Disponibile a breve».
-  Nessuna coda offline: senza rete la registrazione non parte (pacchetto 4b).
+  Senza rete vanno in coda solo consumi, movimenti e operazioni di magazzino e il rapportino; articoli,
+  ricevimenti e consegne richiedono la connessione.
+- **Niente apertura offline**: senza service worker l'app non si apre in modalità aereo; la coda parte se la
+  pagina era già aperta o alla riapertura con la rete.
 - **Rapportino sul server**: le righe materiali già scaricate non cambiano più (sulla demo locale se ne
   può cambiare la quantità, con una rettifica all'invio). Foto e «lavori degli operai» collegati non si
   salvano.

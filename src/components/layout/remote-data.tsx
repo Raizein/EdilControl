@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Database, Download, Eye, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { appStore } from "@/store/app-store";
-import { useAppState } from "@/store/hooks";
+import { useAppState, useOutbox } from "@/store/hooks";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { IndexedDbBlobRepository, deleteBlobDatabase } from "@/repositories/local/indexeddb-blob-repository";
@@ -41,6 +41,7 @@ export function ReadOnlyBanner({ className }: { className: string }) {
 /** Lettura dal database non riuscita: nessun dato mostrato (mai la demo), solo il motivo e «Riprova». */
 export function RemoteLoadError({ error }: { error: string | null }) {
   const [busy, setBusy] = useState(false);
+  const outbox = useOutbox();
   const retry = async () => {
     setBusy(true);
     try {
@@ -55,6 +56,13 @@ export function RemoteLoadError({ error }: { error: string | null }) {
       <p className="mt-2 text-sm text-muted-foreground">
         {error ? `${error.replace(/\.$/, "")}. ` : ""}Controlla la connessione e riprova. Se il problema continua, contatta l&apos;assistenza.
       </p>
+      {outbox.pending > 0 && (
+        <p className="mt-2 text-sm font-medium text-amber-ink">
+          {outbox.pending === 1
+            ? "1 operazione non ancora inviata è salvata su questo dispositivo: parte da sola appena il server risponde."
+            : `${outbox.pending} operazioni non ancora inviate sono salvate su questo dispositivo: partono da sole appena il server risponde.`}
+        </p>
+      )}
       <Button className="mt-4" onClick={retry} disabled={busy}>
         <RefreshCw className={busy ? "animate-spin" : undefined} /> Riprova
       </Button>

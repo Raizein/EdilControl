@@ -37,7 +37,7 @@ describe("Store in modalità Supabase", () => {
     const repo = remote(async () => {
       throw new Error("Lettura di «daily_reports» non riuscita");
     });
-    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => storage, autoRefresh: false });
+    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => storage, autoRefresh: false, createOutbox: null });
     await store.init(user);
     const s = store.getState();
     expect(s.status).toBe("error");
@@ -54,7 +54,7 @@ describe("Store in modalità Supabase", () => {
       if (fail) throw new Error("rete assente");
       return okLoad();
     });
-    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => storage, autoRefresh: false });
+    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => storage, autoRefresh: false, createOutbox: null });
     await store.init(user);
     fail = false;
     await store.retry();
@@ -66,7 +66,7 @@ describe("Store in modalità Supabase", () => {
 
   it("senza utente autenticato non legge nulla", async () => {
     const repo = remote(okLoad);
-    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => fakeStorage().storage, autoRefresh: false });
+    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => fakeStorage().storage, autoRefresh: false, createOutbox: null });
     await store.init(null);
     expect(store.getState().status).toBe("error");
     expect(repo.load).not.toHaveBeenCalled();
@@ -74,7 +74,7 @@ describe("Store in modalità Supabase", () => {
 
   it("ogni scrittura risponde «Disponibile a breve» senza cambiare i dati", async () => {
     const { storage } = fakeStorage();
-    const store = new AppStore({ mode: "supabase", createRemote: () => remote(okLoad), storage: () => storage, autoRefresh: false });
+    const store = new AppStore({ mode: "supabase", createRemote: () => remote(okLoad), storage: () => storage, autoRefresh: false, createOutbox: null });
     await store.init(user);
     const before = store.getState().db;
     const action: Action<null, null> = vi.fn((db) => ({ ok: true as const, db: { ...db }, value: null }));
@@ -90,7 +90,7 @@ describe("Store in modalità Supabase", () => {
   it("dati di prova nel browser: prima la scelta (scarica/elimina), poi la lettura dal database", async () => {
     const { storage, map } = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ schemaVersion: 3 }), "edilcontrol:session": "{}" });
     const repo = remote(okLoad);
-    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => storage, autoRefresh: false });
+    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => storage, autoRefresh: false, createOutbox: null });
     await store.init(user);
     expect(store.getState().status).toBe("legacy");
     expect(store.getState().db).toBeNull();
@@ -112,7 +112,7 @@ describe("Store in modalità Supabase", () => {
     repo.refresh = vi.fn(async () => {
       throw new Error("rete assente");
     });
-    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => fakeStorage().storage, autoRefresh: false });
+    const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => fakeStorage().storage, autoRefresh: false, createOutbox: null });
     await store.init(user);
     const db = store.getState().db;
     await store.refresh("rapido");

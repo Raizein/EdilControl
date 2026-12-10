@@ -279,9 +279,10 @@ describe("SupabaseWriter", () => {
   const fake = (result: () => Promise<{ data: unknown; error: { message: string; code?: string } | null }>) => {
     const calls: { kind: string; args: unknown[] }[] = [];
     const client = {
+      // Le RPC di scrittura hanno un timeout (`abortSignal`): la richiesta parte da lì.
       rpc: (...args: unknown[]) => {
         calls.push({ kind: "rpc", args });
-        return result();
+        return { abortSignal: (signal: unknown) => (calls.push({ kind: "abortSignal", args: [signal] }), result()) };
       },
       from: (table: string) => ({
         insert: (row: unknown) => {
