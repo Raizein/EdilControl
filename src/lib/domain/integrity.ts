@@ -1,5 +1,5 @@
 import type { DemoDatabase } from "@/types/domain";
-import { buildStockIndex } from "./inventory";
+import { buildStockIndex, isPermanentWarehouse } from "./inventory";
 import { roundQty } from "./core";
 
 /**
@@ -110,13 +110,84 @@ export function validateDatabaseIntegrity(db: DemoDatabase): string[] {
     }
     for (const d of o.deliveries) for (const l of d.lines) ref(movements.has(l.movementId), `Ordine ${o.number}: movimento ricevimento inesistente`);
   }
+  // Magazzini (v3): tipo, responsabile dei temporanei, targa, cantiere, mezzo, chiusura.
+  const KINDS = ["principale", "deposito", "furgone", "squadra", "cantiere"];
+  const equipmentIds = ids(db.equipment);
+  unique(db.warehouses.map((w) => w.code.toUpperCase()), "Codice magazzino");
+  ref(db.warehouses.filter((w) => w.active && w.kind === "principale").length <= 1, "Più di un magazzino principale aperto");
+  const openSiteWarehouses = new Set<string>();
+  for (const w of db.warehouses) {
+    const name = `Magazzino ${w.code}`;
+    ref(KINDS.includes(w.kind), `${name}: tipo non valido`);
+    ref(w.isMain === (w.kind === "principale"), `${name}: «principale» non coerente con il tipo`);
+    ref(w.active ? w.closedAt === null : w.closedAt !== null, `${name}: stato di chiusura incoerente`);
+    ref(!w.responsibleEmployeeId || employees.has(w.responsibleEmployeeId), `${name}: responsabile inesistente`);
+    ref(isPermanentWarehouse(w) || !w.active || Boolean(w.responsibleEmployeeId), `${name}: magazzino temporaneo senza responsabile`);
+    ref(w.plate === null || (w.kind === "furgone" && /^[A-Z0-9]+$/.test(w.plate)), `${name}: targa non valida (solo furgoni, maiuscolo, senza spazi)`);
+    ref(!w.siteId || sites.has(w.siteId), `${name}: cantiere inesistente`);
+    ref(!w.siteId || !isPermanentWarehouse(w), `${name}: un magazzino fisso non è legato a un cantiere`);
+    ref(w.kind !== "cantiere" || Boolean(w.siteId), `${name}: magazzino di cantiere senza cantiere`);
+    if (w.kind === "cantiere" && w.active && w.siteId) {
+      ref(!openSiteWarehouses.has(w.siteId), `${name}: più di un magazzino di cantiere aperto per lo stesso cantiere`);
+      openSiteWarehouses.add(w.siteId);
+    }
+    ref(!w.equipmentId || (equipmentIds.has(w.equipmentId) && db.equipment.find((e) => e.id === w.equipmentId)?.category === "veicoli"), `${name}: mezzo collegato inesistente o non veicolo`);
+  }
+
+  // Ubicazioni: al massimo due livelli, padre dello stesso magazzino, nomi unici tra fratelli.
+  const locationById = new Map(db.locations.map((l) => [l.id, l]));
+  const siblingNames = new Set<string>();
+  for (const l of db.locations) {
+    ref(warehouses.has(l.warehouseId), `Ubicazione ${l.name}: magazzino inesistente`);
+    if (l.parentId) {
+      const parent = locationById.get(l.parentId);
+      ref(Boolean(parent), `Ubicazione ${l.name}: ubicazione superiore inesistente`);
+      ref(!parent || parent.warehouseId === l.warehouseId, `Ubicazione ${l.name}: ubicazione superiore in un altro magazzino`);
+      ref(!parent || parent.parentId === null, `Ubicazione ${l.name}: più di due livelli`);
+    }
+    const key = `${l.warehouseId}|${l.parentId ?? ""}|${l.name.trim().toLocaleLowerCase("it-IT")}`;
+    ref(!siblingNames.has(key), `Ubicazione ${l.name}: nome duplicato allo stesso livello`);
+    siblingNames.add(key);
+  }
+  const productLocationPairs = new Set<string>();
+  for (const pl of db.productLocations) {
+    const loc = locationById.get(pl.locationId);
+    ref(products.has(pl.productId), `Ubicazione articolo ${pl.productId}: prodotto inesistente`);
+    ref(warehouses.has(pl.warehouseId), `Ubicazione articolo ${pl.productId}: magazzino inesistente`);
+    ref(Boolean(loc) && loc!.warehouseId === pl.warehouseId, `Ubicazione articolo ${pl.productId}: ubicazione inesistente o di un altro magazzino`);
+    const pair = `${pl.productId}|${pl.warehouseId}`;
+    ref(!productLocationPairs.has(pair), `Ubicazione articolo ${pl.productId}: più di un'ubicazione nello stesso magazzino`);
+    productLocationPairs.add(pair);
+  }
+
+  // Operazioni di magazzino e loro righe.
+  const operations = ids(db.stockOperations);
+  unique(db.stockOperations.map((o) => o.number), "Numero operazione di magazzino");
+  unique(db.stockOperations.map((o) => o.operationKey), "Chiave operazione di magazzino");
+  for (const o of db.stockOperations) {
+    ref(!o.fromWarehouseId || warehouses.has(o.fromWarehouseId), `Operazione ${o.number}: magazzino origine inesistente`);
+    ref(!o.toWarehouseId || warehouses.has(o.toWarehouseId), `Operazione ${o.number}: magazzino destinazione inesistente`);
+    ref(!o.siteId || sites.has(o.siteId), `Operazione ${o.number}: cantiere inesistente`);
+    ref(!o.supplierId || suppliers.has(o.supplierId), `Operazione ${o.number}: fornitore inesistente`);
+    ref(!o.employeeId || employees.has(o.employeeId), `Operazione ${o.number}: dipendente inesistente`);
+    ref(db.movements.some((m) => m.operationId === o.id), `Operazione ${o.number}: nessuna riga registrata`);
+  }
+  for (const m of db.movements) {
+    ref(!m.operationId || operations.has(m.operationId), `Movimento ${m.id}: operazione inesistente`);
+    ref(!m.employeeId || employees.has(m.employeeId), `Movimento ${m.id}: dipendente inesistente`);
+  }
+
   for (const e of db.equipment) ref(!e.siteId || sites.has(e.siteId), `Attrezzatura ${e.code}: cantiere inesistente`);
   for (const d of db.documents) ref(!d.siteId || sites.has(d.siteId), `Documento ${d.name}: cantiere inesistente`);
   for (const x of db.expenses) ref(sites.has(x.siteId), `Costo ${x.description}: cantiere inesistente`);
 
   const index = buildStockIndex(db.movements);
+  const closed = new Set(db.warehouses.filter((w) => !w.active).map((w) => w.id));
   for (const [productId, byWh] of index) {
-    for (const [wh, q] of byWh) if (q < 0) errors.push(`Giacenza negativa: prodotto ${productId} in ${wh}`);
+    for (const [wh, q] of byWh) {
+      if (q < 0) errors.push(`Giacenza negativa: prodotto ${productId} in ${wh}`);
+      if (q !== 0 && closed.has(wh)) errors.push(`Giacenza in un magazzino chiuso: prodotto ${productId} in ${wh}`);
+    }
   }
   return errors;
 }

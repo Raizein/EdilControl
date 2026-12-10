@@ -12,6 +12,7 @@ import { MoreActions } from "@/components/shared/more-actions";
 import { AccessDenied } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { useDb, usePermission } from "@/store/hooks";
+import { selectableWarehouses } from "@/lib/domain/inventory";
 import { ProductDialog } from "./product-dialog";
 import { MovementDialog } from "./movement-dialog";
 import { ProductsTab } from "./products-tab";
@@ -59,7 +60,8 @@ export function InventoryPage() {
   const manage = can("inventory.manage");
   const unload = can("inventory.unload");
   const request = can("requests.create");
-  const warehouses = db.warehouses.length;
+  // Il trasferimento è tra magazzini fissi: si propone solo se ce n'è più d'uno aperto.
+  const warehouses = selectableWarehouses(db).length;
 
   return (
     <>

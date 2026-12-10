@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { AccessDenied } from "@/components/shared/misc";
 import { registerWork, updateWorkEntry } from "@/features/worker/service";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { buildStockIndex, defaultWarehouse, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
 import { fitsUnitPrecision, precisionHint, quantityInputProps, unitDecimals } from "@/lib/domain/quantity";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
@@ -88,7 +88,9 @@ export function WorkWizard() {
   const [hours, setHours] = useState(editing ? String(editing.hours) : "");
   const [usedMaterials, setUsedMaterials] = useState<boolean | null>(editing ? editing.materials.length > 0 : null);
   const [lines, setLines] = useState<MaterialLine[]>(() => (editing?.materials ?? []).map((m) => ({ key: uuid(), productId: m.productId, quantity: String(m.quantity) })));
-  const mainWh = db.warehouses.find((w) => w.isMain) ?? db.warehouses[0];
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db);
   const [warehouseId, setWarehouseId] = useState(editing?.warehouseId ?? mainWh?.id ?? "");
   const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
     (editing?.photoIds ?? []).flatMap((pid) => {
@@ -534,7 +536,7 @@ export function WorkWizard() {
                 <Button type="button" variant="outline" onClick={() => setLines([...lines, { key: uuid(), productId: "", quantity: "" }])}>
                   <Plus /> Aggiungi un altro materiale
                 </Button>
-                {db.warehouses.length > 1 && (
+                {pickable.length > 1 && (
                   <div>
                     <p className="mb-1 text-sm font-medium">Preso da</p>
                     <Select value={warehouseId} onValueChange={setWarehouseId}>
@@ -542,7 +544,7 @@ export function WorkWizard() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent position="popper">
-                        {db.warehouses.map((w) => (
+                        {pickable.map((w) => (
                           <SelectItem key={w.id} value={w.id}>
                             {w.name}
                           </SelectItem>

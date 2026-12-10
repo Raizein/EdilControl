@@ -18,9 +18,8 @@ import {
   iso,
   ok,
   replaceById,
-  roundQty,
 } from "@/lib/domain/core";
-import { applyMovements, siteMaterialSummary, type MovementDraft } from "@/lib/domain/inventory";
+import { applyMovements, siteReturnError, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { MOVEMENT_TYPE } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
@@ -78,15 +77,8 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
         break;
       case "reso_cantiere": {
         // Non può rientrare più materiale di quello uscito verso il cantiere (scarichi − resi già registrati).
-        const net = v.siteId ? siteMaterialSummary(db, v.siteId).find((r) => r.productId === v.productId)?.net ?? 0 : 0;
-        if (v.siteId && roundQty(v.quantity) > net) {
-          const product = findOrThrow(db.products, v.productId, "Prodotto");
-          throw new DomainError(
-            net > 0
-              ? `Reso da cantiere: al cantiere risultano consegnati al netto ${formatQty(net, product.unit)}; non puoi farne rientrare di più.`
-              : "Reso da cantiere: a questo cantiere non risulta consegnato questo materiale.",
-          );
-        }
+        const error = v.siteId ? siteReturnError(db, v.siteId, v.productId, v.quantity) : null;
+        if (error) throw new DomainError(error);
         draft.toWarehouseId = v.toWarehouseId;
         draft.siteId = v.siteId;
         break;

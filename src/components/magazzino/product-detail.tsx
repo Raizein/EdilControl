@@ -23,11 +23,12 @@ import {
   incomingOrderLines,
   movementSign,
   openRequestLines,
+  selectableWarehouses,
   stockFromIndex,
   stockLevel,
 } from "@/lib/domain/inventory";
 import { roundQty } from "@/lib/domain/core";
-import { MOVEMENT_TYPE, ORDER_STATUS, PRODUCT_CATEGORY, REQUEST_STATUS, UNIT } from "@/config/labels";
+import { MOVEMENT_TYPE, ORDER_STATUS, PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, REQUEST_STATUS, UNIT } from "@/config/labels";
 import { formatCurrency, formatDate, formatDateTime, formatQty } from "@/lib/utils/format";
 import { downloadCsv } from "@/lib/utils/csv";
 import { todayISO } from "@/lib/utils/dates";
@@ -159,7 +160,7 @@ export function ProductDetail({ id }: { id: string }) {
               <Link href={action.href}><ShoppingCart /> {action.label}</Link>
             </DropdownMenuItem>
           )}
-          {db.warehouses.length > 1 && (
+          {selectableWarehouses(db).length > 1 && (
             <MovementDialog defaultProductId={product.id} defaultType="trasferimento" title="Trasferimento tra magazzini" trigger={<DropdownMenuItem onSelect={keepMenu}><ArrowLeftRight /> Trasferisci tra magazzini</DropdownMenuItem>} />
           )}
           <MovementDialog defaultProductId={product.id} defaultType="rettifica" title="Rettifica inventario" trigger={<DropdownMenuItem onSelect={keepMenu}><Scale /> Rettifica inventario</DropdownMenuItem>} />
@@ -306,7 +307,7 @@ export function ProductDetail({ id }: { id: string }) {
               <InfoItem label="Unità di misura">{UNIT[product.unit].label}</InfoItem>
               <InfoItem label="Scorta minima">{formatQty(product.minStock, product.unit)}</InfoItem>
               {showMoney && <InfoItem label="Costo unitario">{formatCurrency(product.unitCost)}</InfoItem>}
-              <InfoItem label="Ubicazione">{product.location || "—"}</InfoItem>
+              <InfoItem label={PRODUCT_LEGACY_LOCATION_LABEL}>{product.location || "—"}</InfoItem>
               {/* Il fornitore è un dato degli acquisti: solo per chi gestisce i fornitori. */}
               {can("suppliers.manage") && (
                 <InfoItem label="Fornitore abituale" className="col-span-2 md:col-span-1 lg:col-span-2">

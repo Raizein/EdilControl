@@ -12,6 +12,7 @@ import type {
   PurchaseOrderItem,
   RequestStatus,
   StockMovement,
+  Warehouse,
 } from "@/types/domain";
 import { MOVEMENT_TYPE } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
@@ -26,6 +27,34 @@ import {
   roundQty,
 } from "./core";
 import { assertQuantity } from "./quantity";
+
+// ---------------------------------------------------------------------------
+// Tipi di magazzino
+// ---------------------------------------------------------------------------
+
+/** Magazzino fisso dell'impresa (principale o deposito): riceve carichi, acquisti, trasferimenti e rientri. */
+export function isPermanentWarehouse(w: Pick<Warehouse, "kind">): boolean {
+  return w.kind === "principale" || w.kind === "deposito";
+}
+
+/** Magazzino temporaneo (furgone, squadra, cantiere): riceve materiale solo per affidamento. */
+export function isTemporaryWarehouse(w: Pick<Warehouse, "kind">): boolean {
+  return !isPermanentWarehouse(w);
+}
+
+/**
+ * Magazzini proponibili nei menu di scelta esistenti (consegne, ricevimenti, consumi, rapportini, movimenti):
+ * solo i permanenti attivi, finché non ci sono le schermate per i magazzini temporanei.
+ */
+export function selectableWarehouses(db: Pick<DemoDatabase, "warehouses">): Warehouse[] {
+  return db.warehouses.filter((w) => w.active && isPermanentWarehouse(w));
+}
+
+/** Magazzino principale attivo (o il primo selezionabile), usato come scelta predefinita nei menu. */
+export function defaultWarehouse(db: Pick<DemoDatabase, "warehouses">): Warehouse | undefined {
+  const list = selectableWarehouses(db);
+  return list.find((w) => w.isMain) ?? list[0];
+}
 
 /**
  * REGOLA CONTABILE: la giacenza è sempre derivata dai movimenti.
@@ -97,6 +126,10 @@ export interface MovementDraft {
   sourceId?: ID | null;
   operationKey: string;
   occurredAt?: string;
+  /** Operazione di magazzino di cui il movimento è una riga. */
+  operationId?: ID | null;
+  /** Dipendente a cui il materiale è affidato o che lo ha usato. */
+  employeeId?: ID | null;
 }
 
 /** Verifica la coerenza strutturale del movimento in base al tipo. */
@@ -114,8 +147,12 @@ export function validateDraftStructure(db: DemoDatabase, d: MovementDraft): void
 
   const from = d.fromWarehouseId ?? null;
   const to = d.toWarehouseId ?? null;
-  const whExists = (id: ID | null) => !id || db.warehouses.some((w) => w.id === id);
-  if (!whExists(from) || !whExists(to)) throw new DomainError("Magazzino non valido: scegline uno dall'elenco.");
+  const fromWh = from ? db.warehouses.find((w) => w.id === from) : undefined;
+  const toWh = to ? db.warehouses.find((w) => w.id === to) : undefined;
+  if ((from && !fromWh) || (to && !toWh)) throw new DomainError("Magazzino non valido: scegline uno dall'elenco.");
+  for (const w of [fromWh, toWh]) {
+    if (w && !w.active) throw new DomainError(`${w.name} è chiuso: non puoi registrare movimenti. Scegli un altro magazzino.`);
+  }
 
   const needSite = d.type === "scarico_cantiere" || d.type === "reso_cantiere";
   if (needSite) {
@@ -145,12 +182,64 @@ export function validateDraftStructure(db: DemoDatabase, d: MovementDraft): void
       }
       if (!d.reason.trim()) throw new DomainError("Rettifica: scrivi la causale.");
       break;
+    case "affidamento":
+    case "rientro":
+      if (!from || !to) throw new DomainError(`${label}: indica il magazzino di origine e quello di destinazione.`);
+      break;
   }
+
+  // Tipi di magazzino ammessi per ogni movimento (la rettifica vale per qualunque magazzino).
+  const permanent = (w: Warehouse | undefined, role: string) => {
+    if (w && !isPermanentWarehouse(w)) throw new DomainError(`${label}: ${role} deve essere un magazzino fisso (principale o deposito), non ${w.name}.`);
+  };
+  const temporary = (w: Warehouse | undefined, role: string) => {
+    if (w && !isTemporaryWarehouse(w)) throw new DomainError(`${label}: ${role} deve essere un furgone, una squadra o un magazzino di cantiere, non ${w.name}.`);
+  };
+  switch (d.type) {
+    case "carico_iniziale":
+    case "acquisto":
+    case "reso_cantiere":
+      permanent(toWh, "la destinazione");
+      break;
+    case "reso_fornitore":
+      permanent(fromWh, "l'origine");
+      break;
+    case "trasferimento":
+      permanent(fromWh, "l'origine");
+      permanent(toWh, "la destinazione");
+      break;
+    case "affidamento":
+      permanent(fromWh, "l'origine");
+      temporary(toWh, "la destinazione");
+      break;
+    case "rientro":
+      temporary(fromWh, "l'origine");
+      permanent(toWh, "la destinazione");
+      break;
+    case "scarico_cantiere":
+      // Il magazzino di un cantiere si consuma solo su quel cantiere.
+      if (fromWh?.kind === "cantiere" && fromWh.siteId !== d.siteId) {
+        throw new DomainError(`${label}: il materiale di ${fromWh.name} si usa solo nel suo cantiere.`);
+      }
+      break;
+  }
+}
+
+/** Vero se un movimento già registrato ha lo stesso contenuto della bozza (stessa chiave inviata di nuovo). */
+function sameMovementContent(m: StockMovement, d: MovementDraft): boolean {
+  return (
+    m.productId === d.productId &&
+    m.quantity === roundQty(d.quantity) &&
+    m.type === d.type &&
+    m.fromWarehouseId === (d.fromWarehouseId ?? null) &&
+    m.toWarehouseId === (d.toWarehouseId ?? null)
+  );
 }
 
 /**
  * Applica uno o più movimenti in modo ATOMICO e IDEMPOTENTE:
- * - i draft con `operationKey` già registrata vengono ignorati (nessun doppio scarico);
+ * - i draft con `operationKey` già registrata vengono ignorati (nessun doppio scarico), ma solo se il contenuto
+ *   coincide (prodotto, quantità, tipo, magazzini): la stessa chiave con dati diversi è un errore, mai una sostituzione;
  * - se un qualunque movimento porterebbe una giacenza sotto zero, nessun movimento viene applicato;
  * - le giacenze sono verificate in sequenza, quindi più righe sullo stesso prodotto si sommano.
  */
@@ -169,6 +258,9 @@ export function applyMovements(
   for (const d of drafts) {
     const existing = existingByKey.get(d.operationKey);
     if (existing) {
+      if (!sameMovementContent(existing, d)) {
+        throw new DomainError("Questa operazione risulta già registrata con dati diversi: nulla è stato modificato. Ricarica la pagina e controlla i movimenti prima di ripetere.");
+      }
       skipped.push(existing);
       continue;
     }
@@ -219,6 +311,8 @@ export function applyMovements(
       sourceType: d.sourceType,
       sourceId: d.sourceId ?? null,
       operationKey: d.operationKey,
+      operationId: d.operationId ?? null,
+      employeeId: d.employeeId ?? null,
       createdAt: iso(ctx.now),
     });
   }
@@ -268,6 +362,20 @@ export function siteMaterialSummary(db: DemoDatabase, siteId: ID) {
     map.set(m.productId, row);
   }
   return [...map.values()].map((r) => ({ ...r, net: roundQty(r.issued - r.returned) }));
+}
+
+/**
+ * Regola del reso da cantiere: non può rientrare più materiale di quello uscito verso il cantiere
+ * (scarichi − resi già registrati). Restituisce il messaggio d'errore, oppure `null` se il reso è ammesso.
+ */
+export function siteReturnError(db: DemoDatabase, siteId: ID, productId: ID, quantity: number): string | null {
+  const net = siteMaterialSummary(db, siteId).find((r) => r.productId === productId)?.net ?? 0;
+  if (roundQty(quantity) <= net) return null;
+  const product = db.products.find((p) => p.id === productId);
+  if (net > 0 && product) {
+    return `Reso da cantiere: al cantiere risultano consegnati al netto ${formatQty(net, product.unit)} di ${product.name}; non puoi farne rientrare di più.`;
+  }
+  return `Reso da cantiere: a questo cantiere non risulta consegnato ${product ? `«${product.name}»` : "questo materiale"}.`;
 }
 
 /** Valore economico di un movimento ai fini dei consumi di cantiere (positivo = costo). */

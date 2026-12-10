@@ -27,6 +27,7 @@ const SOURCE_LABEL: Record<StockMovement["sourceType"], string> = {
   consumo: "Consumo registrato",
   richiesta: "Consegna di una richiesta",
   ordine: "Ricevimento di un ordine",
+  operazione: "Operazione di magazzino",
 };
 
 /**

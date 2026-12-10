@@ -10,6 +10,7 @@ export const STORAGE_KEY = "edilcontrol:db";
  * collezioni esistano e siano array. (La validazione di dettaglio avviene nei servizi.)
  */
 const collection = z.array(z.object({ id: z.string() }).loose());
+const warehouseKind = z.enum(["principale", "deposito", "furgone", "squadra", "cantiere"]);
 const storedSchema = z
   .object({
     schemaVersion: z.number().int(),
@@ -24,9 +25,12 @@ const storedSchema = z
     dailyReports: collection,
     workEntries: collection,
     photos: collection,
-    warehouses: collection,
+    warehouses: z.array(z.object({ id: z.string(), kind: warehouseKind, active: z.boolean() }).loose()),
+    locations: collection,
+    productLocations: z.array(z.object({ productId: z.string(), warehouseId: z.string(), locationId: z.string() }).loose()),
     products: collection,
     movements: collection,
+    stockOperations: collection,
     materialRequests: collection,
     suppliers: collection,
     purchaseOrders: collection,
@@ -40,13 +44,50 @@ const storedSchema = z
   })
   .loose();
 
+const arrayOr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
 /**
  * Migrazioni dello schema demo: chiave = versione di partenza.
  * v1 → v2: aggiunta la collezione dei lavori registrati dagli operai (dati esistenti conservati).
+ * v2 → v3 (magazzino): ogni magazzino riceve il tipo («principale» se `isMain`, altrimenti «deposito»), è attivo e
+ *   senza responsabile, targa, cantiere o mezzo; nuove collezioni vuote (ubicazioni, ubicazioni degli articoli,
+ *   operazioni). Movimenti e tutti gli altri dati restano INVARIATI: la giacenza non cambia.
  */
 const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string, unknown>> = {
   1: (db) => ({ ...db, schemaVersion: 2, workEntries: Array.isArray(db.workEntries) ? db.workEntries : [] }),
+  2: (db) => ({
+    ...db,
+    schemaVersion: 3,
+    warehouses: arrayOr(db.warehouses).map((raw) => {
+      const w = raw as Record<string, unknown>;
+      return {
+        ...w,
+        kind: w.isMain === true ? "principale" : "deposito",
+        active: true,
+        closedAt: null,
+        createdAt: typeof w.createdAt === "string" ? w.createdAt : db.seededAt,
+        responsibleEmployeeId: null,
+        plate: null,
+        siteId: null,
+        equipmentId: null,
+      };
+    }),
+    locations: arrayOr(db.locations),
+    productLocations: arrayOr(db.productLocations),
+    stockOperations: arrayOr(db.stockOperations),
+  }),
 };
+
+/**
+ * Porta un documento salvato alla versione corrente e ne verifica la struttura. Funzione pura (usata da `load`
+ * e dai test). Errore se il documento è di una versione più recente o non è valido dopo la migrazione.
+ */
+export function migrateStoredDatabase(raw: Record<string, unknown>): { db: DemoDatabase; migratedFrom?: number } {
+  if (Number(raw.schemaVersion) > SCHEMA_VERSION) throw new Error("i dati sono stati salvati da una versione più recente dell'app");
+  const { db, from } = migrate(raw);
+  if (!storedSchema.safeParse(db).success) throw new Error("i dati salvati sono danneggiati");
+  return { db: db as unknown as DemoDatabase, migratedFrom: from };
+}
 
 function migrate(raw: Record<string, unknown>): { db: Record<string, unknown>; from?: number } {
   let version = Number(raw.schemaVersion);

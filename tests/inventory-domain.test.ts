@@ -76,6 +76,8 @@ describe("Giacenze: letture pure", () => {
     expect(stockByWarehouse(index, cement, h.db.warehouses)).toEqual([
       { warehouseId: WH.central, quantity: 125 },
       { warehouseId: WH.bergamo, quantity: 40 },
+      // Il furgone (magazzino temporaneo, dalla v3) è vuoto nel seed.
+      { warehouseId: WH.furgone, quantity: 0 },
     ]);
     for (const product of h.db.products) {
       const sum = stockByWarehouse(index, product.id, h.db.warehouses).reduce((s, x) => s + x.quantity, 0);

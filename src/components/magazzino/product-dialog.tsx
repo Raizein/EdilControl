@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
-import { PRODUCT_CATEGORY, UNIT } from "@/config/labels";
+import { PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
 import { productSchema, type ProductInput } from "@/lib/validation/schemas";
 import { precisionHint, quantityInputProps } from "@/lib/domain/quantity";
 import { createProduct, updateProduct } from "@/features/inventory/service";
@@ -145,7 +145,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
           <Field label="Costo unitario (€)" required error={e.unitCost?.message} htmlFor="p-cost" hint="Usato per valorizzare giacenze e consumi.">
             <Input id="p-cost" type="number" inputMode="decimal" min={0} step="0.01" {...register("unitCost", { valueAsNumber: true })} aria-invalid={Boolean(e.unitCost)} />
           </Field>
-          <Field label="Ubicazione" htmlFor="p-loc" hint="Es. Scaffale A3, area esterna">
+          <Field label={PRODUCT_LEGACY_LOCATION_LABEL} htmlFor="p-loc" hint="Testo libero storico, es. Scaffale A3, area esterna">
             <Input id="p-loc" {...register("location")} />
           </Field>
           <Field label="Stato">

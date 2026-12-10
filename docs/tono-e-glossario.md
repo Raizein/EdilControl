@@ -46,6 +46,10 @@ aggiornare prima questo documento.
 | **carico / scarico** | prelievo, uscita | *Carico*: entrata (iniziale, acquisto, reso). *Scarico*: uscita verso il cantiere (consegna, rapportino, «Registra consumo»). Per l'operaio: «materiali utilizzati». |
 | **Registra consumo** | Materiale usato | Scarico diretto dal magazzino senza rapportino (solo titolare e capocantiere). |
 | **giacenza** | stock, disponibilità | Quantità calcolata dai movimenti, per magazzino o totale. |
+| **magazzino fisso / temporaneo** | magazzino virtuale | *Fisso*: principale o deposito. *Temporaneo*: furgone, squadra o magazzino di cantiere, sempre con un responsabile. |
+| **affidamento / rientro** | uscita, prestito | *Affidamento*: materiale da un magazzino fisso a uno temporaneo. *Rientro*: dal temporaneo di nuovo a un magazzino fisso. Il totale dell'impresa non cambia. |
+| **ubicazione** | posizione, location | Posto fisico in un magazzino, al massimo due livelli («Scaffale A» › «A1»). Non è una giacenza. |
+| **operazione di magazzino** | transazione | Registrazione con più articoli (numero MOV-…): ogni articolo diventa un movimento. |
 | **scorta minima / sotto scorta** | soglia, scorta bassa | Un prodotto è sotto scorta se la giacenza totale è inferiore alla scorta minima. |
 | **segnalazione** | problema, ticket | Avviso dal cantiere con gravità (Bassa, Media, Alta) e stato Aperta / Risolta. Azioni: «Segnala un problema», «Segna come risolta». |
 | **scadenza** | deadline | Data entro cui finire un'attività, oppure validità di un documento o manutenzione (sezione «Scadenze»). |

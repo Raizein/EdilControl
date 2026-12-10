@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { receiveOrder } from "@/features/procurement/orders";
-import { orderItemResidual } from "@/lib/domain/inventory";
+import { defaultWarehouse, orderItemResidual, selectableWarehouses } from "@/lib/domain/inventory";
 import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -27,7 +27,9 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
-  const mainWh = (db.warehouses.find((w) => w.isMain) ?? db.warehouses[0])?.id ?? "";
+  // Solo magazzini permanenti attivi: la merce acquistata entra in un magazzino fisso.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db)?.id ?? "";
   const [warehouseId, setWarehouseId] = useState(mainWh);
   const [ddt, setDdt] = useState("");
   const [note, setNote] = useState("");
@@ -109,7 +111,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
               <Select value={warehouseId} onValueChange={setWarehouseId}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                  {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>

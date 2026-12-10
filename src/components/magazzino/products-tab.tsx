@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Mono } from "@/components/shared/misc";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { buildStockIndex, committedToSites, stockFromIndex, stockLevel, type StockLevel } from "@/lib/domain/inventory";
-import { PRODUCT_CATEGORY, UNIT } from "@/config/labels";
+import { PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
 import { formatCurrency, formatQty } from "@/lib/utils/format";
 import { downloadCsv } from "@/lib/utils/csv";
 import { todayISO } from "@/lib/utils/dates";
@@ -90,7 +90,7 @@ export function ProductsTab() {
   };
 
   const exportCsv = () => {
-    const headers = ["Codice", "Articolo", "Categoria", "Unità", ...db.warehouses.map((w) => `Giacenza ${w.name}`), "Giacenza totale", "Scorta minima", "Stato", visible ? "Da consegnare ai tuoi cantieri" : "Da consegnare ai cantieri", "Ubicazione"];
+    const headers = ["Codice", "Articolo", "Categoria", "Unità", ...db.warehouses.map((w) => `Giacenza ${w.name}`), "Giacenza totale", "Scorta minima", "Stato", visible ? "Da consegnare ai tuoi cantieri" : "Da consegnare ai cantieri", PRODUCT_LEGACY_LOCATION_LABEL];
     if (showMoney) headers.push("Costo unitario (€)", "Valore (€)");
     downloadCsv(
       `giacenze-${todayISO()}.csv`,

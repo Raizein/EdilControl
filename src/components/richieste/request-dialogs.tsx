@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { approveRequest, createOrderFromRequest, deliverRequest, rejectRequest } from "@/features/procurement/requests";
-import { buildStockIndex, requestItemResidual, stockFromIndex } from "@/lib/domain/inventory";
+import { buildStockIndex, defaultWarehouse, requestItemResidual, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
 import { roundQty } from "@/lib/domain/core";
 import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { otherUnloadsSince } from "@/features/reports/direct-unload-check";
@@ -143,7 +143,9 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
   const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
-  const mainWh = (db.warehouses.find((w) => w.isMain) ?? db.warehouses[0])?.id ?? "";
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db)?.id ?? "";
   const [warehouseId, setWarehouseId] = useState(mainWh);
   const [note, setNote] = useState("");
   // Stessa regola del servizio: approvato − consegnato − chiuso.
@@ -206,7 +208,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
             <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v); setQty(initialQty(v)); }}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>

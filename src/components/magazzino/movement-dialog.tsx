@@ -16,17 +16,19 @@ import { Combobox } from "@/components/shared/combobox";
 import { InlineNote } from "@/components/shared/inline-note";
 import { manualMovementSchema, type ManualMovementInput } from "@/lib/validation/schemas";
 import { registerManualMovement } from "@/features/inventory/service";
-import { buildStockIndex, incomingOrderLines, movementEffects, openRequestLines, siteMaterialSummary, stockFromIndex } from "@/lib/domain/inventory";
+import { buildStockIndex, defaultWarehouse, incomingOrderLines, movementEffects, openRequestLines, selectableWarehouses, siteMaterialSummary, stockFromIndex } from "@/lib/domain/inventory";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb, usePermission } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { MOVEMENT_TYPE, UNIT } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
-import type { MovementType } from "@/types/domain";
 import { movementRoute } from "./movement-helpers";
 
 const NONE = "__none__";
+
+/** Tipi registrabili da questo modulo (i movimenti di affidamento e rientro nascono solo dalle operazioni). */
+type MovementType = ManualMovementInput["type"];
 
 type Direction = "entrata" | "uscita" | "spostamento" | "correzione";
 
@@ -96,9 +98,11 @@ export function MovementDialog({
   const summaryRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
   const [opKey, renewKey] = useOperationKey();
-  const mainWh = (db.warehouses.find((w) => w.isMain) ?? db.warehouses[0])?.id ?? null;
-  const otherWh = db.warehouses.find((w) => w.id !== mainWh)?.id ?? null;
-  const singleWarehouse = db.warehouses.length === 1;
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db)?.id ?? null;
+  const otherWh = pickable.find((w) => w.id !== mainWh)?.id ?? null;
+  const singleWarehouse = pickable.length === 1;
   const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
 
   const form = useForm<ManualMovementInput>({ resolver: zodResolver(manualMovementSchema), defaultValues: defaults(defaultProductId, defaultType, mainWh, otherWh) });
@@ -202,7 +206,7 @@ export function MovementDialog({
             <SelectValue placeholder="Scegli il magazzino" />
           </SelectTrigger>
           <SelectContent>
-            {db.warehouses.map((w) => (
+            {pickable.map((w) => (
               <SelectItem key={w.id} value={w.id}>
                 {w.name}
                 {product ? ` · ${formatQty(stockFromIndex(index, product.id, w.id), product.unit)}` : ""}
@@ -289,7 +293,7 @@ export function MovementDialog({
                         field.onChange(v as MovementType);
                         clearErrors();
                         setSummaryErrors([]);
-                        if (v === "trasferimento" && toWh === fromWh) setValue("toWarehouseId", db.warehouses.find((w) => w.id !== fromWh)?.id ?? null);
+                        if (v === "trasferimento" && toWh === fromWh) setValue("toWarehouseId", pickable.find((w) => w.id !== fromWh)?.id ?? null);
                       }}
                     >
                       <SelectTrigger id="mv-type" className="w-full" aria-describedby={fieldMessageId("mv-type")}><SelectValue /></SelectTrigger>

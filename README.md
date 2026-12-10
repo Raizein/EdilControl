@@ -59,6 +59,7 @@ Per provare la versione ottimizzata di produzione: `npm run build` e poi `npm ru
 | Interfaccia, navigazione, moduli, validazioni | Reale (funzionante nel browser) |
 | Persistenza | Reale ma **locale**: localStorage versionato con migrazioni; foto e file in IndexedDB |
 | Calcolo giacenze | Reale: giacenza derivata dai movimenti, mai negativa, operazioni idempotenti |
+| Magazzini temporanei, ubicazioni, operazioni a più righe | **Solo modello di dominio** (schema demo v3, con test): nessuna schermata ancora; i menu esistenti propongono solo i magazzini fissi. Lo schema SQL non li conosce ancora |
 | Permessi per ruolo | Applicati nella UI e nei servizi di dominio **nel browser**: utili per la demo, **non** una protezione |
 | Autenticazione / multiutente | Demo: selettore di ruolo simulato. Con `NEXT_PUBLIC_DEMO_MODE=false`: **login Supabase Auth** (dati ancora locali finché l'adattatore non è collegato) |
 | Invio ordini ai fornitori | **Non presente.** "Segna come inviato" cambia solo lo stato; nessuna email/PEC |
@@ -126,7 +127,7 @@ CAPOCANTIERE (in cantiere, da telefono)        TITOLARE / UFFICIO
                                                a mano con "Nuovo cantiere" come oggi)
 
 Fase	Contenuto
-1	Tipi, migrazione 2→3, seed, permessi, servizi sopralluogo con test
+1	Tipi, migrazione 3→4, seed, permessi, servizi sopralluogo con test
 2	Procedura a passi su telefono e scheda sopralluogo, con foto e planimetrie
 3	Note vocali: registrazione, archiviazione, trascrizione
 4	Preventivo: generazione dal sopralluogo, modifica, definitivo, revisioni, PDF
@@ -180,7 +181,7 @@ Bozza di preventivo stampabile / PDF per l'ufficio tecnico: costi per lavorazion
 
 Fasi
 Dominio:
-tipi, migrazione dei dati demo dalla versione 2 alla 3, sopralluoghi di esempio;
+tipi, migrazione dei dati demo dalla versione 3 alla 4 (la versione 3 è quella del magazzino), sopralluoghi di esempio;
 
 Interfaccia: elenco, procedura a 7 passi per telefono, scheda, foto e planimetrie, voce di menu e scorciatoia nella home del capocantiere.
 Note vocali: registrazione salvata subito sul telefono, poi trascrizione. Se la trascrizione non è disponibile, il testo si scrive a mano.

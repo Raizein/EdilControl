@@ -53,6 +53,46 @@ La giacenza **non è un campo**: è la somma dei movimenti per prodotto e magazz
 - **Approvare** una richiesta materiali non muove la merce; solo la **consegna** (anche
   parziale) crea lo scarico. Il **ricevimento** di un ordine crea il carico `acquisto`.
 - I materiali "già in cantiere" in un rapportino sono registrati ma non toccano il magazzino.
+- **Stessa chiave, contenuto diverso = errore.** Se una `operationKey` esiste già ma prodotto, quantità, tipo o
+  magazzini sono diversi, `applyMovements` rifiuta l'intera scrittura: un movimento registrato non viene mai
+  sostituito né modificato.
+
+### Modello v3 (solo dominio locale, schema demo versione 3)
+
+Niente di questa sezione è ancora nello schema SQL né ha schermate dedicate.
+
+- **Magazzini con tipo** (`Warehouse.kind`): permanenti `principale` e `deposito`; temporanei `furgone`,
+  `squadra`, `cantiere`. I temporanei hanno sempre un responsabile; il furgone può avere targa (maiuscolo, senza
+  spazi) e collegamento al mezzo (categoria veicoli); il magazzino di cantiere ha il suo cantiere, uno solo aperto
+  per cantiere. `isMain` resta per compatibilità (vero solo per `principale`). Chiusura solo a giacenza zero; il
+  principale non si chiude. I menu esistenti propongono solo i magazzini permanenti attivi.
+- **Ubicazioni** (`WarehouseLocation`): due livelli al massimo, padre nello stesso magazzino, nome unico tra
+  fratelli senza distinzione di maiuscole. `ProductLocation` dice dove si trova un articolo in un magazzino (una
+  riga per coppia): la giacenza resta per magazzino. `Product.location` resta come «Nota ubicazione (vecchia)».
+- **Operazioni** (`StockOperation`, numerate `MOV-AAAA-NNN`): testata con più righe; ogni riga è un movimento con
+  `operationId`, chiave `operazione:{chiave operazione}:{prodotto}`. Atomiche, idempotenti, articoli duplicati
+  rifiutati (`src/features/inventory/operations.ts`).
+
+  | Operazione | Movimento | Da → A | Obbligatorio |
+  |---|---|---|---|
+  | carico | `carico_iniziale` | → permanente | |
+  | acquisto | `acquisto` | → permanente | fornitore |
+  | trasferimento | `trasferimento` | permanente → permanente | |
+  | affidamento | `affidamento` | permanente → temporaneo attivo | responsabile |
+  | rientro | `rientro` | temporaneo → permanente | |
+  | consumo | `scarico_cantiere` | temporaneo → cantiere | cantiere dell'operazione |
+  | rettifica | `rettifica` | un solo magazzino | motivo |
+  | reso_fornitore | `reso_fornitore` | permanente → | fornitore |
+  | reso_cantiere | `reso_cantiere` | cantiere → permanente | entro il netto consegnato |
+
+  Il consumo resta `scarico_cantiere`: i costi di cantiere continuano a basarsi su quel tipo.
+- **Permessi** (`stock.<tipo>`): titolare tutto; capocantiere consumo e rientro dai temporanei dei suoi cantieri o
+  di cui è responsabile, reso dei suoi cantieri, **nessun affidamento** finché il titolare non risponde alla
+  domanda 2; operaio solo consumo dai temporanei di cui è responsabile o del suo cantiere, sul suo cantiere e a
+  suo nome. Carico, acquisto, trasferimento, rettifica e reso a fornitore: solo titolare.
+- **Migrazione 2→3** dei dati locali: tipo dei magazzini da `isMain`, nuove collezioni vuote, movimenti invariati.
+  I movimenti precedenti non hanno `operationId`/`employeeId` (si leggono come `null`). La migrazione 3→4 è
+  riservata al modulo Sopralluoghi.
 
 ## 4. Modello dati (Supabase)
 

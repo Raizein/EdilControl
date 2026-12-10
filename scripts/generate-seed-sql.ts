@@ -14,6 +14,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDemoDatabase } from "../src/lib/seed/demo-seed";
+import { isPermanentWarehouse } from "../src/lib/domain/inventory";
 import type { DemoDatabase } from "../src/types/domain";
 
 type Row = Record<string, unknown>;
@@ -90,7 +91,13 @@ select set_config('edilcontrol.seeding', 'on', true);
     id: a.id, organization_id: org, employee_id: a.employeeId, site_id: a.siteId, start_date: a.startDate, end_date: a.endDate, note: a.note, created_by: actor(a.createdBy),
   }))));
 
-  add(insert("warehouses", db.warehouses.map((w) => ({ id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain }))));
+  // Lo schema SQL non conosce ancora i magazzini temporanei (modello demo v3): si esportano solo quelli fissi.
+  // Nel seed i temporanei non hanno movimenti, quindi le giacenze esportate non cambiano.
+  const temporary = new Set(db.warehouses.filter((w) => !isPermanentWarehouse(w)).map((w) => w.id));
+  if (db.movements.some((m) => temporary.has(m.fromWarehouseId ?? "") || temporary.has(m.toWarehouseId ?? ""))) {
+    throw new Error("Il seed ha movimenti su magazzini temporanei: lo schema SQL non li supporta ancora.");
+  }
+  add(insert("warehouses", db.warehouses.filter(isPermanentWarehouse).map((w) => ({ id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain }))));
 
   add(insert("suppliers", db.suppliers.map((s) => ({
     id: s.id, organization_id: org, name: s.name, contact_name: s.contactName, phone: s.phone, email: s.email, address: s.address, city: s.city,

@@ -14,7 +14,7 @@ import { Combobox } from "@/components/shared/combobox";
 import { consumptionSchema, type ConsumptionInput } from "@/lib/validation/schemas";
 import { registerConsumption } from "@/features/inventory/service";
 import { reportUnloadsOnDay, siteDeliveredBalance } from "@/features/reports/direct-unload-check";
-import { buildStockIndex, movementEffects, stockFromIndex } from "@/lib/domain/inventory";
+import { buildStockIndex, defaultWarehouse, movementEffects, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -47,8 +47,10 @@ export function ConsumptionDialog({
   const doneRef = useRef<HTMLHeadingElement>(null);
 
   const sites = db.sites.filter((s) => !s.deletedAt && (s.status === "attivo" || s.status === "in_ritardo" || s.status === "sospeso") && (siteIds === null || siteIds.has(s.id)));
-  const mainWh = db.warehouses.find((w) => w.isMain) ?? db.warehouses[0];
-  const singleWarehouse = db.warehouses.length === 1;
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db) ?? pickable[0];
+  const singleWarehouse = pickable.length === 1;
   const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
   const initialSite = defaultSiteId && sites.some((s) => s.id === defaultSiteId) ? defaultSiteId : sites[0]?.id ?? "";
 
@@ -248,7 +250,7 @@ export function ConsumptionDialog({
                           <Select value={field.value} onValueChange={(v) => { field.onChange(v); clearErrors("quantity"); }}>
                             <SelectTrigger id="cs-wh" className="w-full"><SelectValue /></SelectTrigger>
                             <SelectContent position="popper">
-                              {db.warehouses.map((w) => (
+                              {pickable.map((w) => (
                                 <SelectItem key={w.id} value={w.id}>
                                   {w.name}
                                   {product ? ` · ${formatQty(stockFromIndex(index, product.id, w.id), product.unit)}` : ""}

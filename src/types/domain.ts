@@ -348,12 +348,58 @@ export type Unit =
   | "m3"
   | "conf";
 
+/**
+ * Tipo di magazzino (dalla versione 3 dello schema demo).
+ * - permanenti: `principale`, `deposito` (ricevono carichi, acquisti e resi);
+ * - temporanei: `furgone`, `squadra`, `cantiere` (ricevono materiale solo per affidamento
+ *   e lo restituiscono con un rientro; hanno sempre un responsabile).
+ */
+export type WarehouseKind = "principale" | "deposito" | "furgone" | "squadra" | "cantiere";
+
 export interface Warehouse {
   id: ID;
   name: string;
   code: string;
   address: string;
+  /** Compatibilità con lo schema SQL e le viste esistenti: vero solo per il tipo `principale`. */
   isMain: boolean;
+  kind: WarehouseKind;
+  /** Falso dopo la chiusura (possibile solo a giacenza zero). */
+  active: boolean;
+  closedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+  /** Dipendente responsabile: obbligatorio per i magazzini temporanei. */
+  responsibleEmployeeId: ID | null;
+  /** Targa, solo per i furgoni: maiuscolo e senza spazi. */
+  plate: string | null;
+  /** Cantiere servito: obbligatorio per il tipo `cantiere` (un solo magazzino aperto per cantiere). */
+  siteId: ID | null;
+  /** Mezzo collegato in Mezzi e attrezzature (categoria veicoli), facoltativo. */
+  equipmentId: ID | null;
+}
+
+/**
+ * Ubicazione fisica dentro un magazzino (es. «Scaffale A» → «A1»). Al massimo due livelli:
+ * una sotto-ubicazione ha come padre un'ubicazione di primo livello dello stesso magazzino.
+ * Il nome è unico tra le ubicazioni con lo stesso padre (senza distinzione tra maiuscole e minuscole).
+ */
+export interface WarehouseLocation {
+  id: ID;
+  warehouseId: ID;
+  parentId: ID | null;
+  name: string;
+  active: boolean;
+  createdAt: ISODateTime;
+}
+
+/**
+ * Dove si trova un articolo in un magazzino: al massimo una riga per coppia (prodotto, magazzino).
+ * Non è una giacenza: la giacenza resta per magazzino ed è calcolata dai movimenti.
+ */
+export interface ProductLocation {
+  productId: ID;
+  warehouseId: ID;
+  locationId: ID;
 }
 
 /** Prodotto a catalogo. La giacenza NON è memorizzata: si deriva dai movimenti. */
@@ -367,6 +413,7 @@ export interface Product {
   minStock: number;
   unitCost: number;
   supplierId: ID | null;
+  /** Testo libero storico («Nota ubicazione (vecchia)»). Le ubicazioni vere sono in `ProductLocation`. */
   location: string;
   active: boolean;
   createdAt: ISODateTime;
@@ -380,7 +427,11 @@ export type MovementType =
   | "reso_cantiere"
   | "trasferimento"
   | "rettifica"
-  | "reso_fornitore";
+  | "reso_fornitore"
+  /** Da un magazzino permanente a uno temporaneo (furgone, squadra, cantiere). */
+  | "affidamento"
+  /** Da un magazzino temporaneo a uno permanente. */
+  | "rientro";
 
 export type MovementSourceType =
   | "seed"
@@ -388,7 +439,9 @@ export type MovementSourceType =
   | "rapportino"
   | "consumo"
   | "richiesta"
-  | "ordine";
+  | "ordine"
+  /** Riga di un'operazione di magazzino (`StockOperation`). */
+  | "operazione";
 
 /**
  * Movimento di magazzino. La quantità è sempre positiva: il segno è dato da
@@ -412,6 +465,58 @@ export interface StockMovement {
   sourceId: ID | null;
   /** Chiave di idempotenza: due operazioni con la stessa chiave non vengono applicate due volte. */
   operationKey: string;
+  /**
+   * Operazione di magazzino di cui il movimento è una riga. Assente nei movimenti registrati
+   * prima della versione 3 (la migrazione non modifica i movimenti): leggilo come `null`.
+   */
+  operationId?: ID | null;
+  /** Dipendente a cui il materiale è affidato o che lo ha usato. Assente prima della versione 3. */
+  employeeId?: ID | null;
+  createdAt: ISODateTime;
+}
+
+/**
+ * Tipo di operazione di magazzino e movimento che genera (non esiste una «uscita» generica):
+ * carico → carico_iniziale · acquisto → acquisto · trasferimento → trasferimento ·
+ * affidamento → affidamento · rientro → rientro · consumo → scarico_cantiere ·
+ * rettifica → rettifica · reso_fornitore → reso_fornitore · reso_cantiere → reso_cantiere.
+ */
+export type StockOperationKind =
+  | "carico"
+  | "acquisto"
+  | "trasferimento"
+  | "affidamento"
+  | "rientro"
+  | "consumo"
+  | "rettifica"
+  | "reso_fornitore"
+  | "reso_cantiere";
+
+/**
+ * Testata di un'operazione di magazzino con più righe. Ogni riga è un `StockMovement` con
+ * `operationId` = id dell'operazione: l'operazione si registra tutta o per niente.
+ */
+export interface StockOperation {
+  id: ID;
+  /** Numero progressivo per anno: MOV-2026-001. */
+  number: string;
+  kind: StockOperationKind;
+  fromWarehouseId: ID | null;
+  toWarehouseId: ID | null;
+  siteId: ID | null;
+  supplierId: ID | null;
+  /** A chi è affidato il materiale (affidamento) o chi lo ha usato (consumo). */
+  employeeId: ID | null;
+  /** Targa del furgone coinvolto al momento dell'operazione. */
+  plateSnapshot: string | null;
+  note: string;
+  /** Motivo (obbligatorio per la rettifica). */
+  reason: string;
+  documentRef: string;
+  userId: ID;
+  /** Chiave di idempotenza dell'operazione; le righe usano chiavi derivate da questa. */
+  operationKey: string;
+  occurredAt: ISODateTime;
   createdAt: ISODateTime;
 }
 
@@ -721,8 +826,14 @@ export interface DemoDatabase {
   workEntries: WorkEntry[];
   photos: PhotoRecord[];
   warehouses: Warehouse[];
+  /** Ubicazioni dei magazzini (dalla versione 3). */
+  locations: WarehouseLocation[];
+  /** Ubicazione di ogni articolo per magazzino (dalla versione 3). */
+  productLocations: ProductLocation[];
   products: Product[];
   movements: StockMovement[];
+  /** Testate delle operazioni di magazzino (dalla versione 3). */
+  stockOperations: StockOperation[];
   materialRequests: MaterialRequest[];
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];

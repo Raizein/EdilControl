@@ -14,6 +14,7 @@ import type {
   MaterialRequestItem,
   PhotoRecord,
   Product,
+  ProductLocation,
   PurchaseOrder,
   ReportMaterialLine,
   Site,
@@ -21,14 +22,17 @@ import type {
   SiteIssue,
   StockMovement,
   Supplier,
+  Warehouse,
+  WarehouseLocation,
 } from "@/types/domain";
 import { toISODate } from "@/lib/utils/dates";
 import { addNotification, type ActionContext } from "@/lib/domain/core";
 import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
 import { syncAlerts } from "@/features/notifications/alerts";
-import { EMP, ORG_ID, SITE, SUP, TABLE, USER, WH, demoId, p } from "./ids";
+import { EMP, EQ_FURGONE, ORG_ID, SITE, SUP, TABLE, USER, WH, demoId, p } from "./ids";
 
-export const SCHEMA_VERSION = 2;
+/** Versione dello schema demo. v3: magazzini con tipo, ubicazioni e operazioni di magazzino. */
+export const SCHEMA_VERSION = 3;
 
 /**
  * Crea il database dimostrativo di "Impresa Edile Demo".
@@ -150,10 +154,29 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
   // -------------------------------------------------------------------------
   // Magazzini, fornitori e prodotti
   // -------------------------------------------------------------------------
-  const warehouses = [
-    { id: WH.central, name: "Magazzino Centrale", code: "MC", address: "Via dell'Industria 3, Brescia (indirizzo dimostrativo)", isMain: true },
-    { id: WH.bergamo, name: "Deposito Bergamo", code: "DB", address: "Via Zanica 90, Bergamo (indirizzo dimostrativo)", isMain: false },
+  const noLinks = { active: true, closedAt: null, responsibleEmployeeId: null, plate: null, siteId: null, equipmentId: null };
+  const warehouses: Warehouse[] = [
+    { id: WH.central, name: "Magazzino Centrale", code: "MC", address: "Via dell'Industria 3, Brescia (indirizzo dimostrativo)", isMain: true, kind: "principale", ...noLinks, createdAt: at(-400) },
+    { id: WH.bergamo, name: "Deposito Bergamo", code: "DB", address: "Via Zanica 90, Bergamo (indirizzo dimostrativo)", isMain: false, kind: "deposito", ...noLinks, createdAt: at(-400) },
+    // Magazzino temporaneo: il furgone FUR-01 (targa fittizia), affidato a un operaio. Nessun movimento nel seed,
+    // così le giacenze iniziali restano quelle della versione 2.
+    { id: WH.furgone, name: "Furgone FUR-01", code: "FUR-01", address: "", isMain: false, kind: "furgone", ...noLinks, createdAt: at(-30), responsibleEmployeeId: EMP.giuseppe, plate: "XX000EC", equipmentId: EQ_FURGONE },
   ];
+
+  // Ubicazioni del Magazzino Centrale (due livelli) e dove si trovano alcuni articoli.
+  const loc = (n: number, name: string, parentId: ID | null = null): WarehouseLocation => ({ id: demoId(TABLE.locations, n), warehouseId: WH.central, parentId, name, active: true, createdAt: at(-30) });
+  const scaffaleA = loc(1, "Scaffale A");
+  const areaB = loc(2, "Area esterna B");
+  const armadioDpi = loc(3, "Armadio DPI");
+  const locations: WarehouseLocation[] = [
+    scaffaleA, areaB, armadioDpi,
+    loc(4, "A1", scaffaleA.id), loc(5, "A2", scaffaleA.id), loc(6, "A3", scaffaleA.id),
+    loc(7, "B1", areaB.id), loc(8, "B2", areaB.id),
+  ];
+  const locByName = (name: string) => (locations.find((l) => l.name === name) as WarehouseLocation).id;
+  const productLocations: ProductLocation[] = ([
+    [1, "A1"], [2, "A2"], [3, "A3"], [4, "B1"], [5, "B2"], [16, "Armadio DPI"], [17, "Armadio DPI"],
+  ] as const).map(([n, name]) => ({ productId: p(n), warehouseId: WH.central, locationId: locByName(name) }));
 
   const supplier = (s: Omit<Supplier, "createdAt" | "updatedAt" | "active">): Supplier => ({
     ...s,
@@ -212,8 +235,8 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
       email: "info@impresaedile-demo.example",
     },
     users, employees, siteAssignments, sites,
-    issues: [], activities: [], dailyReports: [], workEntries: [], photos: [], warehouses, products,
-    movements: [], materialRequests: [], suppliers, purchaseOrders: [], equipment: [],
+    issues: [], activities: [], dailyReports: [], workEntries: [], photos: [], warehouses, locations, productLocations, products,
+    movements: [], stockOperations: [], materialRequests: [], suppliers, purchaseOrders: [], equipment: [],
     equipmentAssignments: [], documents: [], expenses: [], notifications: [], auditLogs: [],
     counters,
   };

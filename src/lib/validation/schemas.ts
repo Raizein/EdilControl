@@ -122,7 +122,8 @@ export const productSchema = z
   minStock: nonNegative("Scorta minima"),
   unitCost: nonNegative("Costo unitario"),
   supplierId: optionalId,
-  location: text("Ubicazione", 60),
+  /** Testo libero storico: «Nota ubicazione (vecchia)». Le ubicazioni vere si gestiscono per magazzino. */
+  location: text("Nota ubicazione (vecchia)", 60),
   active: z.boolean(),
   })
   // La scorta minima segue la precisione dell'unità: 12,5 sacchi non esistono.
@@ -147,6 +148,67 @@ export const manualMovementSchema = z.object({
   documentRef: text("Riferimento documento", 60),
 });
 export type ManualMovementInput = z.infer<typeof manualMovementSchema>;
+
+// ---------------------------------------------------------------------------
+// Magazzini, ubicazioni e operazioni di magazzino (schema demo v3)
+// ---------------------------------------------------------------------------
+
+export const warehouseKindEnum = z.enum(["principale", "deposito", "furgone", "squadra", "cantiere"]);
+
+/** Targa: maiuscolo e senza spazi. Lo schema la normalizza prima del controllo. */
+export const plateSchema = z
+  .string()
+  .transform((v) => v.replace(/\s+/g, "").toUpperCase())
+  .pipe(z.string().min(5, "Targa: almeno 5 caratteri").max(10, "Targa: massimo 10 caratteri").regex(/^[A-Z0-9]+$/, "Targa: usa solo lettere e numeri"));
+
+export const warehouseSchema = z.object({
+  name: req("Nome").max(80, tooLong("Nome", 80)),
+  code: req("Codice").max(20, tooLong("Codice", 20)).regex(/^[A-Z0-9-]+$/i, "Codice: usa solo lettere, numeri e trattini"),
+  address: text("Indirizzo", 200),
+  kind: warehouseKindEnum,
+  responsibleEmployeeId: optionalId,
+  plate: plateSchema.nullable(),
+  siteId: optionalId,
+  equipmentId: optionalId,
+});
+export type WarehouseInput = z.input<typeof warehouseSchema>;
+
+export const locationSchema = z.object({
+  warehouseId: req("Magazzino"),
+  parentId: optionalId,
+  name: req("Nome").max(40, tooLong("Nome", 40)),
+});
+export type LocationInput = z.infer<typeof locationSchema>;
+
+export const productLocationSchema = z.object({
+  productId: req("Prodotto"),
+  warehouseId: req("Magazzino"),
+  /** `null` toglie l'ubicazione dell'articolo in quel magazzino. */
+  locationId: optionalId,
+});
+export type ProductLocationInput = z.infer<typeof productLocationSchema>;
+
+export const stockOperationKindEnum = z.enum(["carico", "acquisto", "trasferimento", "affidamento", "rientro", "consumo", "rettifica", "reso_fornitore", "reso_cantiere"]);
+
+export const stockOperationSchema = z.object({
+  kind: stockOperationKindEnum,
+  fromWarehouseId: optionalId,
+  toWarehouseId: optionalId,
+  siteId: optionalId,
+  supplierId: optionalId,
+  /** A chi è affidato (affidamento) o chi ha usato il materiale (consumo). Vuoto = predefinito. */
+  employeeId: optionalId,
+  /** Solo per la rettifica: verso della correzione. */
+  adjustment: z.enum(["aumento", "diminuzione"]).nullable(),
+  note: text("Note", 500),
+  reason: text("Motivo", 300),
+  documentRef: text("Riferimento documento", 60),
+  lines: z
+    .array(z.object({ productId: req("Prodotto"), quantity: positive("Quantità") }))
+    .min(1, "Aggiungi almeno un articolo")
+    .max(100, "Puoi registrare al massimo 100 articoli per operazione"),
+});
+export type StockOperationInput = z.infer<typeof stockOperationSchema>;
 
 export const consumptionSchema = z.object({
   siteId: req("Cantiere"),

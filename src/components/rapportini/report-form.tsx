@@ -32,7 +32,7 @@ import {
 import { deliveredNotDeclaredForLines, directUnloadOverlaps } from "@/features/reports/direct-unload-check";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { buildStockIndex, defaultWarehouse, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
 import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
 import { todayISO } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
@@ -83,6 +83,9 @@ function initialValues(report: DailyReport | undefined, siteId: string | null): 
  */
 export function ReportForm({ report, defaultSiteId, importIds }: { report?: DailyReport; defaultSiteId?: string | null; importIds?: string[] }) {
   const db = useDb();
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const firstWh = defaultWarehouse(db)?.id ?? null;
   const router = useRouter();
   const visible = useVisibleSiteIds();
   const { run } = useActions();
@@ -508,7 +511,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                             disabled={locked}
                             onClick={() => {
                               field.onChange(s);
-                              if (s === "magazzino" && !getValues(`materials.${i}.warehouseId`)) setValue(`materials.${i}.warehouseId`, db.warehouses[0]?.id ?? null);
+                              if (s === "magazzino" && !getValues(`materials.${i}.warehouseId`)) setValue(`materials.${i}.warehouseId`, firstWh);
                             }}
                             className={cn("rounded px-2 py-1.5 text-xs font-medium disabled:opacity-60", field.value === s ? "bg-navy text-white" : "text-muted-foreground hover:bg-muted")}
                           >
@@ -526,7 +529,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                         <Select value={field.value ?? undefined} onValueChange={field.onChange} disabled={locked}>
                           <SelectTrigger className="col-span-2 w-full sm:col-span-1" aria-label="Magazzino di prelievo"><SelectValue placeholder="Magazzino" /></SelectTrigger>
                           <SelectContent>
-                            {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                            {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       )}
@@ -581,7 +584,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
           <Button
             type="button"
             variant="outline"
-            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: db.warehouses[0]?.id ?? null, movementId: null }, { shouldFocus: false })}
+            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: firstWh, movementId: null }, { shouldFocus: false })}
           >
             <Plus /> Aggiungi materiale
           </Button>
