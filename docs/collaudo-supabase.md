@@ -5,8 +5,10 @@ tre ruoli: titolare, capocantiere e operaio. Stato di partenza del progetto: pia
 0001–0004 già applicate, nessun dato.
 
 In questa versione l'app **legge** i dati dal database, filtrati dalle policy RLS, e non salva nulla
-nel browser. Le **scritture non sono ancora collegate**: ogni azione di modifica risponde «Disponibile a
-breve» e in alto c'è la striscia «Sola lettura».
+nel browser. **Scrive sul server solo magazzino e rapportini** (pacchetto 4a): articoli, movimenti, consumi,
+ricevimenti, consegne, bozza e invio del rapportino. Ogni registrazione è confermata dal server prima del
+messaggio «Registrato». Tutte le altre modifiche rispondono «Disponibile a breve» e non cambiano nulla. In alto
+c'è la striscia «Database aziendale».
 
 > Dati: usare solo il seed (dati fittizi). Chiavi: solo in `.env.local` sul proprio PC e nelle variabili di
 > Vercel, mai nei file del repository. La chiave `service_role` non serve all'app e non va mai in
@@ -26,16 +28,17 @@ breve» e in alto c'è la striscia «Sola lettura».
           exists (select 1 from pg_proc where proname = 'register_stock_movement') as functions_0003,
           exists (select 1 from pg_proc where proname = 'is_privileged_context') as hardening_0004;
 
-   -- 0005–0007 ancora assenti? (attese: tutte false)
+   -- 0005–0008 ancora assenti? (attese: tutte false; se 0005–0007 sono già applicate, solo 0008 è false)
    select to_regclass('public.stock_operations') is not null as magazzino_v3_0005,
           exists (select 1 from pg_proc where proname = 'movement_costs') as integrita_0006,
-          exists (select 1 from pg_proc where proname = 'register_stock_operation') as operazioni_0007;
+          exists (select 1 from pg_proc where proname = 'register_stock_operation') as operazioni_0007,
+          exists (select 1 from pg_proc where proname = 'save_daily_report') as rapportino_0008;
 
    -- Applicate con la CLI? (se la tabella non esiste, erano state incollate a mano)
    select version from supabase_migrations.schema_migrations order by version;
    ```
 
-## 1. Migrazioni 0005, 0006 e 0007
+## 1. Migrazioni 0005, 0006, 0007 e 0008
 
 Scegliere **una** delle due strade.
 
@@ -68,8 +71,9 @@ npx supabase db push
 ```
 
 `db push` mostra l'elenco delle migrazioni da applicare: devono essere solo
-`20261210000005_magazzino_v3`, `20261210000006_integrita_registro` e
-`20261210000007_operazioni_magazzino`. Confermare.
+`20261210000005_magazzino_v3`, `20261210000006_integrita_registro`,
+`20261210000007_operazioni_magazzino` e `20261210000008_salva_rapportino` (se 0005–0007 erano già applicate,
+solo l'ultima). Confermare.
 
 ### b) Dal SQL Editor
 
@@ -79,6 +83,7 @@ in quest'ordine**. Il file successivo si esegue solo se il precedente è termina
 1. `supabase/migrations/20261210000005_magazzino_v3.sql`
 2. `supabase/migrations/20261210000006_integrita_registro.sql`
 3. `supabase/migrations/20261210000007_operazioni_magazzino.sql`
+4. `supabase/migrations/20261210000008_salva_rapportino.sql` (salvataggio del rapportino in bozza)
 
 ### Verifica
 
@@ -179,9 +184,9 @@ Accedere da `http://localhost:3000/login` con un utente alla volta. Per cambiare
 utente → *Esci*, oppure una finestra in navigazione privata.
 
 **In tutti e tre i casi**
-- in alto c'è la striscia **«Sola lettura · … · Aggiornato alle hh:mm»**;
-- qualsiasi salvataggio (nuovo rapportino, movimento, foto…) risponde **«Disponibile a breve»** e non
-  cambia nulla;
+- in alto c'è la striscia **«Database aziendale · … · Aggiornato alle hh:mm»**;
+- si registrano sul server solo magazzino e rapportini (vedi § 6). Ogni altro salvataggio (richieste,
+  ordini, cantieri, attività, foto, documenti…) risponde **«Disponibile a breve»** e non cambia nulla;
 - in *Impostazioni* non c'è «Ripristina dati demo»;
 - se nel browser c'erano dati della demo locale (`edilcontrol:db`), all'avvio compare la richiesta di
   scaricarli e poi eliminarli: l'app parte solo dopo la scelta;
@@ -208,9 +213,58 @@ utente → *Esci*, oppure una finestra in navigazione privata.
 pagina. Deve comparire «Impossibile caricare i dati dal server» con **Riprova** e nessun dato demo. Riattivare
 la rete e premere *Riprova*.
 
+## 6. Prova con due browser (scritture)
+
+Prerequisito: migrazione 0008 applicata (§ 1). Aprire l'app in **due browser diversi**, oppure in una finestra
+normale e una in navigazione privata. Nel primo accedere come **titolare** (Marco Ferretti), nel secondo come
+**capocantiere** (Luca Moretti). Annotare le giacenze prima di iniziare.
+
+1. **Titolare — nuovo articolo.** *Magazzino → Nuovo prodotto*: codice `PROVA-01`, unità «pz», costo
+   unitario 2. Durante l'invio il pulsante mostra «Invio…» ed è disattivato. Si apre la scheda dell'articolo.
+2. **Capocantiere — lo vede.** Entro 60 secondi, o tornando sulla finestra, `PROVA-01` compare in
+   *Magazzino*, senza costo («—»).
+3. **Titolare — carico.** *Movimento manuale → Carico iniziale*: 10 pz di `PROVA-01` nel Magazzino Centrale.
+   Compare il riepilogo con la giacenza 10.
+4. **Capocantiere — consumo.** *Consumo in cantiere*: Villa Rossi, Magazzino Centrale, 4 pz di `PROVA-01`.
+   Il riepilogo compare solo dopo la risposta del server.
+5. **Titolare — giacenza 6.** Entro 30 secondi la giacenza di `PROVA-01` nel Magazzino Centrale è 6 e il
+   consumo compare tra i movimenti.
+6. **Doppio clic.** Il capocantiere registra un altro consumo di 1 pz con un doppio clic rapido su «Scarica dal
+   magazzino». Il titolare vede **un solo** movimento nuovo (giacenza 5).
+7. **Giacenza insufficiente.** Il capocantiere prova a consumare 50 pz. Se il controllo del modulo lo
+   blocca, ripetere aprendo il modulo prima che arrivi l'aggiornamento della giacenza. Il server risponde con
+   un messaggio in italiano («Giacenza insufficiente per … disponibili …»). Nessun movimento è registrato.
+8. **Rapportino.** Il capocantiere crea un rapportino di Villa Rossi con un operaio, una lavorazione e 2 pz di
+   `PROVA-01` dal Magazzino Centrale, poi «Salva bozza». Riapre la bozza, cambia le ore e salva di nuovo:
+   resta **un solo** rapportino con lo stesso numero. Poi «Invia rapportino».
+9. **Titolare — rapportino e scarico.** Il rapportino compare come inviato; tra i movimenti c'è lo scarico
+   di 2 pz con riferimento al numero del rapportino. La giacenza è 3.
+10. **Salvataggi contemporanei.** Titolare e capocantiere preparano insieme un consumo di 3 pz di `PROVA-01`
+    (giacenza 3) e premono «Registra» quasi nello stesso momento. Uno riesce; l'altro riceve il messaggio di
+    giacenza insufficiente. La giacenza finale è 0, mai negativa.
+11. **Senza rete.** Strumenti per sviluppatori → *Network → Offline*, poi registrare un movimento. Compare
+    «Connessione assente: nulla è stato registrato. Riprova.» e il modulo resta compilato. Riattivare la rete
+    e premere di nuovo «Registra» **nello stesso modulo**: si registra una volta sola, perché la chiave
+    dell'operazione è la stessa.
+
+Altre verifiche:
+- una modifica fuori dalla lista (ad esempio *Richieste → Approva* o la foto di un rapportino) risponde
+  «Disponibile a breve» e non cambia nulla, neanche nel browser;
+- un rapportino respinto dal titolare si riapre e si corregge con «Salva bozza». Le righe materiali già
+  scaricate non si modificano: per correggerle serve un movimento («un materiale già scaricato dal
+  magazzino non si modifica»);
+- *SQL Editor*: `select operation_key from stock_movements order by seq desc limit 5;` mostra chiavi con il
+  prefisso aggiunto dal server (`op:…`, `manual:…`, `consumo:…`, `report:…`), mai chiavi senza prefisso.
+
 ## Limiti di questa versione
 
-- **Sola lettura**: le scritture arrivano con il pacchetto successivo.
+- **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi
+  pronti, senza schermata), operazioni e movimenti di magazzino, consumi, ricevimento degli ordini,
+  consegna delle richieste, bozza e invio del rapportino. Tutto il resto risponde «Disponibile a breve».
+  Nessuna coda offline: senza rete la registrazione non parte (pacchetto 4b).
+- **Rapportino sul server**: le righe materiali già scaricate non cambiano più (sulla demo locale se ne
+  può cambiare la quantità, con una rettifica all'invio). Foto e «lavori degli operai» collegati non si
+  salvano.
 - **Collezioni vuote** in modalità Supabase:
   - *lavori registrati dagli operai* (`workEntries`): non hanno ancora una tabella;
   - *chiusure dei residui* di richieste e ordini: nessuna tabella;

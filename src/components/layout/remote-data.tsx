@@ -13,7 +13,8 @@ import { formatDate } from "@/lib/utils/format";
 import { toISODate } from "@/lib/utils/dates";
 
 /**
- * Striscia della modalità Supabase: i dati arrivano dal database e sono in sola lettura.
+ * Striscia della modalità Supabase: i dati arrivano dal database; si registrano sul server solo magazzino e
+ * rapportini (lista bianca in `src/store/remote-commands.ts`), il resto è «Disponibile a breve».
  * Mostra l'ora dell'ultimo aggiornamento riuscito (e l'eventuale errore dell'ultimo tentativo).
  */
 export function ReadOnlyBanner({ className }: { className: string }) {
@@ -21,8 +22,8 @@ export function ReadOnlyBanner({ className }: { className: string }) {
   return (
     <div className={className} role="note">
       <Eye className="size-3.5 shrink-0" aria-hidden />
-      <span className="font-semibold">Sola lettura</span>
-      <span className="hidden sm:inline">· i dati arrivano dal database aziendale; le modifiche saranno disponibili a breve</span>
+      <span className="font-semibold">Database aziendale</span>
+      <span className="hidden sm:inline">· magazzino e rapportini si registrano sul server; le altre modifiche saranno disponibili a breve</span>
       <span aria-hidden>·</span>
       <span aria-live="polite">
         {refreshError ? (

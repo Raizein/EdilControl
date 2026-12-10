@@ -8,6 +8,12 @@ import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { READ_ONLY_MESSAGE } from "@/repositories/read-only-blob-repository";
 import { isAuthEnabled } from "@/config/env";
 import { uuid } from "@/lib/utils/id";
+import type { ReadTable } from "@/repositories/supabase/mappers";
+import { remoteCommandFor, type RemoteCommand, type RemoteWriter } from "@/store/remote-commands";
+import { remoteErrorMessage } from "@/repositories/supabase/server-errors";
+
+/** Messaggio quando un'altra scrittura è ancora in attesa di conferma dal server. */
+export const WRITE_IN_PROGRESS_MESSAGE = "Attendi la conferma della registrazione in corso.";
 
 /**
  * `legacy`: modalità Supabase con dati di prova ancora salvati nel browser (`edilcontrol:db`): l'app resta
@@ -36,11 +42,14 @@ const SESSION_KEY = "edilcontrol:session";
 export const QUICK_REFRESH_MS = 30_000;
 export const FULL_REFRESH_MS = 60_000;
 
-/** Repository remoto in sola lettura (Supabase): lettura completa e aggiornamenti. */
+/** Repository remoto (Supabase): lettura completa, aggiornamenti e scritture. */
 export interface RemoteRepository {
   load(): Promise<LoadResult>;
-  refresh(kind: "rapido" | "completo"): Promise<DemoDatabase>;
+  /** `tables`: con `rapido`, rilegge anche queste tabelle (dopo una scrittura). */
+  refresh(kind: "rapido" | "completo", tables?: readonly ReadTable[]): Promise<DemoDatabase>;
   clear(): Promise<void>;
+  /** Scritture (RPC e insert/update consentiti da RLS). */
+  writer(): RemoteWriter;
 }
 
 export interface StoreDeps {
@@ -77,6 +86,9 @@ export class AppStore {
   private refreshing: Promise<void> | null = null;
   private lastFullRefresh = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** Scrittura verso il server in attesa di conferma (una alla volta). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private writing: { key: string; promise: Promise<ActionResult<any>> } | null = null;
   /**
    * Utente autenticato (Supabase Auth), se l'autenticazione reale è attiva.
    * In quel caso il selettore di ruolo simulato è disattivato.
@@ -94,7 +106,7 @@ export class AppStore {
     this.serverState = this.state;
   }
 
-  /** `true` in modalità Supabase: dati dal database, in sola lettura, nulla salvato nel browser. */
+  /** `true` in modalità Supabase: dati dal database, nulla salvato nel browser; scritture solo con `dispatchRemote`. */
   get isRemote(): boolean {
     return this.deps.mode === "supabase";
   }
@@ -153,7 +165,7 @@ export class AppStore {
   }
 
   // -------------------------------------------------------------------------
-  // Modalità Supabase (sola lettura)
+  // Modalità Supabase (letture; le scritture sono in dispatchRemote)
   // -------------------------------------------------------------------------
 
   private async initRemote(authUser: DemoUser | null) {
@@ -341,7 +353,8 @@ export class AppStore {
     const { db } = this.state;
     const user = this.currentUser();
     if (!db || !user) return { ok: false, error: "Dati non ancora caricati: attendi qualche secondo e riprova." };
-    // Modalità Supabase: le scritture arrivano con le RPC; nessun salvataggio nel browser.
+    // Modalità Supabase: scrivono sul server solo i comandi in lista bianca (`dispatchRemote`); nessun salvataggio
+    // nel browser, mai una registrazione solo locale.
     if (this.isRemote) return { ok: false, error: READ_ONLY_MESSAGE };
     const now = new Date();
     let res: ActionResult<T>;
@@ -361,6 +374,83 @@ export class AppStore {
     }
     this.setState({ db: next });
     return { ...res, db: next };
+  }
+
+  /**
+   * Esegue un'azione che in modalità Supabase scrive sul server (solo i comandi in lista bianca,
+   * `src/store/remote-commands.ts`). In modalità locale equivale a `dispatch`.
+   *
+   * Modalità Supabase:
+   * 1. una scrittura alla volta: lo stesso comando con lo stesso input già in corso restituisce la stessa
+   *    promessa (doppio clic = una sola chiamata); un comando diverso riceve «Attendi la conferma…»;
+   * 2. l'azione di dominio gira in locale SOLO per validare: con un errore lo restituisce tale e quale
+   *    (stessi messaggi della demo) e non chiama il server. Lo stato locale non viene mai sostituito
+   *    con il risultato dell'azione;
+   * 3. invia la scrittura: un errore del server (EC_*) diventa il messaggio in italiano, un errore di rete
+   *    «Connessione assente: nulla è stato registrato»;
+   * 4. dopo la conferma rilegge solo i dati interessati (movimenti nuovi, giacenze e le tabelle del comando)
+   *    e restituisce l'esito con il nuovo stato.
+   */
+  dispatchRemote<I, T>(action: Action<I, T>, input: I, command: RemoteCommand<I, T> | null = remoteCommandFor(action)): Promise<ActionResult<T>> {
+    if (!this.isRemote) return Promise.resolve(this.dispatch(action, input));
+    if (!command) return Promise.resolve({ ok: false, error: READ_ONLY_MESSAGE });
+    const key = `${command.name}:${stableKey(input)}`;
+    if (this.writing) {
+      if (this.writing.key === key) return this.writing.promise as Promise<ActionResult<T>>;
+      return Promise.resolve({ ok: false, error: WRITE_IN_PROGRESS_MESSAGE });
+    }
+    const promise = this.runRemote(action, input, command).finally(() => {
+      if (this.writing?.promise === promise) this.writing = null;
+    });
+    this.writing = { key, promise };
+    return promise;
+  }
+
+  /** `true` se una scrittura verso il server è in attesa di conferma. */
+  get isWriting(): boolean {
+    return this.writing !== null;
+  }
+
+  private async runRemote<I, T>(action: Action<I, T>, input: I, command: RemoteCommand<I, T>): Promise<ActionResult<T>> {
+    const { db } = this.state;
+    const user = this.currentUser();
+    const remote = this.remote;
+    if (!db || !user || !remote || this.state.status !== "ready") {
+      return { ok: false, error: "Dati non ancora caricati: attendi qualche secondo e riprova." };
+    }
+    let local: ActionResult<T>;
+    try {
+      local = action(db, input, { user, now: new Date(), newId: this.newId });
+    } catch (e) {
+      console.error(e);
+      return { ok: false, error: "Errore imprevisto: l'operazione non è stata registrata. Riprova." };
+    }
+    if (!local.ok) return local;
+
+    let sent: { value: T; duplicate?: boolean };
+    try {
+      sent = await command.send(remote.writer(), { input, local: { db: local.db, value: local.value }, before: db, user });
+    } catch (e) {
+      return { ok: false, error: remoteErrorMessage(e) };
+    }
+    // Confermato dal server: si rileggono i dati interessati. Se la rilettura non riesce, la scrittura resta
+    // registrata: l'aggiornamento successivo mostrerà i dati.
+    const next = await this.reloadAfterWrite(remote, command.reload);
+    return { ok: true, db: next ?? this.state.db ?? db, value: sent.value, duplicate: sent.duplicate || undefined };
+  }
+
+  private async reloadAfterWrite(remote: RemoteRepository, tables: readonly ReadTable[]): Promise<DemoDatabase | null> {
+    // Un aggiornamento automatico già in corso non contiene la scrittura: si aspetta che finisca e si rilegge.
+    await this.refreshing?.catch(() => undefined);
+    try {
+      const db = this.withAuthUser(await remote.refresh("rapido", tables));
+      if (remote !== this.remote) return null;
+      this.setState({ db, refreshError: null, lastUpdatedAt: new Date().toISOString() });
+      return db;
+    } catch (e) {
+      if (remote === this.remote) this.setState({ refreshError: errorMessage(e, "Aggiornamento non riuscito") });
+      return null;
+    }
   }
 
   /** Ripristina il dataset dimostrativo iniziale ed elimina i file caricati. */
@@ -384,6 +474,13 @@ export class AppStore {
   }
 }
 
+/** Chiave stabile di un input (ordine delle proprietà indifferente): due invii uguali hanno la stessa chiave. */
+function stableKey(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
+}
+
 /** Crea il repository Supabase solo nel browser e solo in modalità Supabase (import pigro del client). */
 function createSupabaseRemote(user: DemoUser): RemoteRepository {
   let repo: Promise<RemoteRepository> | null = null;
@@ -393,8 +490,13 @@ function createSupabaseRemote(user: DemoUser): RemoteRepository {
     ));
   return {
     load: async () => (await get()).load(),
-    refresh: async (kind) => (await get()).refresh(kind),
+    refresh: async (kind, tables) => (await get()).refresh(kind, tables),
     clear: async () => (repo ? (await repo).clear() : undefined),
+    writer: () => ({
+      rpc: async (name, args) => (await get()).writer().rpc(name, args),
+      insert: async (table, row) => (await get()).writer().insert(table, row),
+      update: async (table, id, patch) => (await get()).writer().update(table, id, patch),
+    }),
   };
 }
 

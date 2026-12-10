@@ -25,7 +25,7 @@ function DemoBanner() {
   const user = useCurrentUser();
   const base =
     "mx-auto flex min-h-8 w-full max-w-content flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1 text-center text-xs font-medium text-amber-ink md:justify-start md:px-6 md:text-left lg:px-8";
-  // Accesso reale: dati dal database aziendale, in sola lettura.
+  // Accesso reale: dati dal database aziendale; si registrano solo magazzino e rapportini.
   if (isAuthEnabled) return <ReadOnlyBanner className={base} />;
   return (
     <div className={base} role="note">

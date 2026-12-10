@@ -17,6 +17,7 @@ const OUT = join(process.cwd(), "src", "types", "database.ts");
 const RPC_FUNCTIONS = [
   "stock_levels",
   "register_stock_movement",
+  "save_daily_report",
   "submit_daily_report",
   "reopen_daily_report",
   "review_daily_report",

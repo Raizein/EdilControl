@@ -16,6 +16,7 @@ import { Combobox } from "@/components/shared/combobox";
 import { InlineNote } from "@/components/shared/inline-note";
 import { manualMovementSchema, type ManualMovementInput } from "@/lib/validation/schemas";
 import { registerManualMovement } from "@/features/inventory/service";
+import { operationLineKey } from "@/features/inventory/operations";
 import { defaultWarehouse, incomingOrderLines, movementEffects, openRequestLines, selectableWarehouses, siteMaterialSummary, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb, usePermission } from "@/store/hooks";
@@ -91,7 +92,7 @@ export function MovementDialog({
 }) {
   const db = useDb();
   const can = usePermission();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
   const [open, setOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [summaryErrors, setSummaryErrors] = useState<string[]>([]);
@@ -132,7 +133,9 @@ export function MovementDialog({
     product && siteId && type === "scarico_cantiere" ? openRequestLines(db, product.id, new Set([siteId])).filter((l) => l.stage === "da_consegnare") : [];
   const whName = (id: string | null | undefined) => db.warehouses.find((w) => w.id === id)?.name ?? "Magazzino";
 
-  const saved = savedKey ? db.movements.find((m) => m.operationKey === `manual:${savedKey}`) : undefined;
+  // Chiave del movimento salvato: `manual:{uuid}` in locale e per lo scarico a cantiere sul server; le altre
+  // registrazioni sul server sono operazioni di una riga (`op:{uuid}:line:1`).
+  const saved = savedKey ? db.movements.find((m) => m.operationKey === `manual:${savedKey}` || m.operationKey === operationLineKey(savedKey, 1)) : undefined;
   const savedProduct = saved ? db.products.find((p) => p.id === saved.productId) : undefined;
 
   const startNew = (keepType: boolean) => {
@@ -151,7 +154,8 @@ export function MovementDialog({
     if (savedKey) doneRef.current?.focus();
   }, [savedKey]);
 
-  const onValid: SubmitHandler<ManualMovementInput> = (values) => {
+  const onValid: SubmitHandler<ManualMovementInput> = async (values) => {
+    if (pending) return;
     // Normalizza i campi non pertinenti al tipo e verifica quelli obbligatori per quel tipo.
     const v: ManualMovementInput = {
       ...values,
@@ -185,7 +189,7 @@ export function MovementDialog({
       return;
     }
     setSummaryErrors([]);
-    const res = run(registerManualMovement, { values: v, operationKey: opKey }, {
+    const res = await runAsync(registerManualMovement, { values: v, operationKey: opKey }, {
       success: () => `Movimento registrato: ${MOVEMENT_TYPE[type].label}, ${formatQty(v.quantity, product!.unit)} di ${product!.name}`,
     });
     // Solo un salvataggio riuscito (anche se già registrato) mostra il riepilogo; un errore lascia il modulo com'è.
@@ -476,8 +480,8 @@ export function MovementDialog({
             </form>
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-              <Button type="submit" form="movement-form">
-                <PackageCheck aria-hidden /> Registra movimento
+              <Button type="submit" form="movement-form" disabled={pending}>
+                <PackageCheck aria-hidden /> {pending ? "Invio…" : "Registra movimento"}
               </Button>
             </DialogFooter>
           </>

@@ -25,7 +25,8 @@ function fakeStorage(initial: Record<string, string> = {}) {
 }
 
 function remote(load: RemoteRepository["load"]): RemoteRepository {
-  return { load: vi.fn(load), refresh: vi.fn(async () => createDemoDatabase(new Date())), clear: vi.fn(async () => undefined) };
+  const writer = { rpc: vi.fn(), insert: vi.fn(), update: vi.fn() };
+  return { load: vi.fn(load), refresh: vi.fn(async () => createDemoDatabase(new Date())), clear: vi.fn(async () => undefined), writer: () => writer };
 }
 
 const okLoad = async () => ({ status: "ok" as const, db: createDemoDatabase(new Date()) });

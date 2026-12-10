@@ -5,14 +5,16 @@
  * cantieri e magazzini) con elenchi espliciti di colonne (`COLUMNS` in `mappers.ts`) e le converte nel modello
  * di dominio. Nulla viene salvato nel browser: le righe restano solo in memoria.
  *
- * Scritture: non passano da un "salvataggio a documento" ma da RPC transazionali (`supabaseCommands`), che
- * verificano permessi, organizzazione e giacenze sul server. In questa versione non sono ancora collegate:
- * l'app è in sola lettura.
+ * Scritture: non passano da un "salvataggio a documento" ma da RPC transazionali (o insert/update consentiti
+ * dalle policy RLS) tramite `writer()`, che verificano permessi, organizzazione e giacenze sul server. Le usa
+ * `AppStore.dispatchRemote` solo per i comandi in lista bianca (`src/store/remote-commands.ts`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BlobRepository, DataRepository, LoadResult } from "@/repositories/interfaces";
 import type { Database, Json } from "@/types/database";
 import type { AppRole, DemoDatabase, StockLevel } from "@/types/domain";
+import type { RemoteWriter, WritableTable } from "@/store/remote-commands";
+import { RemoteWriteError, isNetworkError } from "@/repositories/supabase/server-errors";
 import {
   COLUMNS,
   ORDER_BY,
@@ -121,9 +123,10 @@ export class SupabaseDataRepository implements DataRepository {
    *   (`created_at`, `id` > ultima) e giacenze da `stock_levels()`.
    * - `completo` (ogni 60 s o al ritorno sulla finestra): in più rilegge per intero le altre tabelle. Se cambiano
    *   i cantieri o i magazzini visibili, rilegge per intero anche movimenti e notifiche (la visibilità è cambiata).
+   * - `extraTables` (dopo una scrittura confermata): con `rapido`, rilegge per intero anche queste tabelle.
    * In caso di errore lo stato precedente resta valido (nessun dato parziale).
    */
-  async refresh(kind: RefreshKind): Promise<DemoDatabase> {
+  async refresh(kind: RefreshKind, extraTables: readonly ReadTable[] = []): Promise<DemoDatabase> {
     if (!this.rows || !this.cursor) {
       const res = await this.load();
       if (res.status !== "ok") throw new Error("Lettura non riuscita");
@@ -131,9 +134,11 @@ export class SupabaseDataRepository implements DataRepository {
     }
     const cursor = this.cursor;
     const full = kind === "completo";
+    // Dopo una scrittura: si rileggono anche le tabelle che la scrittura ha toccato (le incrementali lo sono già).
+    const extra = FULL_TABLES.filter((t) => extraTables.includes(t));
     const [tables, productCosts, employeeCosts] = await Promise.all([
-      full ? this.readTables(FULL_TABLES) : Promise.resolve(null),
-      full && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
+      full ? this.readTables(FULL_TABLES) : extra.length ? this.readTables(extra) : Promise.resolve(null),
+      (full || extra.includes("products")) && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
       full && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
     ]);
     const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
@@ -256,7 +261,12 @@ export class SupabaseDataRepository implements DataRepository {
     return { products, employees, movements };
   }
 
-  /** In questa versione non esiste un salvataggio: le scritture arriveranno con le RPC (`supabaseCommands`). */
+  /** Scritture verso il database (RPC e insert/update consentiti da RLS), usate da `AppStore.dispatchRemote`. */
+  writer(): RemoteWriter {
+    return new SupabaseWriter(this.client);
+  }
+
+  /** Non esiste un salvataggio a documento: le scritture passano da `writer()` (RPC transazionali). */
   async save(_db: DemoDatabase): Promise<void> {
     void _db;
     throw new SupabaseNotWiredError("Salvataggio");
@@ -289,25 +299,40 @@ function mergeBy<T>(prev: T[], next: T[], key: (r: T) => string): T[] {
 
 const mergeById = <T extends { id: string | number }>(prev: T[], next: T[]) => mergeBy(prev, next, (r) => String(r.id));
 
+export { parseServerError, type ServerError, type ServerErrorCode } from "@/repositories/supabase/server-errors";
+
+type PostgrestLikeError = { message?: string; code?: string } | null;
+
 /**
- * Codici d'errore stabili delle RPC (migrazione 20261210000006): il messaggio del
- * server inizia con il codice, seguito da una spiegazione in italiano.
+ * Scritture verso Supabase. Ogni errore diventa `RemoteWriteError`: `network` se la richiesta non ha avuto
+ * risposta, `server` con il messaggio del database (EC_* in italiano). Gli insert e gli update non chiedono la
+ * riga indietro (`return=minimal`): le colonne di costo non sono leggibili e la lettura arriva dal refresh.
  */
-export type ServerErrorCode = "EC_GIACENZA" | "EC_PERMESSO" | "EC_DATI" | "EC_CHIAVE" | "EC_STATO";
+export class SupabaseWriter implements RemoteWriter {
+  constructor(private readonly client: Client) {}
 
-export interface ServerError {
-  code: ServerErrorCode | null;
-  /** Testo da mostrare all'utente, senza il codice. */
-  message: string;
-}
+  private async run<T>(call: () => PromiseLike<{ data: T | null; error: PostgrestLikeError }>): Promise<T | null> {
+    let res: { data: T | null; error: PostgrestLikeError };
+    try {
+      res = await call();
+    } catch {
+      throw new RemoteWriteError("network");
+    }
+    if (res.error) throw new RemoteWriteError(isNetworkError(res.error) ? "network" : "server", res.error);
+    return res.data;
+  }
 
-export function parseServerError(error: { message?: string } | null | undefined): ServerError | null {
-  if (!error) return null;
-  const raw = error.message ?? "";
-  const match = /^(EC_GIACENZA|EC_PERMESSO|EC_DATI|EC_CHIAVE|EC_STATO):\s*([\s\S]*)$/.exec(raw);
-  if (!match) return { code: null, message: "Operazione non riuscita. Riprova; se il problema continua, contatta l'assistenza." };
-  const text = match[2];
-  return { code: match[1] as ServerErrorCode, message: text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".") };
+  rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+    return this.run(() => (this.client as unknown as SupabaseClient).rpc(name, args));
+  }
+
+  async insert(table: WritableTable, row: Record<string, unknown>): Promise<void> {
+    await this.run(() => (this.client as unknown as SupabaseClient).from(table).insert(row));
+  }
+
+  async update(table: WritableTable, id: string, patch: Record<string, unknown>): Promise<void> {
+    await this.run(() => (this.client as unknown as SupabaseClient).from(table).update(patch).eq("id", id));
+  }
 }
 
 /**

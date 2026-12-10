@@ -53,7 +53,7 @@ function toInput(p?: Product): ProductInput {
 export function ProductDialog({ product, trigger, redirectOnCreate = true }: { product?: Product; trigger: React.ReactNode; redirectOnCreate?: boolean }) {
   const db = useDb();
   const router = useRouter();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
   const [open, setOpen] = useState(false);
   const hasMovements = product ? db.movements.some((m) => m.productId === product.id) : false;
 
@@ -62,12 +62,13 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
   const e = formState.errors;
   const unit = useWatch({ control, name: "unit" });
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
+    if (pending) return;
     if (product) {
-      const res = run(updateProduct, { id: product.id, values }, { success: "Prodotto aggiornato" });
+      const res = await runAsync(updateProduct, { id: product.id, values }, { success: "Prodotto aggiornato" });
       if (res.ok) setOpen(false);
     } else {
-      const res = run(createProduct, values, { success: `Prodotto ${values.sku.toUpperCase()} creato. Registra un carico per inserire la giacenza.` });
+      const res = await runAsync(createProduct, values, { success: `Prodotto ${values.sku.toUpperCase()} creato. Registra un carico per inserire la giacenza.` });
       if (res.ok) {
         setOpen(false);
         if (redirectOnCreate) router.push(`/magazzino/${res.value}`);
@@ -160,7 +161,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
         </form>
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="product-form">{product ? "Salva modifiche" : "Crea prodotto"}</Button>
+          <Button type="submit" form="product-form" disabled={pending}>{pending ? "Invio…" : product ? "Salva modifiche" : "Crea prodotto"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

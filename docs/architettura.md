@@ -296,9 +296,11 @@ PostgreSQL 16 locale (vedi verifiche.md).
 - `src/lib/supabase/client.ts` — client browser (`createBrowserClient`, chiave anon).
 - `src/lib/supabase/server.ts` — client server (`createServerClient`, cookie via
   `await cookies()`), marcato `server-only`.
-- `src/repositories/supabase/supabase-repository.ts` — **scheletro non attivo**:
-  `SupabaseDataRepository` (load/save non implementati, lanciano un errore esplicito),
-  `supabaseCommands()` con le chiamate RPC tipizzate, `SupabaseBlobRepository` per Storage.
+- `src/repositories/supabase/supabase-repository.ts` — `SupabaseDataRepository` (lettura, § 6ter),
+  `SupabaseWriter` (scritture, § 6quater), `supabaseCommands()` con le chiamate RPC tipizzate,
+  `SupabaseBlobRepository` per Storage (non ancora collegato).
+- `src/repositories/supabase/server-errors.ts` — errori EC_* e di rete tradotti in messaggi in italiano.
+- `src/store/remote-commands.ts` — lista bianca delle scritture e payload delle RPC.
 
 ## 6bis. Autenticazione (Supabase Auth)
 
@@ -316,8 +318,8 @@ bloccata sulla pagina di accesso: non ricade mai sul selettore simulato.
 
 - Il ruolo arriva da `profiles` (RLS), lo store usa quel profilo come utente corrente e il
   selettore di ruolo è sostituito dal menu utente (Cambia password, Esci).
-- **Dati dal database, in sola lettura** (§ 6ter): nessuna copia nel browser; le scritture arrivano con il
-  pacchetto successivo e intanto rispondono «Disponibile a breve».
+- **Dati dal database** (§ 6ter): nessuna copia nel browser. Scrivono sul server solo magazzino e rapportini
+  (§ 6quater); tutto il resto risponde «Disponibile a breve».
 - Messaggi d'errore che non rivelano se un'email esiste.
 
 Configurazione Supabase (Authentication):
@@ -354,15 +356,69 @@ passo: [collaudo-supabase.md](collaudo-supabase.md).
     intero (anagrafiche, cantieri, rapportini, richieste, ordini…);
   - se cambiano i cantieri o i magazzini visibili, movimenti e notifiche si rileggono per intero;
   - un aggiornamento alla volta; se fallisce restano i dati già letti e la striscia lo segnala.
-  La striscia «Sola lettura» mostra «Aggiornato alle hh:mm».
+  La striscia «Database aziendale» mostra «Aggiornato alle hh:mm».
 - **Nulla nel browser**: niente `saveSync`, niente sessione simulata, niente IndexedDB
   (`ReadOnlyBlobRepository`). Se nel browser c'è ancora `edilcontrol:db`, l'app si ferma e propone di
   scaricare una copia (JSON con foto e documenti in base64), poi la cancella.
 - **Errore di lettura**: schermata «Impossibile caricare i dati dal server» con **Riprova**; mai i dati demo.
-- **Sola lettura**: `dispatch` risponde «Disponibile a breve» senza toccare lo stato; `syncAlerts` è
-  disattivato; «Ripristina dati demo» è nascosto.
+- **Scritture**: `dispatch` (sincrona) risponde «Disponibile a breve» senza toccare lo stato; scrivono solo i
+  comandi in lista bianca con `dispatchRemote` (§ 6quater). `syncAlerts` è disattivato; «Ripristina dati
+  demo» è nascosto.
 - **Collezioni senza tabella**: `workEntries` vuota, chiusure dei residui assenti, `counters` vuoto
   (numerazione sul server). Foto e documenti senza file finché Storage non è collegato.
+
+## 6quater. Scritture verso il database (pacchetto 4a)
+
+`appStore.dispatchRemote(action, input, command)` e, nei componenti, `useActions().runAsync` (con `pending`
+per disattivare i pulsanti). In modalità locale equivalgono a `dispatch`/`run`.
+
+1. **Una scrittura alla volta.** Lo stesso comando con lo stesso input già in corso restituisce la stessa
+   promessa: un doppio clic fa una sola chiamata. Un altro comando riceve «Attendi la conferma della
+   registrazione in corso».
+2. **Validazione locale.** L'azione di dominio gira sui dati letti solo per validare, con gli stessi messaggi
+   della demo. Con un errore il server non viene chiamato. Il risultato dell'azione non entra mai nello stato.
+3. **Invio.** `RemoteCommand.send` costruisce il payload dal risultato validato e chiama la RPC, oppure
+   insert/update dove le policy RLS lo consentono (solo `products`, senza chiedere la riga indietro).
+   - Errori del server: `RemoteWriteError` con il messaggio EC_* in italiano (anche 42501 e 23505).
+   - Nessuna risposta: «Connessione assente: nulla è stato registrato. Riprova.».
+4. **Ricarica mirata.** Dopo la conferma: `refresh("rapido", tabelle)`. Si rileggono movimenti nuovi
+   (`seq`), audit, notifiche, giacenze e le sole tabelle del comando (`products` e i costi degli articoli
+   per il titolare; `stock_operations`; le tabelle di ordini, richieste o rapportini). Solo allora compare
+   «Registrato…».
+
+**Lista bianca** (`REMOTE_COMMANDS`):
+
+| Azione (validazione) | Server |
+|---|---|
+| `createProduct` / `updateProduct` (disattivazione = `active=false`) | insert/update su `products`; `unit_cost` solo da qui |
+| `createLocation` / `setProductLocation` | `create_location` / `set_product_location` (senza schermata) |
+| `registerStockOperation` | `register_stock_operation` |
+| `registerManualMovement` | `scarico_cantiere` → `register_stock_movement` (`mode: manuale`); gli altri tipi → `register_stock_operation` (carico_iniziale→carico) |
+| `registerConsumption` | `register_stock_movement` (`mode: consumo`) |
+| `receiveOrder` / `deliverRequest` | `receive_purchase_order` / `deliver_material_request` |
+| `saveReportDraft` / `submitReport` | `save_daily_report` (migrazione 0008) / `submit_daily_report` |
+
+**Payload.**
+- Le chiavi sono solo l'UUID di `useOperationKey`, uguale per tutti i reinvii dello stesso modulo; il
+  prefisso lo aggiunge il server.
+- I movimenti non inviano mai costo, autore o data.
+- Gli id nuovi li genera il client: articolo, rapportino (`newId` del modulo), righe di lavorazioni e
+  materiali.
+
+**`save_daily_report(p jsonb)`** (`supabase/migrations/20261210000008_salva_rapportino.sql`). È una sola
+transazione per testata, operai, lavorazioni, infortunio e materiali, ed è idempotente sugli id del client.
+Gira come `SECURITY DEFINER`, quindi rifà esplicitamente le regole della 0004:
+- solo titolare e capocantiere, solo sui cantieri accessibili e solo sulle proprie bozze;
+- un rapportino respinto viene riaperto;
+- un rapportino inviato o approvato → `EC_STATO`;
+- numero, stato e autore li decide il server;
+- le righe materiali già scaricate non cambiano e non si tolgono (`EC_STATO`): per correggere serve un
+  movimento. Per questo `submit_daily_report` non deve mai registrare rettifiche dei consumi.
+
+Verificata in `db:verify` (sezione «Rapportino salvato con save_daily_report»).
+
+Tutto ciò che non è in lista bianca risponde «Disponibile a breve». Restano fuori anche le foto e la coda
+offline (pacchetto 4b).
 
 ## 7. Messa in produzione
 
@@ -404,8 +460,8 @@ Repository privato. `.env.local` è ignorato; `.env.example` è versionato.
 ## 8. Lavoro restante per la versione reale
 
 1. ~~Login con Supabase Auth~~ — fatto (§ 6bis); da collaudare su un progetto reale.
-2. ~~Lettura dal database~~ — fatto (§ 6ter, sola lettura). Restano le scritture: sostituire nello store
-   le azioni critiche con `supabaseCommands()`; le altre via insert/update soggetti a RLS.
+2. ~~Lettura dal database~~ — fatto (§ 6ter). ~~Scritture di magazzino e rapportino~~ — fatto (§ 6quater).
+   Restano le altre scritture (richieste, ordini, cantieri, attività, personale…) e la coda offline.
 3. Caricamento file su Storage con percorso `{org}/{site}/…` e URL firmati.
 4. Notifiche in tempo reale (Supabase Realtime) e invio email solo dopo configurazione esplicita.
 5. Collaudo RLS sul progetto reale con utenti veri dei tre ruoli; backup e PITR attivi.

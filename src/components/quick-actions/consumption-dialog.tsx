@@ -40,7 +40,7 @@ export function ConsumptionDialog({
 }) {
   const db = useDb();
   const siteIds = useVisibleSiteIds();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
   const [open, setOpen] = useState(false);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [opKey, renewKey] = useOperationKey();
@@ -106,7 +106,8 @@ export function ConsumptionDialog({
     setSavedKey(null);
   };
 
-  const onValid: SubmitHandler<ConsumptionInput> = (values) => {
+  const onValid: SubmitHandler<ConsumptionInput> = async (values) => {
+    if (pending) return;
     // Stessa regola del servizio: interi per pz, sacchi e confezioni; per le altre unità i decimali dichiarati.
     const precision = product ? quantityError(values.quantity, product.unit) : null;
     if (precision) {
@@ -117,7 +118,7 @@ export function ConsumptionDialog({
       setError("quantity", { message: `In ${whName(values.warehouseId)} ce ne sono solo ${formatQty(available ?? 0, product.unit)}` });
       return;
     }
-    const res = run(registerConsumption, { values, operationKey: opKey }, {
+    const res = await runAsync(registerConsumption, { values, operationKey: opKey }, {
       success: () => `Consumo registrato: ${formatQty(values.quantity, product!.unit)} di ${product!.name} per ${siteName(values.siteId)}.`,
     });
     // Il riepilogo compare solo se il salvataggio è riuscito; un errore lascia il modulo compilato.
@@ -294,8 +295,8 @@ export function ConsumptionDialog({
             )}
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-              <Button type="submit" form="consumption-form" disabled={sites.length === 0}>
-                <PackageMinus aria-hidden /> Scarica dal magazzino
+              <Button type="submit" form="consumption-form" disabled={sites.length === 0 || pending}>
+                <PackageMinus aria-hidden /> {pending ? "Invio…" : "Scarica dal magazzino"}
               </Button>
             </DialogFooter>
           </>

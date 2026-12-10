@@ -233,6 +233,7 @@ async function main() {
 
   await hardeningChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id });
   await ledgerChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id, deliveryKey });
+  await saveReportChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -884,6 +885,135 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
     if ((await one<{ ok: boolean }>("select has_function_privilege('authenticated', $1::regprocedure, 'execute') as ok", [`public.${f}`]))!.ok) exposed.push(f);
   }
   check("authenticated: funzioni interne non eseguibili", exposed.length === 0, exposed.join(", "));
+}
+
+// =============================================================================
+// Pacchetto 4a (migrazione 0008): save_daily_report
+// =============================================================================
+async function saveReportChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nRapportino salvato con save_daily_report");
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params))!.n;
+  const save = async (p: Record<string, unknown>) =>
+    (await one<{ r: { id: string; number: string; created: boolean } }>("select public.save_daily_report($1::jsonb) as r", [JSON.stringify(p)]))!.r;
+  const saveFails = (p: Record<string, unknown>) => fails("select public.save_daily_report($1::jsonb)", [JSON.stringify(p)]);
+
+  await db.exec("reset role");
+  const productCem = (await one<{ id: string }>("select id from products where sku = 'CEM-001'"))!.id;
+  const lucaEmp = (await one<{ id: string }>("select employee_id as id from profiles where id = $1", [USERS.luca.profile]))!.id;
+  const lucaSite = (await one<{ id: string }>("select id from sites where foreman_id = $1 and deleted_at is null order by id limit 1", [lucaEmp]))!.id;
+  const foreignSite = (await one<{ id: string }>(
+    "select id from sites where organization_id = $1 and deleted_at is null and foreman_id is distinct from $2 order by id limit 1", [ORG, lucaEmp]))!.id;
+  const activity = await one<{ id: string }>("select id from activities where site_id = $1 limit 1", [lucaSite]);
+  const otherActivity = await one<{ id: string }>("select id from activities where site_id <> $1 limit 1", [lucaSite]);
+
+  const reportId = randomUUID();
+  const workId = randomUUID();
+  const matMag = randomUUID();
+  const matCant = randomUUID();
+  const base = {
+    id: reportId, site_id: lucaSite, date: "2026-12-01", weather: "sereno", temperature: "7.5",
+    problems: "", delays: "", notes: "Verifica 0008", incident: { occurred: false, description: "" },
+    workers: [{ employee_id: EMP_GIUSEPPE, hours: "8" }],
+    works: [{ id: workId, description: "Getto", activity_id: activity?.id ?? null, quantity: "2.5", unit: "m³" }],
+    materials: [
+      { id: matMag, product_id: productCem, quantity: "2", source: "magazzino", warehouse_id: WH_CENTRAL },
+      { id: matCant, product_id: productCem, quantity: "1", source: "cantiere", warehouse_id: null },
+    ],
+  };
+
+  await as("luca");
+  const first = await save(base);
+  const header = await one<{ number: string; status: string; author_id: string }>("select number, status, author_id from daily_reports where id = $1", [reportId]);
+  check("crea la bozza con gli id del client: numero assegnato dal server, autore e stato non scelti dal client",
+    first.created && /^RAP-\d{4}-\d+$/.test(first.number) && header?.status === "bozza" && header.author_id === USERS.luca.profile,
+    JSON.stringify({ first, header }));
+  const again = await save(base);
+  const rows = async () => ({
+    reports: await count("select 1 from daily_reports where id = $1", [reportId]),
+    workers: await count("select 1 from daily_report_workers where report_id = $1", [reportId]),
+    works: await count("select 1 from daily_report_works where report_id = $1", [reportId]),
+    materials: await count("select 1 from daily_report_materials where report_id = $1", [reportId]),
+  });
+  const afterAgain = await rows();
+  check("reinvio identico: stesso rapportino, nessuna riga duplicata",
+    !again.created && again.number === first.number && JSON.stringify(afterAgain) === JSON.stringify({ reports: 1, workers: 1, works: 1, materials: 2 }),
+    JSON.stringify({ again, afterAgain }));
+
+  const edited = { ...base, notes: "Modificato", workers: [{ employee_id: EMP_GIUSEPPE, hours: "6.5" }, { employee_id: EMP_ANDREA, hours: "4" }],
+    materials: [{ ...base.materials[0], quantity: "3" }] };
+  await save(edited);
+  const ed = await one<{ notes: string; h: string; m: number; q: string }>(
+    `select r.notes, (select sum(hours) from daily_report_workers where report_id = r.id)::text as h,
+            (select count(*)::int from daily_report_materials where report_id = r.id) as m,
+            (select quantity::text from daily_report_materials where id = $2) as q
+     from daily_reports r where r.id = $1`, [reportId, matMag]);
+  check("modifica della bozza: testata, operai e materiali aggiornati, riga tolta eliminata",
+    ed?.notes === "Modificato" && Number(ed.h) === 10.5 && ed.m === 1 && Number(ed.q) === 3, JSON.stringify(ed));
+
+  const bad = await saveFails({ ...edited, materials: [...edited.materials, { id: randomUUID(), product_id: productCem, quantity: "-1", source: "magazzino", warehouse_id: WH_CENTRAL }], notes: "Non deve restare" });
+  const notesAfter = (await one<{ notes: string }>("select notes from daily_reports where id = $1", [reportId]))!.notes;
+  check("atomicità: un errore sull'ultima riga non lascia modifiche a metà", code(bad) === "EC_DATI" && notesAfter === "Modificato", `${bad} | ${notesAfter}`);
+  check("quantità e ore non valide rifiutate",
+    code(await saveFails({ ...edited, workers: [{ employee_id: EMP_GIUSEPPE, hours: "17" }] })) === "EC_DATI"
+    && code(await saveFails({ ...edited, materials: [{ ...edited.materials[0], quantity: "1.2345" }] })) === "EC_DATI"
+    && code(await saveFails({ ...edited, workers: [{ employee_id: EMP_GIUSEPPE, hours: "4" }, { employee_id: EMP_GIUSEPPE, hours: "4" }] })) === "EC_DATI");
+  if (otherActivity) {
+    check("attività di un altro cantiere rifiutata",
+      code(await saveFails({ ...edited, works: [{ ...base.works[0], activity_id: otherActivity.id }] })) === "EC_DATI");
+  }
+  check("cantiere non accessibile al capocantiere: EC_PERMESSO",
+    code(await saveFails({ ...base, id: randomUUID(), site_id: foreignSite, materials: [] })) === "EC_PERMESSO");
+
+  await as("giuseppe");
+  check("operaio: EC_PERMESSO", code(await saveFails({ ...base, id: randomUUID(), materials: [] })) === "EC_PERMESSO");
+  await as("andrea");
+  check("bozza di un altro autore: EC_PERMESSO", code(await saveFails({ ...edited, site_id: lucaSite })) === "EC_PERMESSO");
+  await as("admin");
+  check("titolare: la bozza del capocantiere non diventa sua (EC_PERMESSO)", code(await saveFails(edited)) === "EC_PERMESSO");
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: non esegue save_daily_report", (await saveFails(base)) !== null);
+
+  // Invio: scarica la riga «magazzino»; poi il rapportino non si modifica più.
+  await as("luca");
+  await one("select public.submit_daily_report($1)", [reportId]);
+  const posted = await one<{ status: string; mov: string | null }>(
+    "select r.status, m.movement_id as mov from daily_reports r join daily_report_materials m on m.report_id = r.id where r.id = $1 and m.id = $2", [reportId, matMag]);
+  check("submit_daily_report dopo il salvataggio: inviato e materiale scaricato", posted?.status !== "bozza" && posted?.mov != null, JSON.stringify(posted));
+  check("rapportino già inviato: EC_STATO", code(await saveFails(edited)) === "EC_STATO");
+
+  // Respinto: si riapre e si salva; le righe già scaricate restano come sono.
+  await as("admin");
+  await one("select public.review_daily_report($1, 'respingi', 'Verifica 0008')", [reportId]);
+  await as("luca");
+  const reopened = await save({ ...edited, notes: "Corretto" });
+  const st = (await one<{ status: string }>("select status from daily_reports where id = $1", [reportId]))!.status;
+  check("respinto: il salvataggio lo riapre come bozza", !reopened.created && st === "bozza", st);
+  check("riga già scaricata modificata: EC_STATO",
+    code(await saveFails({ ...edited, materials: [{ ...edited.materials[0], quantity: "5" }] })) === "EC_STATO");
+  check("riga già scaricata rimossa: EC_STATO", code(await saveFails({ ...edited, materials: [] })) === "EC_STATO");
+  const movs = await count("select 1 from daily_report_materials where report_id = $1 and movement_id is not null", [reportId]);
+  check("righe scaricate intatte dopo i rifiuti", movs === 1, String(movs));
+  await db.exec("reset role");
+  const audit = await count("select 1 from audit_logs where entity_id = $1 and action like 'rapportino.%'", [reportId]);
+  check("audit di creazione, modifiche e riapertura", audit >= 4, String(audit));
+
+  // --- Articoli: insert/update diretti (scheda articolo, senza chiedere la riga indietro) ------------------
+  console.log("\nArticoli dalla scheda del titolare");
+  const newProduct = randomUUID();
+  const insertProduct = "insert into products (id, organization_id, sku, name, category, description, unit, min_stock, unit_cost, supplier_id, location, active) values ($1, $2, $3, 'Articolo verifica 0008', 'varie', '', 'pz', 0, 12.5, null, '', true)";
+  await as("luca");
+  check("capocantiere: non crea articoli", (await fails(insertProduct, [randomUUID(), ORG, "VER-CAPO"])) !== null);
+  await as("admin");
+  const created = await fails(insertProduct, [newProduct, ORG, "VER-0008"]);
+  const deactivated = await fails("update products set name = 'Articolo verifica (mod.)', unit_cost = 13, active = false where id = $1", [newProduct]);
+  const costRow = await one<{ c: string }>("select unit_cost::text as c from public.product_costs() where product_id = $1", [newProduct]);
+  check("titolare: crea, modifica (costo compreso) e disattiva un articolo senza leggere unit_cost dalla tabella",
+    created === null && deactivated === null && Number(costRow?.c) === 13, `${created} | ${deactivated} | ${costRow?.c}`);
+  check("titolare: articolo di un'altra organizzazione rifiutato", (await fails(insertProduct, [randomUUID(), ORG_B, "VER-ALTRA"])) !== null);
+  check("titolare: gli articoli non si cancellano", (await fails("delete from products where id = $1", [newProduct])) !== null);
+  await db.exec("reset role");
 }
 
 main().catch((e) => {
