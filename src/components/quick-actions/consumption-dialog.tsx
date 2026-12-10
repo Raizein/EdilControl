@@ -14,7 +14,7 @@ import { Combobox } from "@/components/shared/combobox";
 import { consumptionSchema, type ConsumptionInput } from "@/lib/validation/schemas";
 import { registerConsumption } from "@/features/inventory/service";
 import { reportUnloadsOnDay, siteDeliveredBalance } from "@/features/reports/direct-unload-check";
-import { buildStockIndex, defaultWarehouse, movementEffects, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, movementEffects, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -51,7 +51,7 @@ export function ConsumptionDialog({
   const pickable = selectableWarehouses(db);
   const mainWh = defaultWarehouse(db) ?? pickable[0];
   const singleWarehouse = pickable.length === 1;
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const initialSite = defaultSiteId && sites.some((s) => s.id === defaultSiteId) ? defaultSiteId : sites[0]?.id ?? "";
 
   const form = useForm<ConsumptionInput>({

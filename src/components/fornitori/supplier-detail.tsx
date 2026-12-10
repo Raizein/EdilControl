@@ -44,7 +44,7 @@ export function SupplierDetail({ id }: { id: string }) {
   const movements = db.movements
     .filter((m) => m.supplierId === supplier.id && (m.type === "acquisto" || m.type === "reso_fornitore"))
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-  const received = movements.reduce((s, m) => s + (m.type === "acquisto" ? 1 : -1) * m.quantity * m.unitCost, 0);
+  const received = movements.reduce((s, m) => s + (m.type === "acquisto" ? 1 : -1) * m.quantity * (m.unitCost ?? 0), 0);
 
   const toggleActive = () => {
     const values = {
@@ -111,7 +111,7 @@ export function SupplierDetail({ id }: { id: string }) {
         return <span className="whitespace-nowrap">{p ? formatQty(m.quantity, p.unit) : m.quantity}</span>;
       },
     },
-    { key: "value", header: "Valore", align: "right", sortValue: (m) => m.quantity * m.unitCost, cell: (m) => <span className="whitespace-nowrap">{formatCurrency(m.quantity * m.unitCost)}</span> },
+    { key: "value", header: "Valore", align: "right", sortValue: (m) => m.quantity * (m.unitCost ?? 0), cell: (m) => <span className="whitespace-nowrap">{formatCurrency(m.unitCost === null ? null : m.quantity * m.unitCost)}</span> },
     { key: "doc", header: "Documento", cell: (m) => <span className="text-xs text-muted-foreground">{m.documentRef || "—"}</span> },
   ];
 

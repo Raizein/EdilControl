@@ -1,6 +1,6 @@
 import type { DemoDatabase } from "@/types/domain";
 import { addNotification } from "@/lib/domain/core";
-import { buildStockIndex, lowStockProducts } from "@/lib/domain/inventory";
+import { lowStockProducts, stockIndexOf } from "@/lib/domain/inventory";
 import { daysUntil, isPastDate } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
 
@@ -58,7 +58,7 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     });
   }
 
-  const index = buildStockIndex(db.movements);
+  const index = stockIndexOf(db);
   for (const { product, stock } of lowStockProducts(db, index)) {
     const already = next.notifications.some((n) => n.dedupeKey?.startsWith(`scorta_bassa:${product.id}`));
     if (already) continue;

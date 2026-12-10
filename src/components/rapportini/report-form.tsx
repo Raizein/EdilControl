@@ -32,7 +32,7 @@ import {
 import { deliveredNotDeclaredForLines, directUnloadOverlaps } from "@/features/reports/direct-unload-check";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
-import { buildStockIndex, defaultWarehouse, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
 import { todayISO } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
@@ -141,7 +141,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const incidentOccurred = useWatch({ control, name: "incident.occurred" });
   const reportDate = useWatch({ control, name: "date" });
 
-  const stock = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const stock = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const activeEmployees = db.employees.filter((e) => e.status !== "non_attivo");
   const crew = activeEmployees.filter((e) => e.siteId === siteId);
   const siteActivities = db.activities.filter((a) => a.siteId === siteId && a.status !== "completata");

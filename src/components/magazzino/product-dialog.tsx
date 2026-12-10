@@ -29,7 +29,7 @@ function toInput(p?: Product): ProductInput {
       description: p.description,
       unit: p.unit,
       minStock: p.minStock,
-      unitCost: p.unitCost,
+      unitCost: p.unitCost ?? Number.NaN,
       supplierId: p.supplierId,
       location: p.location,
       active: p.active,

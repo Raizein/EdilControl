@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FlaskConical, TriangleAlert } from "lucide-react";
+import { FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import { appStore } from "@/store/app-store";
 import { useAppState, useCurrentUser } from "@/store/hooks";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { Header } from "./header";
 import { SidebarNav, isActivePath, useMobileNav, useNavCounters } from "./sidebar-nav";
 import { DemoTour } from "./demo-tour";
+import { LegacyDataScreen, ReadOnlyBanner, RemoteLoadError } from "./remote-data";
 
 /**
  * Striscia informativa sopra la testata: dichiara che i dati sono dimostrativi (o locali)
@@ -24,16 +25,8 @@ function DemoBanner() {
   const user = useCurrentUser();
   const base =
     "mx-auto flex min-h-8 w-full max-w-content flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1 text-center text-xs font-medium text-amber-ink md:justify-start md:px-6 md:text-left lg:px-8";
-  if (isAuthEnabled) {
-    // Accesso reale, ma i dati non arrivano ancora da Supabase (adattatore non collegato).
-    return (
-      <div className={base} role="note">
-        <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-        <span className="font-semibold">Dati di prova locali</span>
-        <span className="hidden sm:inline">· i dati restano in questo browser e non sono ancora salvati sul server: non inserire dati reali</span>
-      </div>
-    );
-  }
+  // Accesso reale: dati dal database aziendale, in sola lettura.
+  if (isAuthEnabled) return <ReadOnlyBanner className={base} />;
   return (
     <div className={base} role="note">
       <FlaskConical className="size-3.5 shrink-0" aria-hidden />
@@ -188,6 +181,8 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
     }
   }, [state.notice]);
 
+  if (state.status === "legacy") return <LegacyDataScreen />;
+  if (state.status === "error" && state.mode === "supabase") return <RemoteLoadError error={state.error} />;
   if (state.status === "error") {
     return (
       <div role="alert" className="mx-auto mt-20 max-w-md rounded-lg border border-danger/30 bg-card p-6 text-center">

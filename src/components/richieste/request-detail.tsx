@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ClosuresCard, CloseResidualDialog } from "@/components/shared/close-residual-dialog";
 import { AccessDenied, Mono, NotFoundState, ProgressBar } from "@/components/shared/misc";
 import { cancelRequest, closeRequestResidual } from "@/features/procurement/requests";
-import { ORDER_AWAITING_RECEIPT, REQUEST_AWAITING_DELIVERY, REQUEST_CLOSABLE, buildStockIndex, requestItemResidual, stockFromIndex } from "@/lib/domain/inventory";
+import { ORDER_AWAITING_RECEIPT, REQUEST_AWAITING_DELIVERY, REQUEST_CLOSABLE, requestItemResidual, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { userName } from "@/lib/domain/core";
 import { canAccessSite } from "@/lib/permissions";
 import { useActions, useCurrentUser, useDb, usePermission } from "@/store/hooks";
@@ -48,7 +48,7 @@ export function RequestDetail({ id }: { id: string }) {
   const can = usePermission();
   const { run } = useActions();
   const now = useMemo(() => new Date(), []);
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   const request = db.materialRequests.find((r) => r.id === id);
   if (!request) return <NotFoundState what="Richiesta" backHref="/richieste" backLabel="Torna alle richieste" />;

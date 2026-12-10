@@ -316,8 +316,8 @@ bloccata sulla pagina di accesso: non ricade mai sul selettore simulato.
 
 - Il ruolo arriva da `profiles` (RLS), lo store usa quel profilo come utente corrente e il
   selettore di ruolo è sostituito dal menu utente (Cambia password, Esci).
-- **Stato intermedio:** i dati restano ancora quelli locali del browser finché
-  l'adattatore Supabase (punto 2 del lavoro restante) non è completato; un banner lo dichiara.
+- **Dati dal database, in sola lettura** (§ 6ter): nessuna copia nel browser; le scritture arrivano con il
+  pacchetto successivo e intanto rispondono «Disponibile a breve».
 - Messaggi d'errore che non rivelano se un'email esiste.
 
 Configurazione Supabase (Authentication):
@@ -327,6 +327,42 @@ Configurazione Supabase (Authentication):
    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` (rispettivamente
    `type=recovery`): il link porta a `/aggiorna-password`.
 3. Disattivare le registrazioni libere; invitare gli utenti e collegarli a `profiles.user_id`.
+
+## 6ter. Lettura dal database (modalità Supabase)
+
+Con `NEXT_PUBLIC_DEMO_MODE=false` lo store (`src/store/app-store.ts`) usa `SupabaseDataRepository`
+(`src/repositories/supabase/supabase-repository.ts`) al posto di `LocalStorageRepository`. Collaudo passo per
+passo: [collaudo-supabase.md](collaudo-supabase.md).
+
+- **Mapper condiviso** `src/repositories/supabase/mappers.ts`: `toRows` (dominio → righe, usato da
+  `scripts/generate-seed-sql.ts`) e `fromRows` (righe → `DemoDatabase`). Il test di andata e ritorno
+  (`tests/supabase-mappers.test.ts`) garantisce che seed e app usino la stessa mappatura.
+- **Mai `select *`**: ogni lettura usa `COLUMNS[tabella]`. I costi non leggibili dalle tabelle diventano
+  `null` (`unitCost`, `hourlyCost`: valore assente, mostrato come «—»); il titolare li legge con
+  `product_costs()`, `movement_costs(p_after_seq)` ed `employee_costs()`.
+- **Paginazione**: `range` a pagine di 1000 righe (limite `max-rows` di PostgREST), anche per le funzioni
+  che restituiscono tabelle; tutte le letture partono in parallelo. Un errore su una qualsiasi tabella fa
+  fallire la lettura: mai dati parziali.
+- **Giacenze**: `DemoDatabase.stockLevels` da `stock_levels()`. `stockIndexOf(db)` (e quindi `getStock`) le
+  usa quando ci sono: chi non è titolare riceve solo una parte dei movimenti, quindi le giacenze non si
+  ricalcolano sommando i movimenti ricevuti.
+- **Aggiornamento** (pagina visibile):
+  - ogni 30 s, in modo incrementale: movimenti con `seq` maggiore dell'ultimo letto (più i loro costi per
+    il titolare), audit con `id` maggiore dell'ultimo, notifiche successive all'ultima (`created_at`, `id`);
+    più le giacenze da `stock_levels()`;
+  - ogni 60 s e al ritorno sulla finestra (`focus`, `visibilitychange`): anche tutte le altre tabelle per
+    intero (anagrafiche, cantieri, rapportini, richieste, ordini…);
+  - se cambiano i cantieri o i magazzini visibili, movimenti e notifiche si rileggono per intero;
+  - un aggiornamento alla volta; se fallisce restano i dati già letti e la striscia lo segnala.
+  La striscia «Sola lettura» mostra «Aggiornato alle hh:mm».
+- **Nulla nel browser**: niente `saveSync`, niente sessione simulata, niente IndexedDB
+  (`ReadOnlyBlobRepository`). Se nel browser c'è ancora `edilcontrol:db`, l'app si ferma e propone di
+  scaricare una copia (JSON con foto e documenti in base64), poi la cancella.
+- **Errore di lettura**: schermata «Impossibile caricare i dati dal server» con **Riprova**; mai i dati demo.
+- **Sola lettura**: `dispatch` risponde «Disponibile a breve» senza toccare lo stato; `syncAlerts` è
+  disattivato; «Ripristina dati demo» è nascosto.
+- **Collezioni senza tabella**: `workEntries` vuota, chiusure dei residui assenti, `counters` vuoto
+  (numerazione sul server). Foto e documenti senza file finché Storage non è collegato.
 
 ## 7. Messa in produzione
 
@@ -368,9 +404,8 @@ Repository privato. `.env.local` è ignorato; `.env.example` è versionato.
 ## 8. Lavoro restante per la versione reale
 
 1. ~~Login con Supabase Auth~~ — fatto (§ 6bis); da collaudare su un progetto reale.
-2. Completare `SupabaseDataRepository.load()` (lettura tabelle → modello di dominio) e
-   sostituire nello store le azioni critiche con `supabaseCommands()`; le altre scritture
-   via insert/update soggetti a RLS.
+2. ~~Lettura dal database~~ — fatto (§ 6ter, sola lettura). Restano le scritture: sostituire nello store
+   le azioni critiche con `supabaseCommands()`; le altre via insert/update soggetti a RLS.
 3. Caricamento file su Storage con percorso `{org}/{site}/…` e URL firmati.
 4. Notifiche in tempo reale (Supabase Realtime) e invio email solo dopo configurazione esplicita.
 5. Collaudo RLS sul progetto reale con utenti veri dei tre ruoli; backup e PITR attivi.

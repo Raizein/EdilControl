@@ -15,7 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { AccessDenied } from "@/components/shared/misc";
 import { registerWork, updateWorkEntry } from "@/features/worker/service";
-import { buildStockIndex, defaultWarehouse, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { fitsUnitPrecision, precisionHint, quantityInputProps, unitDecimals } from "@/lib/domain/quantity";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
@@ -123,7 +123,7 @@ export function WorkWizard() {
     headingRef.current?.focus();
   }, [step, done]);
 
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const activity = choices.find((a) => a.id === activityId) ?? null;
   const site = activity ? db.sites.find((s) => s.id === activity.siteId) ?? null : null;
   const productOf = (id: string) => db.products.find((p) => p.id === id);

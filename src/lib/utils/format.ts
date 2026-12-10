@@ -25,8 +25,9 @@ function nf(maximumFractionDigits: number, minimumFractionDigits?: number): Intl
   return f;
 }
 
-export function formatCurrency(value: number, opts?: { compact?: boolean }): string {
-  if (!Number.isFinite(value)) return "—";
+/** `null` (costo non visibile per il ruolo) e valori non finiti diventano «—». */
+export function formatCurrency(value: number | null, opts?: { compact?: boolean }): string {
+  if (value === null || !Number.isFinite(value)) return "—";
   if (opts?.compact) {
     if (Math.abs(value) >= 1_000_000) return `${nf(2).format(value / 1_000_000)} mln €`;
     if (Math.abs(value) >= 10_000) return `${nf(1).format(value / 1000)} mila €`;

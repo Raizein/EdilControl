@@ -12,17 +12,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Combobox } from "@/components/shared/combobox";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import {
-  REQUEST_AWAITING_DELIVERY,
-  buildStockIndex,
-  committedToSites,
-  incomingFromOrders,
-  inventoryValue,
-  lowStockProducts,
-  requestItemResidual,
-  stockFromIndex,
-  stockLevel,
-} from "@/lib/domain/inventory";
+import { REQUEST_AWAITING_DELIVERY, committedToSites, incomingFromOrders, inventoryValue, lowStockProducts, requestItemResidual, stockFromIndex, stockLevel, stockIndexOf } from "@/lib/domain/inventory";
 import { MOVEMENT_TYPE, REQUEST_STATUS } from "@/config/labels";
 import { formatCurrency, formatDate, formatDateTime, formatQty } from "@/lib/utils/format";
 import { inPeriod } from "@/lib/utils/dates";
@@ -41,7 +31,7 @@ export function WarehouseOverview() {
   const router = useRouter();
   const visible = useVisibleSiteIds();
   const view = useMovementView();
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const low = useMemo(() => lowStockProducts(db, index), [db, index]);
   const committed = useMemo(() => committedToSites(db, visible), [db, visible]);
   // Le quantità in arrivo dagli ordini sono un dato degli acquisti: solo per chi gestisce gli ordini.

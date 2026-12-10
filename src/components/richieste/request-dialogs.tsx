@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { approveRequest, createOrderFromRequest, deliverRequest, rejectRequest } from "@/features/procurement/requests";
-import { buildStockIndex, defaultWarehouse, requestItemResidual, selectableWarehouses, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, requestItemResidual, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { roundQty } from "@/lib/domain/core";
 import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { otherUnloadsSince } from "@/features/reports/direct-unload-check";
@@ -142,7 +142,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
   const pickable = selectableWarehouses(db);
   const mainWh = defaultWarehouse(db)?.id ?? "";

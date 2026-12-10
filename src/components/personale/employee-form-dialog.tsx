@@ -31,7 +31,7 @@ function toInput(e?: Employee): EmployeeInput {
       status: e.status,
       hireDate: e.hireDate,
       skills: [...e.skills],
-      hourlyCost: e.hourlyCost,
+      hourlyCost: e.hourlyCost ?? Number.NaN,
       notes: e.notes,
     };
   }

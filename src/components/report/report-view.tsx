@@ -203,7 +203,7 @@ export function ReportView() {
             m.supplierId ? db.suppliers.find((s) => s.id === m.supplierId)?.name ?? "" : "",
             m.reason,
             m.documentRef,
-            round(m.unitCost),
+            m.unitCost === null ? "" : round(m.unitCost),
             userName(db, m.userId),
           ];
         }),

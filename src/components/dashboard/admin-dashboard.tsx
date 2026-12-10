@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { ProgressBar } from "@/components/shared/misc";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { companyKpis, isSiteLate, siteAlerts, siteCosts } from "@/lib/domain/metrics";
-import { buildStockIndex, lowStockProducts } from "@/lib/domain/inventory";
+import { lowStockProducts, stockIndexOf } from "@/lib/domain/inventory";
 import { PRIORITY, REPORT_STATUS, SITE_STATUS } from "@/config/labels";
 import { isPastDate } from "@/lib/utils/dates";
 import { ActivityCalendar } from "./activity-calendar";
@@ -50,7 +50,7 @@ export function AdminDashboard() {
 
   const kpi = useMemo(() => companyKpis(db, "30g", now), [db, now]);
   const alerts = useMemo(() => siteAlerts(db, now, null, { includeBudget: showCosts }), [db, now, showCosts]);
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const low = useMemo(() => lowStockProducts(db, index), [db, index]);
   const siteName = (id: string | null) => db.sites.find((s) => s.id === id)?.name ?? "—";
   const liveSiteIds = new Set(db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato").map((s) => s.id));

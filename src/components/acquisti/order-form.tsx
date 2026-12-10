@@ -160,7 +160,7 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
                           onChange={(v) => {
                             field.onChange(v);
                             const p = db.products.find((x) => x.id === v);
-                            if (p && !Number.isFinite(getValues(`items.${i}.unitPrice`))) setValue(`items.${i}.unitPrice`, p.unitCost, { shouldValidate: true });
+                            if (p && !Number.isFinite(getValues(`items.${i}.unitPrice`))) setValue(`items.${i}.unitPrice`, p.unitCost ?? Number.NaN, { shouldValidate: true });
                           }}
                           options={productOptions}
                           placeholder="Cerca prodotto…"
@@ -228,7 +228,7 @@ export function NewOrderView() {
   const product = db.products.find((p) => p.id === params.get("prodotto") && p.active);
   const qty = Number(params.get("quantita"));
   const supplierId = product?.supplierId && db.suppliers.some((s) => s.id === product.supplierId && s.active) ? product.supplierId : null;
-  const prefill: OrderPrefill | null = product ? { productId: product.id, quantity: qty > 0 ? qty : null, supplierId, unitPrice: product.unitCost } : null;
+  const prefill: OrderPrefill | null = product ? { productId: product.id, quantity: qty > 0 ? qty : null, supplierId, unitPrice: product.unitCost ?? Number.NaN } : null;
   return (
     <>
       <PageHeader

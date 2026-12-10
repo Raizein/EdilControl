@@ -17,16 +17,7 @@ import { DataTable, type Column } from "@/components/shared/data-table";
 import { AccessDenied, Mono, NotFoundState, ProgressBar } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import {
-  buildStockIndex,
-  committedToSites,
-  incomingOrderLines,
-  movementSign,
-  openRequestLines,
-  selectableWarehouses,
-  stockFromIndex,
-  stockLevel,
-} from "@/lib/domain/inventory";
+import { committedToSites, incomingOrderLines, movementSign, openRequestLines, selectableWarehouses, stockFromIndex, stockLevel, stockIndexOf } from "@/lib/domain/inventory";
 import { roundQty } from "@/lib/domain/core";
 import { MOVEMENT_TYPE, ORDER_STATUS, PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, REQUEST_STATUS, UNIT } from "@/config/labels";
 import { formatCurrency, formatDate, formatDateTime, formatQty } from "@/lib/utils/format";
@@ -53,7 +44,7 @@ export function ProductDetail({ id }: { id: string }) {
   const visible = useVisibleSiteIds();
   const view = useMovementView();
   const [backHref] = useState(lastWarehouseList);
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   const product = db.products.find((p) => p.id === id);
   // Registro dei soli movimenti visibili all'utente. Il saldo progressivo («Totale dopo») c'è solo per chi li vede
@@ -86,10 +77,10 @@ export function ProductDetail({ id }: { id: string }) {
     const row = bySite.get(m.siteId) ?? { issued: 0, returned: 0, value: 0 };
     if (m.type === "scarico_cantiere") {
       row.issued = roundQty(row.issued + m.quantity);
-      row.value += m.quantity * m.unitCost;
+      row.value += m.quantity * (m.unitCost ?? 0);
     } else {
       row.returned = roundQty(row.returned + m.quantity);
-      row.value -= m.quantity * m.unitCost;
+      row.value -= m.quantity * (m.unitCost ?? 0);
     }
     bySite.set(m.siteId, row);
   }
@@ -252,7 +243,7 @@ export function ProductDetail({ id }: { id: string }) {
           />
         )}
         {showOrders && <KpiStripItem label="In arrivo dagli ordini" value={formatQty(incoming, product.unit)} hint={orderLines.length ? `${orderLines.length} ${orderLines.length === 1 ? "ordine aperto" : "ordini aperti"}` : "Nessun ordine aperto"} />}
-        {showMoney && <KpiStripItem label="Valore giacenza" value={formatCurrency(total * product.unitCost)} hint="A costo unitario" />}
+        {showMoney && <KpiStripItem label="Valore giacenza" value={formatCurrency(product.unitCost === null ? null : total * product.unitCost)} hint="A costo unitario" />}
       </KpiStrip>
 
       {/* Lo storico movimenti ha molte colonne: affiancato alla scheda solo da 1536px, sotto resta a tutta larghezza. */}

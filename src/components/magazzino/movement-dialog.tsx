@@ -16,7 +16,7 @@ import { Combobox } from "@/components/shared/combobox";
 import { InlineNote } from "@/components/shared/inline-note";
 import { manualMovementSchema, type ManualMovementInput } from "@/lib/validation/schemas";
 import { registerManualMovement } from "@/features/inventory/service";
-import { buildStockIndex, defaultWarehouse, incomingOrderLines, movementEffects, openRequestLines, selectableWarehouses, siteMaterialSummary, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, incomingOrderLines, movementEffects, openRequestLines, selectableWarehouses, siteMaterialSummary, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb, usePermission } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -103,7 +103,7 @@ export function MovementDialog({
   const mainWh = defaultWarehouse(db)?.id ?? null;
   const otherWh = pickable.find((w) => w.id !== mainWh)?.id ?? null;
   const singleWarehouse = pickable.length === 1;
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   const form = useForm<ManualMovementInput>({ resolver: zodResolver(manualMovementSchema), defaultValues: defaults(defaultProductId, defaultType, mainWh, otherWh) });
   const { register, control, handleSubmit, formState, reset, setError, setValue, clearErrors } = form;

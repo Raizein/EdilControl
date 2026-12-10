@@ -1,60 +1,293 @@
 /**
- * ADATTATORE SUPABASE — SCHELETRO, NON ATTIVO NELLA DEMO.
+ * Adattatore Supabase (modalità con accesso reale, `NEXT_PUBLIC_DEMO_MODE=false`).
  *
- * La demo usa `LocalStorageRepository` + `IndexedDbBlobRepository`. Questo file
- * mostra come la stessa interfaccia verrà collegata a Supabase nella versione
- * reale. Non è stato provato contro un progetto Supabase reale.
+ * Lettura: `SupabaseDataRepository` legge tutte le tabelle visibili all'utente (RLS filtra organizzazione,
+ * cantieri e magazzini) con elenchi espliciti di colonne (`COLUMNS` in `mappers.ts`) e le converte nel modello
+ * di dominio. Nulla viene salvato nel browser: le righe restano solo in memoria.
  *
- * Differenza di fondo rispetto alla demo:
- * - nella demo lo store salva l'intero documento JSON (`save(db)`);
- * - in produzione le scritture NON salvano un documento: ogni operazione
- *   rilevante passa da una funzione RPC transazionale (vedi `supabaseCommands`),
- *   che verifica permessi, organizzazione e giacenze lato server. Il ruolo
- *   salvato nel browser non è mai considerato affidabile.
+ * Scritture: non passano da un "salvataggio a documento" ma da RPC transazionali (`supabaseCommands`), che
+ * verificano permessi, organizzazione e giacenze sul server. In questa versione non sono ancora collegate:
+ * l'app è in sola lettura.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BlobRepository, DataRepository, LoadResult } from "@/repositories/interfaces";
 import type { Database, Json } from "@/types/database";
-import type { DemoDatabase } from "@/types/domain";
+import type { AppRole, DemoDatabase, StockLevel } from "@/types/domain";
+import {
+  COLUMNS,
+  ORDER_BY,
+  READ_TABLES,
+  fromRows,
+  type CostRows,
+  type ReadRow,
+  type ReadRows,
+  type ReadTable,
+} from "@/repositories/supabase/mappers";
 
 type Client = SupabaseClient<Database>;
 
 export class SupabaseNotWiredError extends Error {
   constructor(what: string) {
-    super(`${what}: l'adattatore Supabase non è ancora collegato (versione dimostrativa).`);
+    super(`${what}: in questa versione i dati del database sono in sola lettura.`);
     this.name = "SupabaseNotWiredError";
   }
 }
 
+/** Righe per pagina: il limite predefinito di PostgREST (`max-rows`) è 1000. */
+export const PAGE_SIZE = 1000;
+
+/** Errore di lettura dal database, con un messaggio per l'utente. */
+export class SupabaseLoadError extends Error {
+  constructor(what: string, cause: unknown) {
+    const detail = cause && typeof cause === "object" && "message" in cause ? String((cause as { message: unknown }).message) : "";
+    super(`Lettura di «${what}» non riuscita${detail ? ` (${detail})` : ""}`, { cause });
+    this.name = "SupabaseLoadError";
+  }
+}
+
+type PageResult = PromiseLike<{ data: unknown[] | null; error: unknown }>;
+
+/** Legge tutte le pagine di una lettura ordinata, finché una pagina ha meno di `PAGE_SIZE` righe. */
+export async function fetchAllPages<T>(what: string, page: (from: number, to: number) => PageResult): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw new SupabaseLoadError(what, error);
+    const rows = (data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < PAGE_SIZE) return out;
+  }
+}
+
+/** Lettura in corso: tabelle per il dominio più i cursori per gli aggiornamenti incrementali. */
+export interface SupabaseCursor {
+  /** Ultimo `stock_movements.seq` letto. */
+  lastSeq: number;
+  /** Ultimo `audit_logs.id` letto. */
+  lastAuditId: number;
+  /** Ultima notifica letta (ordine `created_at`, `id`). */
+  lastNotification: { createdAt: string; id: string } | null;
+  /** Firma dei cantieri e magazzini visibili: se cambia, movimenti e notifiche si rileggono per intero. */
+  scope: string;
+}
+
+/** Tabelle che crescono senza essere modificate: lette in modo incrementale. */
+const INCREMENTAL_TABLES = ["stock_movements", "audit_logs", "notifications"] as const satisfies readonly ReadTable[];
+type IncrementalTable = (typeof INCREMENTAL_TABLES)[number];
+/** Tutte le altre: rilette per intero (anagrafiche, cantieri, rapportini, richieste, ordini…). */
+export const FULL_TABLES = READ_TABLES.filter((t): t is Exclude<ReadTable, IncrementalTable> => !(INCREMENTAL_TABLES as readonly string[]).includes(t));
+
+export type RefreshKind = "rapido" | "completo";
+
 export class SupabaseDataRepository implements DataRepository {
   readonly kind = "supabase" as const;
-
-  constructor(private readonly client: Client) {}
+  private rows: ReadRows | null = null;
+  private costs: CostRows | null = null;
+  private stockLevels: StockLevel[] = [];
+  private cursor: SupabaseCursor | null = null;
 
   /**
-   * Da implementare: lettura delle tabelle visibili all'utente (le policy RLS
-   * filtrano organizzazione e cantieri) e conversione snake_case → modello di
-   * dominio. Il mapping inverso è in `scripts/generate-seed-sql.ts`.
+   * @param role ruolo del profilo autenticato (letto sul server): decide solo se leggere i costi con le funzioni
+   *   riservate al titolare. La sicurezza resta delle policy RLS e dei grant.
    */
-  async load(): Promise<LoadResult> {
-    void this.client;
-    throw new SupabaseNotWiredError("load");
+  constructor(
+    private readonly client: Client,
+    private readonly role: AppRole,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  private get isAdmin() {
+    return this.role === "admin";
   }
 
-  /** In produzione non esiste un salvataggio "a documento": usare `supabaseCommands`. */
+  /** Lettura completa: tutte le tabelle visibili, le giacenze e (titolare) i costi, in parallelo. */
+  async load(): Promise<LoadResult> {
+    const [tables, incremental, stockLevels, costs] = await Promise.all([
+      this.readTables(FULL_TABLES),
+      this.readTables(INCREMENTAL_TABLES),
+      this.readStockLevels(),
+      this.isAdmin ? this.readAllCosts() : Promise.resolve(null),
+    ]);
+    this.rows = { ...tables, ...incremental } as ReadRows;
+    this.stockLevels = stockLevels;
+    this.costs = costs;
+    this.cursor = this.buildCursor(this.rows);
+    return { status: "ok", db: this.compose() };
+  }
+
+  /**
+   * Aggiornamento.
+   * - `rapido` (ogni 30 s): solo movimenti nuovi (`seq` > ultimo), audit nuovi (`id` > ultimo), notifiche nuove
+   *   (`created_at`, `id` > ultima) e giacenze da `stock_levels()`.
+   * - `completo` (ogni 60 s o al ritorno sulla finestra): in più rilegge per intero le altre tabelle. Se cambiano
+   *   i cantieri o i magazzini visibili, rilegge per intero anche movimenti e notifiche (la visibilità è cambiata).
+   * In caso di errore lo stato precedente resta valido (nessun dato parziale).
+   */
+  async refresh(kind: RefreshKind): Promise<DemoDatabase> {
+    if (!this.rows || !this.cursor) {
+      const res = await this.load();
+      if (res.status !== "ok") throw new Error("Lettura non riuscita");
+      return res.db;
+    }
+    const cursor = this.cursor;
+    const full = kind === "completo";
+    const [tables, productCosts, employeeCosts] = await Promise.all([
+      full ? this.readTables(FULL_TABLES) : Promise.resolve(null),
+      full && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
+      full && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
+    ]);
+    const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
+    const scopeChanged = full && scopeOf(nextRows) !== cursor.scope;
+
+    const [movements, audit, notifications, stockLevels, movementCosts] = await Promise.all([
+      scopeChanged ? this.readTable("stock_movements") : this.readNewMovements(cursor.lastSeq),
+      this.readNewAudit(cursor.lastAuditId),
+      scopeChanged ? this.readTable("notifications") : this.readNewNotifications(cursor.lastNotification),
+      this.readStockLevels(),
+      this.isAdmin ? this.readMovementCosts(scopeChanged ? 0 : cursor.lastSeq) : Promise.resolve(null),
+    ]);
+    nextRows.stock_movements = scopeChanged ? movements : mergeById(this.rows.stock_movements, movements);
+    nextRows.audit_logs = mergeById(this.rows.audit_logs, audit);
+    nextRows.notifications = scopeChanged ? notifications : mergeById(this.rows.notifications, notifications);
+
+    if (this.isAdmin && this.costs) {
+      this.costs = {
+        products: productCosts ?? this.costs.products,
+        employees: employeeCosts ?? this.costs.employees,
+        movements: scopeChanged ? (movementCosts ?? []) : mergeBy(this.costs.movements, movementCosts ?? [], (c) => c.movement_id),
+      };
+    }
+    this.rows = nextRows;
+    this.stockLevels = stockLevels;
+    this.cursor = this.buildCursor(nextRows);
+    return this.compose();
+  }
+
+  private compose(): DemoDatabase {
+    if (!this.rows) throw new Error("Dati non caricati");
+    return fromRows(this.rows, { loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels });
+  }
+
+  private buildCursor(rows: ReadRows): SupabaseCursor {
+    const lastSeq = rows.stock_movements.reduce((max, m) => Math.max(max, Number(m.seq)), 0);
+    const lastAuditId = rows.audit_logs.reduce((max, a) => Math.max(max, Number(a.id)), 0);
+    let lastNotification: SupabaseCursor["lastNotification"] = null;
+    for (const n of rows.notifications) {
+      const t = Date.parse(n.created_at);
+      const cur = lastNotification ? Date.parse(lastNotification.createdAt) : -Infinity;
+      if (!lastNotification || t > cur || (t === cur && n.id > lastNotification.id)) lastNotification = { createdAt: n.created_at, id: n.id };
+    }
+    return { lastSeq, lastAuditId, lastNotification, scope: scopeOf(rows) };
+  }
+
+  // -------------------------------------------------------------------------
+  // Letture
+  // -------------------------------------------------------------------------
+
+  /** Query di una tabella con l'elenco esplicito di colonne (mai `*`). */
+  private query(table: ReadTable) {
+    // Il nome della tabella è dinamico: il tipo della riga lo dà `ReadRow<T>` nei chiamanti.
+    return (this.client as unknown as SupabaseClient).from(table).select(COLUMNS[table]);
+  }
+
+  private ordered<Q extends { order: (c: string, o?: { ascending?: boolean }) => Q }>(q: Q, table: ReadTable): Q {
+    let out = q;
+    for (const c of ORDER_BY[table]) out = out.order(c, { ascending: true });
+    return out;
+  }
+
+  readTable<T extends ReadTable>(table: T): Promise<ReadRow<T>[]> {
+    return fetchAllPages<ReadRow<T>>(table, (from, to) => this.ordered(this.query(table), table).range(from, to));
+  }
+
+  private async readTables<T extends ReadTable>(tables: readonly T[]): Promise<{ [K in T]: ReadRow<K>[] }> {
+    const results = await Promise.all(tables.map((t) => this.readTable(t)));
+    return Object.fromEntries(tables.map((t, i) => [t, results[i]])) as { [K in T]: ReadRow<K>[] };
+  }
+
+  private readNewMovements(afterSeq: number): Promise<ReadRow<"stock_movements">[]> {
+    return fetchAllPages("stock_movements", (from, to) =>
+      this.query("stock_movements").gt("seq", afterSeq).order("seq", { ascending: true }).range(from, to),
+    );
+  }
+
+  private readNewAudit(afterId: number): Promise<ReadRow<"audit_logs">[]> {
+    return fetchAllPages("audit_logs", (from, to) =>
+      this.query("audit_logs").gt("id", afterId).order("id", { ascending: true }).range(from, to),
+    );
+  }
+
+  private readNewNotifications(after: SupabaseCursor["lastNotification"]): Promise<ReadRow<"notifications">[]> {
+    if (!after) return this.readTable("notifications");
+    const at = JSON.stringify(after.createdAt);
+    const filter = `created_at.gt.${at},and(created_at.eq.${at},id.gt.${after.id})`;
+    return fetchAllPages("notifications", (from, to) =>
+      this.query("notifications").or(filter).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, to),
+    );
+  }
+
+  private async readStockLevels(): Promise<StockLevel[]> {
+    const rows = await fetchAllPages<{ product_id: string; warehouse_id: string; quantity: number }>("giacenze", (from, to) =>
+      this.client.rpc("stock_levels").order("product_id").order("warehouse_id").range(from, to),
+    );
+    return rows.map((r) => ({ productId: r.product_id, warehouseId: r.warehouse_id, quantity: Number(r.quantity) }));
+  }
+
+  private readProductCosts() {
+    return fetchAllPages<CostRows["products"][number]>("costi degli articoli", (from, to) =>
+      this.client.rpc("product_costs").order("product_id").range(from, to),
+    );
+  }
+
+  private readEmployeeCosts() {
+    return fetchAllPages<CostRows["employees"][number]>("costi del personale", (from, to) =>
+      this.client.rpc("employee_costs").order("employee_id").range(from, to),
+    );
+  }
+
+  private readMovementCosts(afterSeq: number) {
+    return fetchAllPages<CostRows["movements"][number]>("costi dei movimenti", (from, to) =>
+      this.client.rpc("movement_costs", { p_after_seq: afterSeq }).order("seq").range(from, to),
+    );
+  }
+
+  private async readAllCosts(): Promise<CostRows> {
+    const [products, employees, movements] = await Promise.all([this.readProductCosts(), this.readEmployeeCosts(), this.readMovementCosts(0)]);
+    return { products, employees, movements };
+  }
+
+  /** In questa versione non esiste un salvataggio: le scritture arriveranno con le RPC (`supabaseCommands`). */
   async save(_db: DemoDatabase): Promise<void> {
     void _db;
-    throw new SupabaseNotWiredError("save");
+    throw new SupabaseNotWiredError("Salvataggio");
   }
 
+  /** Nulla da cancellare: nessun dato viene salvato nel browser. */
   async clear(): Promise<void> {
-    throw new SupabaseNotWiredError("clear");
+    this.rows = null;
+    this.costs = null;
+    this.stockLevels = [];
+    this.cursor = null;
   }
 
   usageBytes(): number | null {
     return null;
   }
 }
+
+/** Cantieri e magazzini visibili: una variazione cambia l'insieme dei movimenti e delle notifiche leggibili. */
+function scopeOf(rows: Pick<ReadRows, "sites" | "warehouses">): string {
+  const ids = (list: { id: string }[]) => list.map((x) => x.id).sort().join(",");
+  return `${ids(rows.sites)}|${ids(rows.warehouses)}`;
+}
+
+function mergeBy<T>(prev: T[], next: T[], key: (r: T) => string): T[] {
+  if (next.length === 0) return prev;
+  const seen = new Set(prev.map(key));
+  return [...prev, ...next.filter((r) => !seen.has(key(r)))];
+}
+
+const mergeById = <T extends { id: string | number }>(prev: T[], next: T[]) => mergeBy(prev, next, (r) => String(r.id));
 
 /**
  * Codici d'errore stabili delle RPC (migrazione 20261210000006): il messaggio del

@@ -17,7 +17,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { NotFoundState } from "@/components/shared/misc";
 import { WORK_ENTRY_REVIEW_ACTION, WORK_ENTRY_STATUS, WORKER_ENTRY_STATE } from "@/config/labels";
 import { confirmWorkEntry, markWorkEntryViewed, requestWorkEntryCorrection, visibleWorkEntries, workerEntryState } from "@/features/worker/service";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { userName } from "@/lib/domain/core";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { formatDate, formatDateTime, formatQty } from "@/lib/utils/format";
@@ -97,7 +97,7 @@ export function WorkEntryDetail({ id }: { id: string }) {
     if (needsView) run(markWorkEntryViewed, { id }, { silent: true });
   }, [needsView, id, run]);
 
-  const stock = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const stock = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   if (!entry) return <NotFoundState what="Lavoro" backHref="/lavori-operai" backLabel="Torna ai lavori" />;
 
