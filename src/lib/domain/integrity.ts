@@ -47,7 +47,8 @@ export function validateDatabaseIntegrity(db: DemoDatabase): string[] {
   for (const s of db.sites) {
     ref(!s.foremanId || employees.has(s.foremanId), `Cantiere ${s.code}: capocantiere inesistente`);
     ref(s.progress >= 0 && s.progress <= 100, `Cantiere ${s.code}: avanzamento fuori intervallo`);
-    ref(s.budget >= 0, `Cantiere ${s.code}: budget negativo`);
+    // Budget non leggibile (null, chi non è titolare): nulla da controllare.
+    ref(s.budget === null || s.budget >= 0, `Cantiere ${s.code}: budget negativo`);
   }
   for (const e of db.employees) ref(!e.siteId || sites.has(e.siteId), `Dipendente ${e.lastName}: cantiere inesistente`);
   for (const a of db.activities) {

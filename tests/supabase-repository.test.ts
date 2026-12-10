@@ -75,6 +75,8 @@ function dataset() {
     stock_levels: () => [{ product_id: (tables.products[0].id as string), warehouse_id: tables.warehouses[0].id as string, quantity: 7 }],
     product_costs: () => c.products as unknown as Row[],
     employee_costs: () => c.employees as unknown as Row[],
+    site_financials: () => c.sites as unknown as Row[],
+    equipment_costs: () => c.equipment as unknown as Row[],
     movement_costs: (args: Row) => c.movements.filter((m) => Number(m.seq) > Number(args.p_after_seq ?? 0)) as unknown as Row[],
   });
   return { rows: rows as ReadRows, tables, costs, rpc: rpc(costs) };
@@ -97,8 +99,10 @@ describe("SupabaseDataRepository: lettura", () => {
     for (const c of calls.filter((x) => x.columns !== undefined)) expect(c.columns).not.toContain("*");
     // Giacenze dal server; nessuna funzione dei costi per chi non è titolare.
     expect(res.db.stockLevels).toEqual([{ productId: d.tables.products[0].id, warehouseId: d.tables.warehouses[0].id, quantity: 7 }]);
-    expect(calls.some((c) => c.source.endsWith("_costs"))).toBe(false);
+    expect(calls.some((c) => c.source.endsWith("_costs") || c.source === "rpc:site_financials")).toBe(false);
     expect(res.db.products.every((p) => p.unitCost === null)).toBe(true);
+    expect(res.db.sites.every((s) => s.budget === null && s.contractValue === null)).toBe(true);
+    expect(res.db.equipment.every((e) => e.dailyCost === null)).toBe(true);
   });
 
   it("il titolare legge i costi con le funzioni riservate", async () => {
@@ -109,6 +113,21 @@ describe("SupabaseDataRepository: lettura", () => {
     expect(res.db.products.every((p) => typeof p.unitCost === "number")).toBe(true);
     expect(res.db.movements.every((m) => typeof m.unitCost === "number")).toBe(true);
     expect(res.db.employees.every((e) => typeof e.hourlyCost === "number")).toBe(true);
+    expect(res.db.sites.every((s) => typeof s.budget === "number")).toBe(true);
+    expect(res.db.equipment.every((e) => typeof e.dailyCost === "number")).toBe(true);
+  });
+
+  it("titolare: dopo una modifica ai cantieri rilegge anche site_financials", async () => {
+    const d = dataset();
+    const fake = fakeClient({ tables: d.tables, rpc: d.rpc });
+    const repo = new SupabaseDataRepository(fake.client, "admin");
+    await repo.load();
+    fake.calls.length = 0;
+    d.costs.sites[0] = { ...d.costs.sites[0], budget: 123456 };
+    const db = await repo.refresh("rapido", ["sites"]);
+    expect(fake.calls.some((c) => c.source === "rpc:site_financials")).toBe(true);
+    expect(fake.calls.some((c) => c.source === "rpc:equipment_costs")).toBe(false);
+    expect(db.sites.find((s) => s.id === d.costs.sites[0].site_id)?.budget).toBe(123456);
   });
 
   it("un errore su una tabella fa fallire la lettura (mai dati parziali)", async () => {

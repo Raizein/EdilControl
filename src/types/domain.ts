@@ -100,9 +100,12 @@ export interface Site {
   description: string;
   startDate: ISODate;
   expectedEndDate: ISODate;
-  /** Budget di costo preventivato (interno). */
-  budget: number;
-  /** Importo contrattuale / ricavo atteso. `null` se non attendibile. */
+  /** Budget di costo preventivato (interno). `null` se non leggibile (solo il titolare lo vede). */
+  budget: number | null;
+  /**
+   * Importo contrattuale / ricavo atteso. `null` se non indicato oppure, per chi non è titolare, non leggibile
+   * (le pagine economiche sono comunque riservate a `costs.view`).
+   */
   contractValue: number | null;
   foremanId: ID | null;
   status: SiteStatus;
@@ -691,7 +694,8 @@ export interface Equipment {
   responsibleId: ID | null; // employee id
   purchaseDate: ISODate;
   nextMaintenance: ISODate | null;
-  dailyCost: number;
+  /** Costo giornaliero indicativo. `null` se non leggibile (solo il titolare lo vede). */
+  dailyCost: number | null;
   notes: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;

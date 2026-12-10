@@ -234,6 +234,7 @@ async function main() {
   await hardeningChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id });
   await ledgerChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id, deliveryKey });
   await saveReportChecks({ db, one, as, fails });
+  await economicChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -1013,6 +1014,164 @@ async function saveReportChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" |
     created === null && deactivated === null && Number(costRow?.c) === 13, `${created} | ${deactivated} | ${costRow?.c}`);
   check("titolare: articolo di un'altra organizzazione rifiutato", (await fails(insertProduct, [randomUUID(), ORG_B, "VER-ALTRA"])) !== null);
   check("titolare: gli articoli non si cancellano", (await fails("delete from products where id = $1", [newProduct])) !== null);
+  await db.exec("reset role");
+}
+
+// =============================================================================
+// Migrazione 0009: budget, importo contrattuale e costo giornaliero dei mezzi riservati
+// =============================================================================
+
+async function economicChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nDati economici di cantieri e mezzi (0009)");
+  /** Codice SQLSTATE dell'errore (42501 = privilegio mancante), oppure EC_* dal messaggio; null se eseguita. */
+  const sqlError = async (sql: string, params: unknown[] = []) => {
+    try {
+      await db.query(sql, params);
+      return null;
+    } catch (e) {
+      const err = e as { code?: string; message: string };
+      return /^(EC_[A-Z]+)/.exec(err.message)?.[1] ?? err.code ?? err.message;
+    }
+  };
+  const touched = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await one<{ n: number }>(`with t as (${sql} returning id) select count(*)::int as n from t`, params))!.n;
+    } catch {
+      return -1;
+    }
+  };
+  const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params))!.n;
+
+  // Struttura: privilegi effettivi e funzioni
+  await db.exec("reset role");
+  const priv = (await one<{ readable: boolean; definer: boolean; anon: boolean }>(`
+    select (has_column_privilege('authenticated', 'public.sites', 'budget', 'SELECT')
+            or has_column_privilege('authenticated', 'public.sites', 'contract_value', 'SELECT')
+            or has_column_privilege('authenticated', 'public.equipment', 'daily_cost', 'SELECT')
+            or has_column_privilege('anon', 'public.sites', 'budget', 'SELECT')
+            or has_column_privilege('anon', 'public.sites', 'contract_value', 'SELECT')
+            or has_column_privilege('anon', 'public.equipment', 'daily_cost', 'SELECT')) as readable,
+           (select bool_and(p.prosecdef and p.proconfig @> array['search_path=public'])
+              from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('site_financials', 'equipment_costs')) as definer,
+           (has_function_privilege('anon', 'public.site_financials()', 'EXECUTE')
+            or has_function_privilege('anon', 'public.equipment_costs()', 'EXECUTE')) as anon`))!;
+  check("colonne economiche non leggibili da authenticated né da anon (privilegi effettivi)", !priv.readable);
+  check("site_financials ed equipment_costs: SECURITY DEFINER, search_path fisso, non eseguibili da anon", priv.definer && !priv.anon);
+
+  const seedSites = (await db.query<{ id: string; budget: string; contract_value: string | null }>(
+    "select id, budget::text, contract_value::text from sites where organization_id = $1 order by id", [ORG])).rows;
+  const seedEquipment = (await db.query<{ id: string; daily_cost: string }>(
+    "select id, daily_cost::text from equipment where organization_id = $1 order by id", [ORG])).rows;
+  const lucaSite = (await one<{ id: string }>(
+    "select s.id from sites s join profiles p on p.employee_id = s.foreman_id where p.id = $1 order by s.id limit 1", [USERS.luca.profile]))!.id;
+  const anyEquipment = seedEquipment[0].id;
+
+  // Capocantiere e operaio: nessuna lettura, nemmeno indiretta, e nessuna scrittura
+  const denied: [string, string][] = [
+    ["select budget", "select budget from sites"],
+    ["select contract_value", "select contract_value from sites"],
+    ["select * su sites", "select * from sites"],
+    ["filtro su budget", "select id from sites where budget > 0"],
+    ["filtro su contract_value", "select id from sites where contract_value is null"],
+    ["ordinamento su budget", "select id from sites order by budget"],
+    ["ordinamento su contract_value", "select id from sites order by contract_value"],
+    ["join da un'altra tabella", "select s.budget from daily_reports r join sites s on s.id = r.site_id"],
+    ["returning di un update", "update sites set notes = notes where false returning budget"],
+    ["select daily_cost", "select daily_cost from equipment"],
+    ["select * su equipment", "select * from equipment"],
+    ["filtro su daily_cost", "select id from equipment where daily_cost > 0"],
+    ["ordinamento su daily_cost", "select id from equipment order by daily_cost"],
+  ];
+  for (const who of ["luca", "giuseppe"] as const) {
+    const role = who === "luca" ? "capocantiere" : "operaio";
+    await as(who);
+    const results = await Promise.all(denied.map(async ([label, sql]) => [label, await sqlError(sql)] as const));
+    const wrong = results.filter(([, e]) => e !== "42501");
+    check(`${role}: 42501 su budget, contract_value e daily_cost (select, *, filtri, ordinamenti, join, returning)`,
+      wrong.length === 0, wrong.map(([l, e]) => `${l}: ${e ?? "eseguita"}`).join(" | "));
+    const fn = [await sqlError("select * from public.site_financials()"), await sqlError("select * from public.equipment_costs()")];
+    check(`${role}: site_financials ed equipment_costs rifiutate (EC_PERMESSO)`, fn.every((e) => e === "EC_PERMESSO"), fn.join(" | "));
+    const writes = [
+      await touched("update sites set budget = 1, contract_value = 1 where id = $1", [lucaSite]),
+      await touched("update equipment set daily_cost = 1 where id = $1", [anyEquipment]),
+    ];
+    check(`${role}: non modifica budget, importo contrattuale né costo giornaliero`, writes.every((n) => n <= 0), writes.join(", "));
+    check(`${role}: non crea cantieri né mezzi`,
+      (await sqlError(`insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date, budget)
+                       values ($1, 'VER-NO', 'No', 'No', 'No', 'No', current_date, current_date + 1, 1)`, [ORG])) !== null
+      && (await sqlError("insert into equipment (organization_id, code, name, category, daily_cost) values ($1, 'VER-NO', 'No', 'utensili', 1)", [ORG])) !== null);
+  }
+  await as("luca");
+  check("capocantiere: legge i dati operativi dei propri cantieri (colonne esplicite)",
+    (await sqlError("select id, code, name, status, progress, foreman_id, expected_end_date from sites")) === null
+      && (await count("select id from sites")) === 3);
+  check("capocantiere: legge le informazioni operative dei mezzi (colonne esplicite)",
+    (await sqlError("select id, code, name, category, status, site_id, responsible_id, next_maintenance from equipment")) === null);
+  check("capocantiere: aggiorna ancora stato e avanzamento del proprio cantiere",
+    (await sqlError("select public.update_site_status($1, 'attivo', 40)", [lucaSite])) === null);
+  await as("giuseppe");
+  check("operaio: legge i dati operativi del proprio cantiere",
+    (await sqlError("select id, code, name, status, progress from sites")) === null && (await count("select id from sites")) >= 1);
+
+  // anon
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: nessun accesso a colonne e funzioni economiche",
+    (await sqlError("select budget from sites")) !== null && (await sqlError("select * from public.site_financials()")) !== null
+      && (await sqlError("select * from public.equipment_costs()")) !== null);
+
+  // Titolare: nessuna lettura diretta, lettura con le RPC, scritture con return=minimal
+  await as("admin");
+  check("titolare: nemmeno lui legge budget e daily_cost direttamente dalla tabella",
+    (await sqlError("select budget from sites")) === "42501" && (await sqlError("select daily_cost from equipment")) === "42501");
+  const fin = (await db.query<{ site_id: string; budget: string; contract_value: string | null }>(
+    "select site_id, budget::text, contract_value::text from public.site_financials()")).rows;
+  const eqc = (await db.query<{ equipment_id: string; daily_cost: string }>(
+    "select equipment_id, daily_cost::text from public.equipment_costs()")).rows;
+  const sameSites = fin.length === seedSites.length && seedSites.every((s, i) =>
+    fin[i].site_id === s.id && Number(fin[i].budget) === Number(s.budget)
+      && (s.contract_value === null ? fin[i].contract_value === null : Number(fin[i].contract_value) === Number(s.contract_value)));
+  const sameEquipment = eqc.length === seedEquipment.length && seedEquipment.every((e, i) =>
+    eqc[i].equipment_id === e.id && Number(eqc[i].daily_cost) === Number(e.daily_cost));
+  check("titolare: site_financials ed equipment_costs restituiscono tutti i valori esistenti (NULL compresi)",
+    sameSites && sameEquipment && seedSites.some((s) => s.contract_value === null),
+    `cantieri ${fin.length}/${seedSites.length}, mezzi ${eqc.length}/${seedEquipment.length}`);
+
+  const newSite = randomUUID();
+  const newEquipment = randomUUID();
+  const created = [
+    await sqlError(`insert into sites (id, organization_id, code, name, client, address, city, start_date, expected_end_date, budget, contract_value)
+                    values ($1, $2, 'VER-0009', 'Cantiere verifica 0009', 'Cliente', 'Via Prova 1', 'Torino', current_date, current_date + 90, 120000, 150000)`,
+      [newSite, ORG]),
+    await sqlError("insert into equipment (id, organization_id, code, name, category, daily_cost) values ($1, $2, 'VER-0009', 'Mezzo verifica 0009', 'macchinari', 85)",
+      [newEquipment, ORG]),
+  ];
+  const updated = [
+    await sqlError("update sites set budget = 125000, contract_value = null, name = 'Cantiere verifica 0009 (mod.)' where id = $1", [newSite]),
+    await sqlError("update equipment set daily_cost = 90, notes = 'mod.' where id = $1", [newEquipment]),
+  ];
+  const siteRow = await one<{ budget: string; contract_value: string | null }>(
+    "select budget::text, contract_value::text from public.site_financials() where site_id = $1", [newSite]);
+  const eqRow = await one<{ daily_cost: string }>("select daily_cost::text from public.equipment_costs() where equipment_id = $1", [newEquipment]);
+  check("titolare: crea e modifica cantieri e mezzi (valori economici compresi) senza rileggere le righe",
+    [...created, ...updated].every((e) => e === null), [...created, ...updated].join(" | "));
+  check("titolare: rilegge i valori modificati con le RPC",
+    Number(siteRow?.budget) === 125000 && siteRow?.contract_value === null && Number(eqRow?.daily_cost) === 90,
+    `${siteRow?.budget} / ${siteRow?.contract_value} / ${eqRow?.daily_cost}`);
+  check("titolare: cantiere e mezzo di un'altra organizzazione rifiutati",
+    (await sqlError(`insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date, budget)
+                     values ($1, 'VER-ALTRA', 'Altra', 'Altra', 'Altra', 'Altra', current_date, current_date + 1, 1)`, [ORG_B])) !== null
+      && (await sqlError("insert into equipment (organization_id, code, name, category, daily_cost) values ($1, 'VER-ALTRA', 'Altra', 'utensili', 1)", [ORG_B])) !== null);
+
+  // Titolare di un'altra organizzazione: solo i propri valori
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
+  await db.exec("set role authenticated");
+  const foreign = [
+    await count("select 1 from public.site_financials() f where f.site_id = any($1::uuid[])", [seedSites.map((s) => s.id)]),
+    await count("select 1 from public.equipment_costs() f where f.equipment_id = any($1::uuid[])", [seedEquipment.map((e) => e.id)]),
+  ];
+  check("titolare di un'altra organizzazione: nessun valore economico della prima", foreign.every((n) => n === 0), foreign.join(", "));
   await db.exec("reset role");
 }
 
