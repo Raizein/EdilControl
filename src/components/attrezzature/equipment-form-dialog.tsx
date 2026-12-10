@@ -39,7 +39,8 @@ function toInput(eq: Equipment | undefined, codes: string[]): EquipmentInput {
       responsibleId: eq.responsibleId,
       purchaseDate: eq.purchaseDate,
       nextMaintenance: eq.nextMaintenance,
-      dailyCost: eq.dailyCost,
+      // Non leggibile (null): campo vuoto, la validazione chiede di indicarlo.
+      dailyCost: eq.dailyCost ?? Number.NaN,
       notes: eq.notes,
     };
   }

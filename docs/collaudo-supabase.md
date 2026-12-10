@@ -256,6 +256,159 @@ Altre verifiche:
 - *SQL Editor*: `select operation_key from stock_movements order by seq desc limit 5;` mostra chiavi con il
   prefisso aggiunto dal server (`op:…`, `manual:…`, `consumo:…`, `report:…`), mai chiavi senza prefisso.
 
+## 7. Migrazione 0009: dati economici riservati
+
+Da questa migrazione `sites.budget`, `sites.contract_value` ed `equipment.daily_cost` non sono più leggibili dalle
+tabelle da nessun ruolo applicativo, titolare compreso, perché tutti usano il ruolo tecnico `authenticated`. Il
+titolare li legge con `site_financials()` ed `equipment_costs()`; capocantiere e operaio ricevono un errore
+`42501` (anche con filtri e ordinamenti su queste colonne) e `EC_PERMESSO` dalle due funzioni. Le scritture del
+titolare restano dirette sulle tabelle (policy solo admin), senza chiedere la riga indietro. È lo stesso modello
+della 0006 per `unit_cost` e `hourly_cost`. Nessun dato viene spostato o modificato.
+
+### Rilascio (progetto di prova, nessun utente reale)
+
+La 0009 va applicata **subito prima di unire** il branch `feat/costi-cantieri-mezzi`: l'app precedente chiede
+ancora `budget` e `daily_cost` e, con la 0009 applicata, il caricamento di cantieri e mezzi fallisce (senza esporre
+dati) finché non è pubblicata la nuova versione.
+
+1. **Prima**, nel *SQL Editor*, fotografare i valori e i privilegi attuali:
+
+   ```sql
+   -- 0008 presente, 0009 assente (attese: true, false)
+   select exists (select 1 from pg_proc where proname = 'save_daily_report') as rapportino_0008,
+          exists (select 1 from pg_proc where proname = 'site_financials')   as economici_0009;
+
+   -- Somme di controllo da confrontare dopo la migrazione
+   select count(*) as cantieri, sum(budget) as budget, sum(contract_value) as contratti,
+          count(*) filter (where contract_value is null) as contratti_null
+     from public.sites;
+   select count(*) as mezzi, sum(daily_cost) as costi from public.equipment;
+
+   -- Oggi leggibili (atteso: true, true, true: è l'esposizione da chiudere)
+   select has_column_privilege('authenticated', 'public.sites', 'budget', 'SELECT'),
+          has_column_privilege('authenticated', 'public.sites', 'contract_value', 'SELECT'),
+          has_column_privilege('authenticated', 'public.equipment', 'daily_cost', 'SELECT');
+
+   -- Realtime: sites ed equipment non devono comparire (atteso: nessuna riga)
+   select * from pg_publication_tables where tablename in ('sites', 'equipment');
+   ```
+
+2. **Applicare** la 0009:
+   - con la CLI: `npx supabase db push`, che deve proporre solo `20261210000009_dati_economici_riservati`;
+   - oppure dal *SQL Editor*: incollare ed eseguire tutto `supabase/migrations/20261210000009_dati_economici_riservati.sql`.
+
+   Se una delle tre colonne restasse leggibile da `authenticated` o `anon`, la migrazione si interrompe con
+   `0009: … ancora leggibile da …` e non lascia nulla a metà.
+3. **Dopo**, nel *SQL Editor* (come proprietario, quindi senza RLS):
+
+   ```sql
+   -- Attese: tutte false
+   select has_column_privilege('authenticated', 'public.sites', 'budget', 'SELECT'),
+          has_column_privilege('authenticated', 'public.sites', 'contract_value', 'SELECT'),
+          has_column_privilege('authenticated', 'public.equipment', 'daily_cost', 'SELECT'),
+          has_column_privilege('anon', 'public.sites', 'budget', 'SELECT'),
+          has_function_privilege('anon', 'public.site_financials()', 'EXECUTE'),
+          has_function_privilege('anon', 'public.equipment_costs()', 'EXECUTE');
+   ```
+
+   Rieseguire le due somme di controllo del punto 1: i valori devono essere identici.
+4. Unire il branch e pubblicare l'app (Vercel). Poi eseguire le verifiche curl qui sotto e la prova nel browser:
+   - **titolare**: *Costi*, scheda del cantiere, elenco cantieri e *Mezzi e attrezzature* mostrano budget,
+     importo contrattuale e costo giornaliero;
+   - **capocantiere e operaio**: le schermate operative funzionano come prima e non mostrano dati economici.
+
+In caso di problemi: `docs/rollback/0009_dati_economici_riservati.sql` (vedi l'avvertenza nel file: il rollback
+**riapre l'esposizione**; se il problema è dell'app, conviene correggere l'app e lasciare la 0009).
+
+### Verifiche via API (curl), senza passare dall'app
+
+Variabili (la chiave è la **anon** o **publishable** del punto 4; le password si digitano senza che restino nella
+cronologia):
+
+```bash
+export SB_URL="https://<ref>.supabase.co"
+export SB_KEY="<chiave anon o publishable>"
+
+token() {  # uso: token email  → stampa l'access_token
+  read -rsp "Password per $1: " pw; echo >&2
+  curl -s "$SB_URL/auth/v1/token?grant_type=password" -H "apikey: $SB_KEY" -H "Content-Type: application/json" \
+    -d "{\"email\":\"$1\",\"password\":\"$pw\"}" | sed -E 's/.*"access_token":"([^"]+)".*/\1/'
+}
+export T_ADMIN=$(token titolare.prova@example.com)
+export T_CAPO=$(token capocantiere.prova@example.com)
+export T_OPERAIO=$(token operaio.prova@example.com)
+
+api() {  # uso: api TOKEN METODO PERCORSO [corpo]  → stampa codice HTTP e risposta
+  curl -s -w '\n→ HTTP %{http_code}\n' -X "$2" "$SB_URL$3" -H "apikey: $SB_KEY" -H "Authorization: Bearer $1" \
+    -H "Content-Type: application/json" -H "Prefer: return=minimal" ${4:+-d "$4"}
+}
+SITE=de000000-0003-4000-8000-000000000001   # Villa Rossi (cantiere di Luca e di Giuseppe)
+EQ=de000000-000b-4000-8000-000000000001     # primo mezzo del seed
+```
+
+**Capocantiere e operaio** (ripetere con `$T_CAPO` e `$T_OPERAIO`). Atteso per ogni riga: HTTP **403**, codice
+`42501` («permission denied»):
+
+```bash
+for T in "$T_CAPO" "$T_OPERAIO"; do
+  api "$T" GET "/rest/v1/sites?select=budget"
+  api "$T" GET "/rest/v1/sites?select=contract_value"
+  api "$T" GET "/rest/v1/sites?select=*"
+  api "$T" GET "/rest/v1/sites?select=id&budget=gt.0"                 # filtro
+  api "$T" GET "/rest/v1/sites?select=id&contract_value=is.null"      # filtro
+  api "$T" GET "/rest/v1/sites?select=id&order=budget.desc"           # ordinamento
+  api "$T" GET "/rest/v1/daily_reports?select=id,sites(budget)"       # embedding
+  api "$T" GET "/rest/v1/equipment?select=daily_cost"
+  api "$T" GET "/rest/v1/equipment?select=*"
+  api "$T" GET "/rest/v1/equipment?select=id&order=daily_cost"
+done
+```
+
+Funzioni riservate: atteso HTTP **400** con messaggio che inizia per `EC_PERMESSO`:
+
+```bash
+for T in "$T_CAPO" "$T_OPERAIO"; do
+  api "$T" POST "/rest/v1/rpc/site_financials" '{}'
+  api "$T" POST "/rest/v1/rpc/equipment_costs" '{}'
+done
+```
+
+Scritture: atteso HTTP 204 senza effetto (0 righe, la policy lo esclude) oppure un errore. Verificare con la query
+del titolare qui sotto che i valori non siano cambiati:
+
+```bash
+for T in "$T_CAPO" "$T_OPERAIO"; do
+  api "$T" PATCH "/rest/v1/sites?id=eq.$SITE" '{"budget": 1, "contract_value": 1}'
+  api "$T" PATCH "/rest/v1/equipment?id=eq.$EQ" '{"daily_cost": 1}'
+done
+```
+
+Dati operativi ancora leggibili: atteso HTTP **200** con righe (capocantiere: i suoi 3 cantieri; operaio: il suo
+cantiere; l'operaio non vede mezzi, come prima):
+
+```bash
+api "$T_CAPO"    GET "/rest/v1/sites?select=id,code,name,status,progress"
+api "$T_CAPO"    GET "/rest/v1/equipment?select=id,code,name,status,site_id"
+api "$T_OPERAIO" GET "/rest/v1/sites?select=id,code,name,status,progress"
+```
+
+**Titolare**:
+
+```bash
+api "$T_ADMIN" GET  "/rest/v1/sites?select=budget"            # 403, 42501: nemmeno il titolare dalla tabella
+api "$T_ADMIN" POST "/rest/v1/rpc/site_financials" '{}'      # 200: tutti i cantieri, contract_value null dove non indicato
+api "$T_ADMIN" POST "/rest/v1/rpc/equipment_costs" '{}'      # 200: tutti i mezzi
+# Modifica e rilettura (poi rimettere i valori originali letti sopra)
+api "$T_ADMIN" PATCH "/rest/v1/sites?id=eq.$SITE" '{"budget": 300000}'    # 204
+api "$T_ADMIN" PATCH "/rest/v1/equipment?id=eq.$EQ" '{"daily_cost": 95}'  # 204
+api "$T_ADMIN" POST "/rest/v1/rpc/site_financials" '{}'      # il cantiere $SITE ha budget 300000
+api "$T_ADMIN" POST "/rest/v1/rpc/equipment_costs" '{}'      # il mezzo $EQ ha daily_cost 95
+```
+
+Le scritture vanno sempre con `Prefer: return=minimal`: chiedere la riga indietro (`return=representation`)
+includerebbe le colonne economiche e fallirebbe con `42501` anche per il titolare. Le stesse verifiche, senza rete,
+sono automatizzate in `npm run db:verify` (sezione «Dati economici di cantieri e mezzi (0009)»).
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi

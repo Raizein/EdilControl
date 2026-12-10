@@ -39,6 +39,9 @@ describe("Mapper Supabase: righe SQL ↔ dominio", () => {
     expect(COLUMNS.products).not.toMatch(/unit_cost/);
     expect(COLUMNS.stock_movements).not.toMatch(/unit_cost/);
     expect(COLUMNS.employees).not.toMatch(/hourly_cost/);
+    // Migrazione 0009: dati economici di cantieri e mezzi
+    expect(COLUMNS.sites).not.toMatch(/budget|contract_value/);
+    expect(COLUMNS.equipment).not.toMatch(/daily_cost/);
   });
 
   it("senza le funzioni dei costi (capocantiere, operaio) i costi sono assenti (null), non zero", () => {
@@ -48,6 +51,23 @@ describe("Mapper Supabase: righe SQL ↔ dominio", () => {
     expect(db.products.every((p) => p.unitCost === null)).toBe(true);
     expect(db.movements.every((m) => m.unitCost === null)).toBe(true);
     expect(db.employees.every((e) => e.hourlyCost === null)).toBe(true);
+    expect(db.sites.length).toBeGreaterThan(0);
+    expect(db.sites.every((s) => s.budget === null && s.contractValue === null)).toBe(true);
+    expect(db.equipment.length).toBeGreaterThan(0);
+    expect(db.equipment.every((e) => e.dailyCost === null)).toBe(true);
+  });
+
+  it("titolare: budget, importo contrattuale (null = non indicato) e costo giornaliero da site_financials ed equipment_costs", () => {
+    const seed = createDemoDatabase(NOW);
+    const { rows, costs } = seedToReadRows(seed);
+    const db = fromRows(rows, { loadedAt: LOADED_AT, costs });
+    expect(db.sites.map((s) => [s.id, s.budget, s.contractValue])).toEqual(seed.sites.map((s) => [s.id, s.budget, s.contractValue]));
+    expect(seed.sites.some((s) => s.contractValue === null)).toBe(true);
+    expect(db.equipment.map((e) => [e.id, e.dailyCost])).toEqual(seed.equipment.map((e) => [e.id, e.dailyCost]));
+    // Cantiere o mezzo non ancora presente fra i valori letti: valore assente, non zero.
+    const partial = fromRows(rows, { loadedAt: LOADED_AT, costs: { ...costs, sites: costs.sites.slice(1), equipment: costs.equipment.slice(1) } });
+    expect(partial.sites.find((s) => s.id === costs.sites[0].site_id)).toMatchObject({ budget: null, contractValue: null });
+    expect(partial.equipment.find((e) => e.id === costs.equipment[0].equipment_id)?.dailyCost).toBeNull();
   });
 
   it("le collezioni senza tabella restano vuote e le giacenze arrivano da stock_levels()", () => {

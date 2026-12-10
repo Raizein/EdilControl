@@ -7,8 +7,10 @@
  *
  * Regole:
  * - ogni lettura usa l'elenco esplicito di colonne di `COLUMNS`, mai `*`: le colonne dei costi
- *   (`products.unit_cost`, `stock_movements.unit_cost`, `employees.hourly_cost`) non sono leggibili da
- *   `authenticated` e il titolare le legge con `product_costs()`, `movement_costs()`, `employee_costs()`;
+ *   (`products.unit_cost`, `stock_movements.unit_cost`, `employees.hourly_cost`, migrazione 0006) e i dati
+ *   economici di cantieri e mezzi (`sites.budget`, `sites.contract_value`, `equipment.daily_cost`, migrazione
+ *   0009) non sono leggibili da `authenticated`; il titolare li legge con `product_costs()`, `movement_costs()`,
+ *   `employee_costs()`, `site_financials()` ed `equipment_costs()`;
  * - un costo non leggibile diventa `null` nel dominio (valore assente), non 0;
  * - collezioni senza tabella (`workEntries`, chiusure dei residui) restano vuote o assenti.
  */
@@ -36,8 +38,14 @@ type PublicTables = Database["public"]["Tables"];
 export type TableName = keyof PublicTables;
 type DbRow<T extends TableName> = PublicTables[T]["Row"];
 
-/** Colonne di costo non leggibili dalle tabelle (grant per colonna, migrazione 0006). */
-type CostColumns = { products: "unit_cost"; stock_movements: "unit_cost"; employees: "hourly_cost" };
+/** Colonne di costo non leggibili dalle tabelle (grant per colonna, migrazioni 0006 e 0009). */
+type CostColumns = {
+  products: "unit_cost";
+  stock_movements: "unit_cost";
+  employees: "hourly_cost";
+  sites: "budget" | "contract_value";
+  equipment: "daily_cost";
+};
 /** Riga come arriva da una lettura: le colonne di costo possono mancare. */
 export type ReadRow<T extends TableName> = T extends keyof CostColumns
   ? Omit<DbRow<T>, CostColumns[T]> & Partial<DbRow<T>>
@@ -100,10 +108,10 @@ export const COLUMNS: Record<ReadTable, string> = {
   profiles: "id, organization_id, full_name, email, role, employee_id, title, active",
   employees: "id, first_name, last_name, job_title, phone, email, site_id, status, hire_date, skills, notes, created_at, updated_at",
   sites:
-    "id, code, name, client, address, city, description, start_date, expected_end_date, budget, contract_value, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
+    "id, code, name, client, address, city, description, start_date, expected_end_date, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
   site_assignments: "id, employee_id, site_id, start_date, end_date, note, created_by",
   equipment:
-    "id, code, name, category, status, site_id, responsible_id, purchase_date, next_maintenance, daily_cost, notes, created_at, updated_at",
+    "id, code, name, category, status, site_id, responsible_id, purchase_date, next_maintenance, notes, created_at, updated_at",
   equipment_assignments: "id, equipment_id, site_id, responsible_id, start_date, end_date, note, created_by",
   warehouses:
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
@@ -223,7 +231,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     })),
     sites: db.sites.map((s) => ({
       id: s.id, organization_id: org, code: s.code, name: s.name, client: s.client, address: s.address, city: s.city, description: s.description,
-      start_date: s.startDate, expected_end_date: s.expectedEndDate, budget: s.budget, contract_value: s.contractValue, foreman_id: s.foremanId,
+      start_date: s.startDate, expected_end_date: s.expectedEndDate, budget: s.budget ?? 0, contract_value: s.contractValue, foreman_id: s.foremanId,
       status: s.status, progress: s.progress, notes: s.notes, created_at: s.createdAt, updated_at: s.updatedAt, deleted_at: s.deletedAt,
     })),
     employeeSites: db.employees.filter((e) => e.siteId).map((e) => ({ id: e.id, site_id: e.siteId as string })),
@@ -232,7 +240,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     })),
     equipment: db.equipment.map((e) => ({
       id: e.id, organization_id: org, code: e.code, name: e.name, category: e.category, status: e.status, site_id: e.siteId, responsible_id: e.responsibleId,
-      purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
+      purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost ?? 0, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
     })),
     warehouses: db.warehouses.map((w) => ({
       id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain, kind: w.kind, active: w.active,
@@ -366,6 +374,9 @@ export interface CostRows {
   products: { product_id: string; unit_cost: number }[];
   movements: { movement_id: string; seq?: number; unit_cost: number }[];
   employees: { employee_id: string; hourly_cost: number }[];
+  /** Budget e importo contrattuale dei cantieri (`site_financials()`); `contract_value` null = non indicato. */
+  sites: { site_id: string; budget: number; contract_value: number | null }[];
+  equipment: { equipment_id: string; daily_cost: number }[];
 }
 
 export interface FromRowsContext {
@@ -446,7 +457,22 @@ export function costMaps(costs: CostRows | null | undefined) {
     products: costMap(costs?.products, (r) => r.product_id, (r) => r.unit_cost),
     movements: costMap(costs?.movements, (r) => r.movement_id, (r) => r.unit_cost),
     employees: costMap(costs?.employees, (r) => r.employee_id, (r) => r.hourly_cost),
+    equipment: costMap(costs?.equipment, (r) => r.equipment_id, (r) => r.daily_cost),
+    sites: costs?.sites ? new Map(costs.sites.map((r) => [r.site_id, r])) : null,
   };
+}
+
+/**
+ * Budget e importo contrattuale del cantiere: `null` se non leggibili (capocantiere, operaio) o se il cantiere non
+ * compare ancora fra quelli letti con `site_financials()`. Per il titolare `contractValue` null = non indicato.
+ */
+export function siteFinancialsLookup(
+  map: Map<string, CostRows["sites"][number]> | null,
+  id: string,
+): { budget: number | null; contractValue: number | null } {
+  const r = map?.get(id);
+  if (!r) return { budget: null, contractValue: null };
+  return { budget: Number(r.budget), contractValue: r.contract_value === null ? null : Number(r.contract_value) };
 }
 
 export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
@@ -544,7 +570,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     })),
     sites: rows.sites.map((s) => ({
       id: s.id, code: s.code, name: s.name, client: s.client, address: s.address, city: s.city, description: s.description, startDate: s.start_date,
-      expectedEndDate: s.expected_end_date, budget: Number(s.budget), contractValue: s.contract_value === null ? null : Number(s.contract_value), foremanId: s.foreman_id,
+      expectedEndDate: s.expected_end_date, ...siteFinancialsLookup(cost.sites, s.id), foremanId: s.foreman_id,
       status: s.status as DemoDatabase["sites"][number]["status"], progress: Number(s.progress), notes: s.notes, createdAt: s.created_at, updatedAt: s.updated_at, deletedAt: s.deleted_at,
     })),
     issues,
@@ -578,7 +604,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     purchaseOrders,
     equipment: rows.equipment.map((e) => ({
       id: e.id, code: e.code, name: e.name, category: e.category as DemoDatabase["equipment"][number]["category"], status: e.status as DemoDatabase["equipment"][number]["status"],
-      siteId: e.site_id, responsibleId: e.responsible_id, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: Number(e.daily_cost),
+      siteId: e.site_id, responsibleId: e.responsible_id, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: costLookup(cost.equipment, e.id),
       notes: e.notes, createdAt: e.created_at, updatedAt: e.updated_at,
     })),
     equipmentAssignments: rows.equipment_assignments.map((a) => ({

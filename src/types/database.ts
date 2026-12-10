@@ -2979,6 +2979,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: { employee_id: string; hourly_cost: number }[];
       };
+      equipment_costs: {
+        Args: Record<PropertyKey, never>;
+        Returns: { equipment_id: string; daily_cost: number }[];
+      };
       movement_costs: {
         Args: { p_after_seq?: number };
         Returns: { movement_id: string; seq: number; unit_cost: number }[];
@@ -3018,6 +3022,10 @@ export type Database = {
       set_warehouse_responsible: {
         Args: { p_warehouse: string; p_employee: string };
         Returns: undefined;
+      };
+      site_financials: {
+        Args: Record<PropertyKey, never>;
+        Returns: { site_id: string; budget: number; contract_value: number }[];
       };
       stock_levels: {
         Args: Record<PropertyKey, never>;

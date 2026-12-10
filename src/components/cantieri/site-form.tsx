@@ -51,7 +51,8 @@ export function SiteForm({ site }: { site?: Site }) {
         description: site.description,
         startDate: site.startDate,
         expectedEndDate: site.expectedEndDate,
-        budget: site.budget,
+        // Non leggibile (null): campo vuoto, la validazione chiede di indicarlo.
+        budget: site.budget ?? Number.NaN,
         contractValue: site.contractValue,
         foremanId: site.foremanId,
         workerIds: db.employees.filter((e) => e.siteId === site.id).map((e) => e.id),

@@ -136,10 +136,12 @@ export class SupabaseDataRepository implements DataRepository {
     const full = kind === "completo";
     // Dopo una scrittura: si rileggono anche le tabelle che la scrittura ha toccato (le incrementali lo sono già).
     const extra = FULL_TABLES.filter((t) => extraTables.includes(t));
-    const [tables, productCosts, employeeCosts] = await Promise.all([
+    const [tables, productCosts, employeeCosts, siteFinancials, equipmentCosts] = await Promise.all([
       full ? this.readTables(FULL_TABLES) : extra.length ? this.readTables(extra) : Promise.resolve(null),
       (full || extra.includes("products")) && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
       full && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
+      (full || extra.includes("sites")) && this.isAdmin ? this.readSiteFinancials() : Promise.resolve(null),
+      (full || extra.includes("equipment")) && this.isAdmin ? this.readEquipmentCosts() : Promise.resolve(null),
     ]);
     const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
     const scopeChanged = full && scopeOf(nextRows) !== cursor.scope;
@@ -159,6 +161,8 @@ export class SupabaseDataRepository implements DataRepository {
       this.costs = {
         products: productCosts ?? this.costs.products,
         employees: employeeCosts ?? this.costs.employees,
+        sites: siteFinancials ?? this.costs.sites,
+        equipment: equipmentCosts ?? this.costs.equipment,
         movements: scopeChanged ? (movementCosts ?? []) : mergeBy(this.costs.movements, movementCosts ?? [], (c) => c.movement_id),
       };
     }
@@ -256,9 +260,27 @@ export class SupabaseDataRepository implements DataRepository {
     );
   }
 
+  private readSiteFinancials() {
+    return fetchAllPages<CostRows["sites"][number]>("dati economici dei cantieri", (from, to) =>
+      this.client.rpc("site_financials").order("site_id").range(from, to),
+    );
+  }
+
+  private readEquipmentCosts() {
+    return fetchAllPages<CostRows["equipment"][number]>("costi dei mezzi", (from, to) =>
+      this.client.rpc("equipment_costs").order("equipment_id").range(from, to),
+    );
+  }
+
   private async readAllCosts(): Promise<CostRows> {
-    const [products, employees, movements] = await Promise.all([this.readProductCosts(), this.readEmployeeCosts(), this.readMovementCosts(0)]);
-    return { products, employees, movements };
+    const [products, employees, movements, sites, equipment] = await Promise.all([
+      this.readProductCosts(),
+      this.readEmployeeCosts(),
+      this.readMovementCosts(0),
+      this.readSiteFinancials(),
+      this.readEquipmentCosts(),
+    ]);
+    return { products, employees, movements, sites, equipment };
   }
 
   /** Scritture verso il database (RPC e insert/update consentiti da RLS), usate da `AppStore.dispatchRemote`. */
@@ -345,9 +367,10 @@ export class SupabaseWriter implements RemoteWriter {
  * unitario, autore e data del movimento li decide il server: dal client conta
  * solo `client_recorded_at` (informativo).
  *
- * Costi: `products.unit_cost`, `stock_movements.unit_cost` ed
- * `employees.hourly_cost` non sono leggibili dalle tabelle; il titolare li legge
- * con `productCosts`, `movementCosts` ed `employeeCosts`. Le letture usano
+ * Costi: `products.unit_cost`, `stock_movements.unit_cost`, `employees.hourly_cost`,
+ * `sites.budget`, `sites.contract_value` ed `equipment.daily_cost` non sono
+ * leggibili dalle tabelle; il titolare li legge con `productCosts`, `movementCosts`,
+ * `employeeCosts`, `siteFinancials` ed `equipmentCosts`. Le letture usano
  * elenchi espliciti di colonne, mai `select *`.
  */
 export function supabaseCommands(client: Client) {
@@ -370,6 +393,8 @@ export function supabaseCommands(client: Client) {
     /** Costi dei movimenti con `seq` maggiore di `afterSeq` (lettura incrementale). */
     movementCosts: (afterSeq = 0) => client.rpc("movement_costs", { p_after_seq: afterSeq }),
     employeeCosts: () => client.rpc("employee_costs"),
+    siteFinancials: () => client.rpc("site_financials"),
+    equipmentCosts: () => client.rpc("equipment_costs"),
     submitDailyReport: (reportId: string) =>
       client.rpc("submit_daily_report", { p_report: reportId }),
     reviewDailyReport: (reportId: string, decision: "revisione" | "approva" | "respingi", reason = "") =>
