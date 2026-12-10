@@ -10,6 +10,7 @@ import { Field } from "@/components/shared/form-field";
 import { assignEquipment } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
 import type { Equipment } from "@/types/domain";
+import { availabilityOf } from "@/lib/domain/people";
 
 const NONE = "__none__";
 
@@ -23,7 +24,7 @@ export function EquipmentAssignDialog({ equipment, trigger }: { equipment: Equip
   const [note, setNote] = useState("");
 
   const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "completato" && s.status !== "archiviato");
-  const employees = db.employees.filter((e) => e.status !== "non_attivo");
+  const employees = db.employees.filter((e) => availabilityOf(e) !== "non_attivo");
   const unavailable = equipment.status === "manutenzione" || equipment.status === "fuori_servizio";
   const current = db.sites.find((s) => s.id === equipment.siteId);
 

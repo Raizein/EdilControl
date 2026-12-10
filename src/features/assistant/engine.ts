@@ -141,8 +141,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const inScope = (ctx: Ctx, siteId: ID | null) => ctx.sites === null || (siteId !== null && ctx.sites.has(siteId));
 const siteName = (ctx: Ctx, id: ID | null) => (id ? ctx.db.sites.find((s) => s.id === id)?.name ?? "—" : "—");
 const employeeName = (ctx: Ctx, id: ID | null) => {
-  const e = id ? ctx.db.employees.find((x) => x.id === id) : null;
-  return e ? `${e.firstName} ${e.lastName}` : "Non assegnata";
+  if (!id) return "Non assegnata";
+  const e = ctx.db.employees.find((x) => x.id === id);
+  // Modalità Supabase: persone di altri cantieri note solo per nome (`people_directory()`).
+  return e ? `${e.firstName} ${e.lastName}` : (ctx.db.people?.find((p) => p.employeeId === id)?.displayName ?? "Non assegnata");
 };
 
 function relativeDays(days: number): string {

@@ -48,6 +48,8 @@ export interface DemoUser {
 // ---------------------------------------------------------------------------
 
 export type EmployeeStatus = "attivo" | "ferie" | "malattia" | "non_attivo";
+/** Disponibilità visibile a tutti: ferie e malattia sono entrambe «assente» (migrazione 0011). */
+export type EmployeeAvailability = "attivo" | "assente" | "non_attivo";
 
 export interface Employee {
   id: ID;
@@ -58,12 +60,20 @@ export interface Employee {
   email: string;
   /** Cantiere attualmente assegnato (relazione site_workers attiva). */
   siteId: ID | null;
-  status: EmployeeStatus;
+  /**
+   * Stato. `null` se non leggibile: in modalità Supabase solo il titolare lo legge (`employee_private()`); gli altri
+   * vedono `availability`. Per i controlli usare `availabilityOf` (`@/lib/domain/people`).
+   */
+  status: EmployeeStatus | null;
+  /** Disponibilità calcolata dal server (solo modalità Supabase). */
+  availability?: EmployeeAvailability;
+  /** Data di assunzione; stringa vuota se non leggibile (solo il titolare la vede). */
   hireDate: ISODate;
   skills: string[];
   /** Costo orario aziendale stimato, usato solo per stime di manodopera. `null` = non visibile per il ruolo. */
   hourlyCost: number | null;
-  notes: string;
+  /** Note riservate al titolare. `null` se non leggibili. */
+  notes: string | null;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }

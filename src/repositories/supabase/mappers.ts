@@ -12,6 +12,8 @@
  *   0009) non sono leggibili da `authenticated`; il titolare li legge con `product_costs()`, `movement_costs()`,
  *   `employee_costs()`, `site_financials()` ed `equipment_costs()`;
  * - un costo non leggibile diventa `null` nel dominio (valore assente), non 0;
+ * - dei dipendenti `status`, `hire_date` e `notes` li legge solo il titolare (`employee_private()`, migrazione 0011):
+ *   gli altri vedono `availability` (attivo / assente / non_attivo);
  * - chi non è titolare legge solo il proprio profilo (migrazione 0010): i nomi degli altri arrivano da
  *   `people_directory()` in `DemoDatabase.people`;
  * - collezioni senza tabella (`workEntries`, chiusure dei residui) restano vuote o assenti.
@@ -41,11 +43,11 @@ type PublicTables = Database["public"]["Tables"];
 export type TableName = keyof PublicTables;
 type DbRow<T extends TableName> = PublicTables[T]["Row"];
 
-/** Colonne di costo non leggibili dalle tabelle (grant per colonna, migrazioni 0006 e 0009). */
+/** Colonne non leggibili dalle tabelle (grant per colonna, migrazioni 0006, 0009 e 0011). */
 type CostColumns = {
   products: "unit_cost";
   stock_movements: "unit_cost";
-  employees: "hourly_cost";
+  employees: "hourly_cost" | "status" | "notes" | "hire_date";
   sites: "budget" | "contract_value";
   equipment: "daily_cost";
 };
@@ -109,7 +111,7 @@ export type ReadTable = (typeof READ_TABLES)[number];
 export const COLUMNS: Record<ReadTable, string> = {
   organizations: "id, name, vat_number, address, city, phone, email",
   profiles: "id, organization_id, full_name, email, role, employee_id, title, active",
-  employees: "id, first_name, last_name, job_title, phone, email, site_id, status, hire_date, skills, notes, created_at, updated_at",
+  employees: "id, first_name, last_name, job_title, phone, email, site_id, availability, skills, created_at, updated_at",
   sites:
     "id, code, name, client, address, city, description, start_date, expected_end_date, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
   site_assignments: "id, employee_id, site_id, start_date, end_date, note, created_by",
@@ -226,7 +228,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     organizations: [{ id: org, name: db.organization.name, vat_number: db.organization.vatNumber, address: db.organization.address, city: db.organization.city, phone: db.organization.phone, email: db.organization.email }],
     employees: db.employees.map((e) => ({
       id: e.id, organization_id: org, first_name: e.firstName, last_name: e.lastName, job_title: e.jobTitle, phone: e.phone, email: e.email,
-      site_id: null, status: e.status, hire_date: e.hireDate, skills: e.skills, hourly_cost: e.hourlyCost ?? 0, notes: e.notes,
+      site_id: null, status: e.status ?? "attivo", hire_date: e.hireDate, skills: e.skills, hourly_cost: e.hourlyCost ?? 0, notes: e.notes ?? "",
       created_at: e.createdAt, updated_at: e.updatedAt,
     })),
     profiles: db.users.map((u) => ({
@@ -380,6 +382,8 @@ export interface CostRows {
   /** Budget e importo contrattuale dei cantieri (`site_financials()`); `contract_value` null = non indicato. */
   sites: { site_id: string; budget: number; contract_value: number | null }[];
   equipment: { equipment_id: string; daily_cost: number }[];
+  /** Stato, data di assunzione e note dei dipendenti (`employee_private()`, migrazione 0011). */
+  employeePrivate: { employee_id: string; status: string; hire_date: string | null; notes: string }[];
 }
 
 export interface FromRowsContext {
@@ -428,10 +432,19 @@ export function userFromRow(r: ReadRow<"profiles">): DemoUser {
   return { id: r.id, fullName: r.full_name, email: r.email, role: r.role as AppRole, employeeId: r.employee_id, title: r.title };
 }
 
-export function employeeFromRow(r: ReadRow<"employees">, hourlyCost: number | null): Employee {
+/**
+ * Dipendente. `status`, `hire_date` e `notes` non sono leggibili dalla tabella (0011): arrivano da
+ * `employee_private()` per il titolare; per gli altri restano assenti e vale la sola `availability`.
+ */
+export function employeeFromRow(
+  r: ReadRow<"employees">,
+  hourlyCost: number | null,
+  priv?: CostRows["employeePrivate"][number] | null,
+): Employee {
   return {
     id: r.id, firstName: r.first_name, lastName: r.last_name, jobTitle: r.job_title, phone: r.phone, email: r.email, siteId: r.site_id,
-    status: r.status as Employee["status"], hireDate: r.hire_date ?? "", skills: r.skills, hourlyCost, notes: r.notes,
+    status: (priv?.status as Employee["status"] | undefined) ?? null, availability: r.availability as Employee["availability"],
+    hireDate: priv?.hire_date ?? "", skills: r.skills, hourlyCost, notes: priv ? priv.notes : null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -476,6 +489,7 @@ export function costMaps(costs: CostRows | null | undefined) {
     employees: costMap(costs?.employees, (r) => r.employee_id, (r) => r.hourly_cost),
     equipment: costMap(costs?.equipment, (r) => r.equipment_id, (r) => r.daily_cost),
     sites: costs?.sites ? new Map(costs.sites.map((r) => [r.site_id, r])) : null,
+    employeePrivate: costs?.employeePrivate ? new Map(costs.employeePrivate.map((r) => [r.employee_id, r])) : null,
   };
 }
 
@@ -581,7 +595,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     seededAt: ctx.loadedAt,
     organization: organizationFromRow(org),
     users: rows.profiles.map(userFromRow),
-    employees: rows.employees.map((e) => employeeFromRow(e, costLookup(cost.employees, e.id))),
+    employees: rows.employees.map((e) => employeeFromRow(e, costLookup(cost.employees, e.id), cost.employeePrivate?.get(e.id) ?? null)),
     siteAssignments: rows.site_assignments.map((a) => ({
       id: a.id, employeeId: a.employee_id, siteId: a.site_id, startDate: a.start_date, endDate: a.end_date, note: a.note, createdBy: ref(a.created_by),
     })),

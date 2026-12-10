@@ -40,6 +40,7 @@ import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { DailyReport, Weather, WorkEntry } from "@/types/domain";
+import { availabilityOf, reportWorkerOptions } from "@/lib/domain/people";
 
 const NONE = "__none__";
 
@@ -144,8 +145,10 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const reportDate = useWatch({ control, name: "date" });
 
   const stock = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
-  const activeEmployees = db.employees.filter((e) => e.status !== "non_attivo");
+  const activeEmployees = db.employees.filter((e) => availabilityOf(e) !== "non_attivo");
   const crew = activeEmployees.filter((e) => e.siteId === siteId);
+  // Personale leggibile e, in prestito, le persone di altri cantieri dall'elenco dei nomi (modalità Supabase).
+  const workerOptions = reportWorkerOptions(db);
   const siteActivities = db.activities.filter((a) => a.siteId === siteId && a.status !== "completata");
   const products = db.products.filter((p) => p.active || watchedMaterials?.some((m) => m.productId === p.id));
   const productOptions = products.map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${UNIT[p.unit].label}`, keywords: [p.sku] }));
@@ -402,9 +405,9 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
                     <Select value={field.value || undefined} onValueChange={field.onChange} onOpenChange={(o) => { if (!o) field.onBlur(); }}>
                       <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(rowError(`workers.${i}.employeeId`))}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
                       <SelectContent>
-                        {activeEmployees.map((e) => (
-                          <SelectItem key={e.id} value={e.id} disabled={chosen.has(e.id)}>
-                            {e.firstName} {e.lastName} · {e.jobTitle}
+                        {workerOptions.map((o) => (
+                          <SelectItem key={o.id} value={o.id} disabled={chosen.has(o.id)}>
+                            {o.label}
                           </SelectItem>
                         ))}
                       </SelectContent>

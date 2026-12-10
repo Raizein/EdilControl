@@ -236,6 +236,7 @@ async function main() {
   await saveReportChecks({ db, one, as, fails });
   await economicChecks({ db, one, as, fails });
   await privacyChecks({ db, one, as, fails });
+  await employeeChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -1381,6 +1382,178 @@ async function privacyChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "f
     await rows("select 1 from public.people_directory() d where d.profile_id = $1 or d.employee_id = $2", [USERS.admin.profile, EMP_MATTEO]),
   ];
   check("titolare di un'altra organizzazione: nessuna riga e nessun nome della prima", foreign.every((n) => n === 0), foreign.join(", "));
+  await db.exec("reset role");
+}
+
+// =============================================================================
+// Migrazione 0011: dipendenti, assegnazioni ai cantieri, assegnatari e presenti nel rapportino
+// =============================================================================
+// Come per la 0010: ogni controllo intercetta i propri errori, così la controprova senza la 0011 segna ✗.
+
+const EMP_PAOLO = "de000000-0002-4000-8000-000000000004";
+const EMP_DAVIDE = "de000000-0002-4000-8000-000000000006";
+
+async function employeeChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nDipendenti e assegnatari (0011)");
+  const sqlError = async (sql: string, params: unknown[] = []) => {
+    try {
+      await db.query(sql, params);
+      return null;
+    } catch (e) {
+      const err = e as { code?: string; message: string };
+      return /^(EC_[A-Z]+)/.exec(err.message)?.[1] ?? err.code ?? err.message;
+    }
+  };
+  const rows = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await db.query(sql, params)).rows.length;
+    } catch {
+      return -1;
+    }
+  };
+  const ids = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await db.query<{ id: string }>(sql, params)).rows.map((r) => r.id).sort();
+    } catch (e) {
+      return [`errore: ${(e as Error).message}`];
+    }
+  };
+  const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  const saveReport = (siteId: string, workers: string[]) =>
+    sqlError("select public.save_daily_report($1::jsonb)", [JSON.stringify({
+      id: randomUUID(), site_id: siteId, date: "2026-12-02", weather: "sereno", temperature: "8",
+      problems: "", delays: "", notes: "Verifica 0011", incident: { occurred: false, description: "" },
+      workers: workers.map((w) => ({ employee_id: w, hours: "8" })), works: [], materials: [],
+    })]);
+
+  // Riferimenti come proprietario
+  await db.exec("reset role");
+  const lucaSites = (await db.query<{ id: string }>("select id from sites where foreman_id = $1", [EMP_LUCA])).rows.map((r) => r.id);
+  const empIds = async (where: string, params: unknown[]) =>
+    (await db.query<{ id: string }>(`select id from employees where organization_id = $1 and (${where})`, [ORG, ...params])).rows.map((r) => r.id);
+  const lucaStaff = await empIds("id = $2 or site_id = any($3::uuid[])", [EMP_LUCA, lucaSites]);
+  const andreaStaff = await empIds("id = $2 or site_id in (select id from sites where foreman_id = $2)", [EMP_ANDREA]);
+  const allEmployees = await empIds("true", []);
+  const statusOf = new Map((await db.query<{ id: string; status: string }>("select id, status from employees where organization_id = $1", [ORG])).rows.map((r) => [r.id, r.status]));
+  const saIds = async (where: string, params: unknown[]) =>
+    (await db.query<{ id: string }>(`select id from site_assignments where organization_id = $1 and (${where})`, [ORG, ...params])).rows.map((r) => r.id);
+  const lucaSa = await saIds("site_id = any($2::uuid[])", [lucaSites]);
+  const allSa = await saIds("true", []);
+  const bEmployee = randomUUID();
+  await db.query("insert into employees (id, organization_id, first_name, last_name) values ($1, $2, 'Esterno', 'Altra impresa')", [bEmployee, ORG_B]);
+  const lucaActivity = (await db.query<{ id: string }>(
+    "select id from activities where site_id = $1 and assignee_id = $2 limit 1", [SITE_BIANCHI, EMP_GIUSEPPE])).rows[0]?.id;
+
+  const priv = await one<{ hidden: boolean; avail: boolean }>(`
+    select not (has_column_privilege('authenticated', 'public.employees', 'status', 'SELECT')
+             or has_column_privilege('authenticated', 'public.employees', 'notes', 'SELECT')
+             or has_column_privilege('authenticated', 'public.employees', 'hire_date', 'SELECT')
+             or has_column_privilege('anon', 'public.employees', 'status', 'SELECT')) as hidden,
+           has_column_privilege('authenticated', 'public.employees', 'availability', 'SELECT') as avail`).catch(() => undefined);
+  check("employees: status, notes e hire_date non leggibili da authenticated e anon; availability sì", priv?.hidden === true && priv.avail === true);
+  const avail = await one<{ ok: boolean }>(`select bool_and(availability = case status when 'attivo' then 'attivo' when 'non_attivo' then 'non_attivo' else 'assente' end) as ok
+                                              from employees`).catch(() => undefined);
+  check("availability: attivo / assente (ferie e malattia insieme) / non_attivo", avail?.ok === true);
+
+  // --- Righe e colonne per ruolo ------------------------------------------------------------------
+  const hidden: [string, string][] = [
+    ["status", "select status from employees"],
+    ["notes", "select notes from employees"],
+    ["hire_date", "select hire_date from employees"],
+    ["select *", "select * from employees"],
+    ["filtro su status", "select id from employees where status = 'malattia'"],
+    ["ordinamento su status", "select id from employees order by status"],
+    ["filtro su notes", "select id from employees where notes <> ''"],
+  ];
+  for (const who of ["luca", "giuseppe", "admin"] as const) {
+    const role = who === "luca" ? "capocantiere" : who === "giuseppe" ? "operaio" : "titolare";
+    await as(who);
+    const res = await Promise.all(hidden.map(async ([l, sql]) => [l, await sqlError(sql)] as const));
+    const wrong = res.filter(([, e]) => e !== "42501");
+    check(`${role}: 42501 su status, notes e hire_date (anche propri, con filtri e ordinamenti)`, wrong.length === 0,
+      wrong.map(([l, e]) => `${l}: ${e ?? "eseguita"}`).join(" | "));
+  }
+  await as("luca");
+  check("capocantiere: legge sé stesso e il personale dei cantieri che gestisce",
+    same(await ids("select id from employees"), lucaStaff), `${lucaStaff.length} attesi`);
+  check("capocantiere: nessun dipendente di altri cantieri, anche filtrando per id",
+    (await rows("select id from employees where id = $1", [EMP_PAOLO])) === 0);
+  check("capocantiere: telefono, email e disponibilità del suo personale leggibili",
+    (await rows("select id, phone, email, availability from employees where id = $1", [EMP_DAVIDE])) === 1);
+  check("capocantiere: employee_private rifiutata (EC_PERMESSO)", (await sqlError("select * from public.employee_private()")) === "EC_PERMESSO");
+  check("capocantiere: assegnazioni ai cantieri solo dei suoi cantieri", same(await ids("select id from site_assignments"), lucaSa), `${lucaSa.length} attese`);
+  await as("andrea");
+  check("altro capocantiere: solo il suo personale", same(await ids("select id from employees"), andreaStaff));
+  await as("giuseppe");
+  check("operaio: legge solo sé stesso, con la sola disponibilità", same(await ids("select id, availability from employees"), [EMP_GIUSEPPE]));
+  check("operaio: employee_private rifiutata e nessuna assegnazione ai cantieri",
+    (await sqlError("select * from public.employee_private()")) === "EC_PERMESSO" && (await rows("select id from site_assignments")) === 0);
+  await as("admin");
+  check("titolare: tutti i dipendenti e tutte le assegnazioni",
+    same(await ids("select id from employees"), allEmployees) && same(await ids("select id from site_assignments"), allSa));
+  const privRows = await db.query<{ employee_id: string; status: string }>("select employee_id, status from public.employee_private()").catch(() => ({ rows: [] as { employee_id: string; status: string }[] }));
+  check("titolare: employee_private restituisce stato, data di assunzione e note di tutti",
+    privRows.rows.length === allEmployees.length && privRows.rows.every((r) => statusOf.get(r.employee_id) === r.status));
+  const upd = await sqlError("update employees set status = 'malattia', notes = 'Verifica 0011' where id = $1", [EMP_DAVIDE]);
+  const after = await one<{ status: string; notes: string }>("select status, notes from public.employee_private() where employee_id = $1", [EMP_DAVIDE]).catch(() => undefined);
+  await as("luca");
+  const seen = await one<{ a: string }>("select availability as a from employees where id = $1", [EMP_DAVIDE]).catch(() => undefined);
+  check("titolare: modifica stato e note senza rileggerli; il capocantiere vede solo «assente»",
+    upd === null && after?.status === "malattia" && after.notes === "Verifica 0011" && seen?.a === "assente",
+    `${upd} | ${after?.status} | ${seen?.a}`);
+  await as("admin");
+  await sqlError("update employees set status = 'attivo', notes = '' where id = $1", [EMP_DAVIDE]);
+
+  // --- Assegnatario delle attività ---------------------------------------------------------------
+  const insertActivity = (siteId: string, assignee: string | null) =>
+    sqlError(`insert into activities (organization_id, site_id, title, category, start_date, due_date, assignee_id)
+              values ($1, $2, 'Attività verifica 0011', 'varie', current_date, current_date + 1, $3)`, [ORG, siteId, assignee]);
+  await as("luca");
+  const okSameSite = await insertActivity(SITE_VILLA, EMP_DAVIDE);
+  const okForeman = await insertActivity(SITE_BIANCHI, EMP_LUCA);
+  const okNone = await insertActivity(SITE_BIANCHI, null);
+  check("assegnatario: personale del cantiere dell'attività, il suo capocantiere o nessuno",
+    okSameSite === null && okForeman === null && okNone === null, `${okSameSite} | ${okForeman} | ${okNone}`);
+  check("assegnatario: rifiutato chi non lavora nel cantiere dell'attività (EC_DATI), anche se visibile al capocantiere",
+    (await insertActivity(SITE_BIANCHI, EMP_GIUSEPPE)) === "EC_DATI" && (await insertActivity(SITE_VILLA, EMP_PAOLO)) === "EC_DATI");
+  const villaAct = (await db.query<{ id: string }>("select id from activities where site_id = $1 and assignee_id = $2 limit 1", [SITE_VILLA, EMP_DAVIDE])).rows[0]?.id;
+  check("assegnatario: rifiutato anche cambiando assegnatario o cantiere di un'attività esistente",
+    (await sqlError("update activities set assignee_id = $2 where id = $1", [villaAct, EMP_PAOLO])) === "EC_DATI"
+      && (await sqlError("update activities set site_id = $2 where id = $1", [villaAct, SITE_CAPANNONE])) === "EC_DATI");
+  check("assegnatario: le attività esistenti si modificano ancora se assegnatario e cantiere non cambiano",
+    lucaActivity !== undefined && (await sqlError("update activities set notes = 'verifica 0011' where id = $1", [lucaActivity])) === null);
+  await as("admin");
+  check("assegnatario: la regola vale anche per il titolare", (await insertActivity(SITE_BIANCHI, EMP_PAOLO)) === "EC_DATI");
+
+  // --- Presenti nel rapportino ---------------------------------------------------------------------
+  await as("luca");
+  check("rapportino: il capocantiere indica un operaio di un altro cantiere (prestito)",
+    (await saveReport(SITE_VILLA, [EMP_GIUSEPPE, EMP_PAOLO])) === null);
+  await db.exec("reset role");
+  await db.query("update employees set status = 'non_attivo' where id = $1", [EMP_PAOLO]);
+  await as("luca");
+  check("rapportino: rifiutato un dipendente non attivo (EC_STATO)", (await saveReport(SITE_VILLA, [EMP_PAOLO])) === "EC_STATO");
+  check("rapportino: rifiutato un dipendente di un'altra organizzazione (EC_DATI)", (await saveReport(SITE_VILLA, [bEmployee])) === "EC_DATI");
+  await db.exec("reset role");
+  await db.query("update employees set status = 'attivo' where id = $1", [EMP_PAOLO]);
+  await as("luca");
+  check("rapportino: dopo la riattivazione il dipendente si indica di nuovo", (await saveReport(SITE_VILLA, [EMP_PAOLO])) === null);
+
+  // --- anon e altra organizzazione -------------------------------------------------------------------
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: nessun accesso a dipendenti, assegnazioni ed employee_private",
+    (await Promise.all([sqlError("select id from employees"), sqlError("select id from site_assignments"), sqlError("select * from public.employee_private()")]))
+      .every((e) => e !== null));
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
+  await db.exec("set role authenticated");
+  const foreign = [
+    await rows("select id from employees where organization_id = $1", [ORG]),
+    await rows("select id from site_assignments where organization_id = $1", [ORG]),
+    await rows("select 1 from public.employee_private() p where p.employee_id = any($1::uuid[])", [allEmployees]),
+  ];
+  check("titolare di un'altra organizzazione: nessun dipendente, assegnazione o dato riservato della prima", foreign.every((n) => n === 0), foreign.join(", "));
   await db.exec("reset role");
 }
 

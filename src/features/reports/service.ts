@@ -19,6 +19,7 @@ import {
 import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { assertQuantity } from "@/lib/domain/quantity";
+import { availabilityOf, knownEmployee } from "@/lib/domain/people";
 
 /** Metadati di una foto allegata nel form (il file è già in IndexedDB). */
 export interface PhotoMeta {
@@ -143,7 +144,12 @@ export const saveReportDraft: Action<
     assertCan(ctx.user, "reports.create");
     const v: ReportInput = parseInput(reportDraftSchema, values);
     assertSiteAccess(db, ctx.user, v.siteId);
-    for (const w of v.workers) findOrThrow(db.employees, w.employeeId, "Dipendente");
+    // Anche persone di altri cantieri (prestito) dall'elenco dei nomi: attività e organizzazione le verifica il server.
+    for (const w of v.workers) {
+      const known = knownEmployee(db, w.employeeId);
+      if (!known) throw new DomainError("Dipendente non trovato: sceglilo dall'elenco.");
+      if (known.employee && availabilityOf(known.employee) === "non_attivo") throw new DomainError(`${known.name} non è attivo: toglilo dai presenti.`);
+    }
     // Materiali dal magazzino o già in cantiere: stessa precisione per unità dei movimenti.
     for (const m of v.materials) assertQuantity(m.quantity, findOrThrow(db.products, m.productId, "Prodotto"), { what: "La quantità usata" });
 

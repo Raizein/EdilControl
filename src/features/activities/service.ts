@@ -1,4 +1,4 @@
-import type { Activity, ActivityStatus, ID } from "@/types/domain";
+import type { Activity, ActivityStatus, DemoDatabase, ID } from "@/types/domain";
 import { activitySchema, type ActivityInput } from "@/lib/validation/schemas";
 import {
   type Action,
@@ -14,13 +14,22 @@ import {
 } from "@/lib/domain/core";
 import { parseInput } from "@/lib/domain/parse";
 import { ACTIVITY_STATUS } from "@/config/labels";
+import { canBeAssignee } from "@/lib/domain/people";
+
+/** L'assegnatario deve lavorare nel cantiere dell'attività o esserne il capocantiere (altrimenti non la vedrebbe). */
+function assertAssignee(db: DemoDatabase, assigneeId: ID, siteId: ID) {
+  findOrThrow(db.employees, assigneeId, "Responsabile");
+  if (!canBeAssignee(db, assigneeId, siteId)) {
+    throw new DomainError("L'assegnatario deve lavorare nel cantiere dell'attività o esserne il capocantiere.");
+  }
+}
 
 export const createActivity: Action<ActivityInput, ID> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "activities.manage");
     const v = parseInput(activitySchema, input);
     assertSiteAccess(db, ctx.user, v.siteId);
-    if (v.assigneeId) findOrThrow(db.employees, v.assigneeId, "Responsabile");
+    if (v.assigneeId) assertAssignee(db, v.assigneeId, v.siteId);
     const activity: Activity = { id: ctx.newId(), ...v, createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
     let next = { ...db, activities: [...db.activities, activity] };
     next = addAudit(next, ctx, { action: "attivita.creata", entityType: "activity", entityId: activity.id, summary: `Creata l'attività «${v.title}»` });
@@ -34,6 +43,8 @@ export const updateActivity: Action<{ id: ID; values: ActivityInput }> = (db, { 
     const current = findOrThrow(db.activities, id, "Attività");
     assertSiteAccess(db, ctx.user, current.siteId);
     assertSiteAccess(db, ctx.user, v.siteId);
+    // Regola dell'assegnatario solo se cambiano assegnatario o cantiere (come il trigger della 0011).
+    if (v.assigneeId && (v.assigneeId !== current.assigneeId || v.siteId !== current.siteId)) assertAssignee(db, v.assigneeId, v.siteId);
     const progress = v.status === "completata" ? 100 : v.progress;
     let next = { ...db, activities: replaceById(db.activities, { ...current, ...v, progress, updatedAt: iso(ctx.now) }) };
     next = addAudit(next, ctx, { action: "attivita.modificata", entityType: "activity", entityId: id, summary: `Aggiornata l'attività «${v.title}»` });

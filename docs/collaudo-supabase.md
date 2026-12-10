@@ -531,6 +531,141 @@ che un abbonamento `postgres_changes` non riceva righe che la lettura diretta no
 
 Le stesse verifiche, senza rete, sono in `npm run db:verify` (sezione «Privacy per ruolo (0010)»).
 
+## 9. Migrazione 0011: privacy dei dipendenti
+
+| | Titolare | Capocantiere | Operaio |
+|---|---|---|---|
+| Dipendenti (righe) | tutti | **sé stesso e il personale dei cantieri che gestisce** | sé stesso |
+| Telefono, email | tutti | del suo personale | i propri |
+| Stato, data di assunzione, note | con `employee_private()` | **no** | **no, nemmeno i propri** |
+| Disponibilità (`availability`) | sì | sì: `attivo` / `assente` / `non_attivo` (ferie e malattia sono entrambe «assente») | la propria |
+| Assegnazioni ai cantieri | tutte | **solo dei suoi cantieri** | nessuna (come prima) |
+
+Inoltre:
+- **Assegnatario delle attività**: deve lavorare nel cantiere dell'attività o esserne il capocantiere, altrimenti
+  (0010) non vedrebbe l'attività. Lo controlla un trigger quando cambiano assegnatario o cantiere (`EC_DATI`); le
+  attività esistenti fuori regola restano modificabili finché non si cambia l'assegnatario.
+- **Rapportino**: il capocantiere può indicare operai di altri cantieri (prestito), scelti dall'elenco dei nomi
+  (`people_directory()`, nel menu con «· altro cantiere»). `save_daily_report` accetta solo dipendenti della stessa
+  organizzazione (`EC_DATI`) e attivi (`EC_STATO` se `non_attivo`).
+- Nessun dato modificato; registro, movimenti e idempotenza invariati.
+
+### Rilascio (progetto di prova)
+
+Applicare la 0011 **subito prima di pubblicare** l'app di questo branch: l'app nuova legge `availability`, che non
+esiste prima della 0011, e l'app precedente legge `status`, `notes` e `hire_date`, che dopo la 0011 non sono più
+leggibili (in entrambi i casi la lettura dei dipendenti fallisce, senza esporre dati).
+
+1. **Prima**, nel *SQL Editor*:
+
+   ```sql
+   -- 0010 presente, 0011 assente (attese: true, false)
+   select exists (select 1 from pg_proc where proname = 'people_directory') as privacy_0010,
+          exists (select 1 from pg_proc where proname = 'employee_private') as dipendenti_0011;
+
+   -- Fotografia da confrontare dopo (la 0011 non modifica dati)
+   select status, count(*) from public.employees group by status order by status;
+   select count(*) as assegnazioni from public.site_assignments;
+
+   -- Attività con assegnatario che non può accedere al cantiere (restano modificabili, ma conviene correggerle)
+   select a.id, a.title, a.site_id, a.assignee_id
+     from public.activities a join public.employees e on e.id = a.assignee_id
+    where e.site_id is distinct from a.site_id
+      and not exists (select 1 from public.sites s where s.id = a.site_id and s.foreman_id = e.id);
+
+   -- Realtime: nessuna riga attesa (come per la 0010)
+   select pubname, tablename from pg_publication_tables
+    where schemaname = 'public' and tablename in ('employees', 'site_assignments', 'activities');
+   ```
+
+2. **Applicare** la 0011: `npx supabase db push` (solo `20261210000011_privacy_dipendenti`) oppure incollare ed eseguire
+   tutto `supabase/migrations/20261210000011_privacy_dipendenti.sql`. Se privilegi, policy, funzioni o trigger non sono
+   quelli attesi, si interrompe con `0011: …` e non lascia nulla a metà. Se incollata a mano:
+   `npx supabase migration repair --status applied 20261210000011`.
+3. **Dopo**:
+
+   ```sql
+   -- Attese: false, false, false, true
+   select has_column_privilege('authenticated', 'public.employees', 'status', 'SELECT'),
+          has_column_privilege('authenticated', 'public.employees', 'notes', 'SELECT'),
+          has_column_privilege('authenticated', 'public.employees', 'hire_date', 'SELECT'),
+          has_column_privilege('authenticated', 'public.employees', 'availability', 'SELECT');
+
+   -- Disponibilità coerente con lo stato (atteso: nessuna riga)
+   select id from public.employees
+    where availability <> case status when 'attivo' then 'attivo' when 'non_attivo' then 'non_attivo' else 'assente' end;
+   ```
+
+   Rieseguire la fotografia del punto 1: identica.
+4. Unire il branch, pubblicare l'app, poi curl e prova nel browser:
+   - **capocantiere**: *Personale* mostra solo il suo personale, con stato «Attivo», «Assente» o «Non attivo» (mai
+     «In ferie»); il filtro per stato offre le stesse tre voci; nel rapportino «Aggiungi persona» elenca anche gli
+     operai di altri cantieri con «· altro cantiere» e il salvataggio va a buon fine; nell'attività l'assegnatario si
+     sceglie solo tra il personale del cantiere e il suo capocantiere;
+   - **operaio**: nella home e nel profilo nessuna nota né stato di malattia;
+   - **titolare**: stato, data di assunzione e note visibili come prima.
+
+In caso di problemi: `docs/rollback/0011_privacy_dipendenti.sql` (riapre le letture della 0010; nessun dato da
+ripristinare).
+
+### Verifiche via API (curl)
+
+Stesse variabili e funzioni `token` e `api` del §7; ID del seed:
+
+```bash
+EMP_LUCA=de000000-0002-4000-8000-000000000001
+EMP_GIUSEPPE=de000000-0002-4000-8000-000000000003
+EMP_PAOLO=de000000-0002-4000-8000-000000000004      # cantiere di Andrea (Condominio)
+EMP_DAVIDE=de000000-0002-4000-8000-000000000006     # Villa Rossi (cantiere di Luca)
+SITE_VILLA=de000000-0003-4000-8000-000000000001
+SITE_BIANCHI=de000000-0003-4000-8000-000000000004
+```
+
+**Capocantiere** (`$T_CAPO`):
+
+```bash
+api "$T_CAPO" GET "/rest/v1/employees?select=id,first_name,phone,email,availability"   # 200: 5 righe (lui + personale di Villa e Capannone)
+api "$T_CAPO" GET "/rest/v1/employees?select=id&id=eq.$EMP_PAOLO"                      # 200: [] (altro cantiere)
+api "$T_CAPO" GET "/rest/v1/employees?select=status"                                   # 403, 42501
+api "$T_CAPO" GET "/rest/v1/employees?select=notes"                                    # 403, 42501
+api "$T_CAPO" GET "/rest/v1/employees?select=id&status=eq.malattia"                    # 403, 42501 (anche come filtro)
+api "$T_CAPO" GET "/rest/v1/employees?select=id&order=hire_date"                       # 403, 42501 (anche come ordinamento)
+api "$T_CAPO" GET "/rest/v1/employees?select=*"                                        # 403, 42501
+api "$T_CAPO" POST "/rest/v1/rpc/employee_private" '{}'                                # 400, EC_PERMESSO
+api "$T_CAPO" GET "/rest/v1/site_assignments?select=id,site_id"                        # 200: solo i suoi cantieri
+# Attività: assegnatario che lavora altrove → 400, EC_DATI; personale del cantiere → 201
+api "$T_CAPO" POST "/rest/v1/activities" "{\"organization_id\":\"de000000-0012-4000-8000-000000000001\",\"site_id\":\"$SITE_BIANCHI\",\"title\":\"Prova\",\"category\":\"varie\",\"start_date\":\"2026-12-10\",\"due_date\":\"2026-12-11\",\"assignee_id\":\"$EMP_GIUSEPPE\"}"
+api "$T_CAPO" POST "/rest/v1/activities" "{\"organization_id\":\"de000000-0012-4000-8000-000000000001\",\"site_id\":\"$SITE_VILLA\",\"title\":\"Prova\",\"category\":\"varie\",\"start_date\":\"2026-12-10\",\"due_date\":\"2026-12-11\",\"assignee_id\":\"$EMP_DAVIDE\"}"
+# Rapportino con un operaio in prestito (Paolo, altro cantiere) → 200 con numero RAP-…
+api "$T_CAPO" POST "/rest/v1/rpc/save_daily_report" "{\"p\":{\"id\":\"$(uuidgen)\",\"site_id\":\"$SITE_VILLA\",\"date\":\"2026-12-10\",\"weather\":\"sereno\",\"temperature\":\"8\",\"problems\":\"\",\"delays\":\"\",\"notes\":\"Prova 0011\",\"incident\":{\"occurred\":false,\"description\":\"\"},\"workers\":[{\"employee_id\":\"$EMP_PAOLO\",\"hours\":\"8\"}],\"works\":[],\"materials\":[]}}"
+```
+
+Le prove di scrittura creano un'attività e una bozza di rapportino: eliminarle dall'app (o lasciarle, sono dati di
+prova).
+
+**Operaio** (`$T_OPERAIO`):
+
+```bash
+api "$T_OPERAIO" GET "/rest/v1/employees?select=id,first_name,availability"   # 200: una riga (sé stesso)
+api "$T_OPERAIO" GET "/rest/v1/employees?select=status,notes"                 # 403, 42501: nemmeno i propri
+api "$T_OPERAIO" POST "/rest/v1/rpc/employee_private" '{}'                    # 400, EC_PERMESSO
+api "$T_OPERAIO" GET "/rest/v1/site_assignments?select=id"                    # 200: []
+```
+
+**Titolare** (`$T_ADMIN`):
+
+```bash
+api "$T_ADMIN" GET  "/rest/v1/employees?select=status"                           # 403, 42501: anche lui non dalla tabella
+api "$T_ADMIN" POST "/rest/v1/rpc/employee_private" '{}'                         # 200: 8 righe con status, hire_date, notes
+api "$T_ADMIN" PATCH "/rest/v1/employees?id=eq.$EMP_DAVIDE" '{"status":"malattia"}'   # 204
+api "$T_CAPO"  GET  "/rest/v1/employees?select=availability&id=eq.$EMP_DAVIDE"   # 200: "assente" (non «malattia»)
+api "$T_ADMIN" PATCH "/rest/v1/employees?id=eq.$EMP_DAVIDE" '{"status":"attivo"}'     # 204: ripristino
+```
+
+**anon**: `curl -s "$SB_URL/rest/v1/employees?select=id" -H "apikey: $SB_KEY"` → 401/403.
+
+Le stesse verifiche, senza rete, sono in `npm run db:verify` (sezione «Dipendenti e assegnatari (0011)»).
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi

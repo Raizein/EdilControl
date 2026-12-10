@@ -11,6 +11,7 @@ import { type Action, DomainError, addAudit, assertCan, findOrThrow, guard, iso,
 import { isPermanentWarehouse, stockIndexOf } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { WAREHOUSE_KIND } from "@/config/labels";
+import { availabilityOf, knownEmployee } from "@/lib/domain/people";
 
 /**
  * Anagrafica dei magazzini e delle ubicazioni (solo titolare, permesso `warehouses.manage`).
@@ -19,10 +20,11 @@ import { WAREHOUSE_KIND } from "@/config/labels";
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("it-IT") === b.trim().toLocaleLowerCase("it-IT");
 
+/** Responsabile del magazzino: anche di altri cantieri, dall'elenco dei nomi (l'attività la verifica il server). */
 function assertActiveEmployee(db: DemoDatabase, id: ID) {
-  const e = db.employees.find((x) => x.id === id);
-  if (!e) throw new DomainError("Responsabile non trovato: scegli una persona dall'elenco.");
-  if (e.status === "non_attivo") throw new DomainError(`${e.firstName} ${e.lastName} non è attivo: scegli un altro responsabile.`);
+  const known = knownEmployee(db, id);
+  if (!known) throw new DomainError("Responsabile non trovato: scegli una persona dall'elenco.");
+  if (known.employee && availabilityOf(known.employee) === "non_attivo") throw new DomainError(`${known.name} non è attivo: scegli un altro responsabile.`);
 }
 
 function activeWarehouse(db: DemoDatabase, id: ID): Warehouse {
