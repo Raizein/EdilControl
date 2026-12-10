@@ -55,7 +55,7 @@ export function SettingsView() {
   const user = useCurrentUser();
   const can = usePermission();
   const canManage = can("settings.manage");
-  /** Modalità Supabase: dati dal database, sola lettura, nulla nel browser. */
+  /** Modalità Supabase: dati dal database, nulla nel browser; si scrivono solo magazzino e rapportini. */
   const remote = appStore.isRemote;
   const [blobStats, setBlobStats] = useState<{ count: number; bytes: number } | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -206,7 +206,7 @@ export function SettingsView() {
           description={remote ? "I dati arrivano dal database aziendale e non vengono salvati in questo browser." : "I dati, le foto e i documenti sono salvati solo in questo browser."}
         >
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <InfoItem label="Modalità">{remote ? "Database aziendale (sola lettura)" : env.demoMode ? "Demo: dati di esempio" : "Accesso con account personale: i dati sono ancora salvati in questo browser"}</InfoItem>
+            <InfoItem label="Modalità">{remote ? "Database aziendale (magazzino e rapportini; il resto a breve)" : env.demoMode ? "Demo: dati di esempio" : "Accesso con account personale: i dati sono ancora salvati in questo browser"}</InfoItem>
             <InfoItem label="Versione dei dati">v{db.schemaVersion}</InfoItem>
             <InfoItem label={remote ? "Letti dal database il" : "Dati generati il"}>{formatDateTime(db.seededAt)}</InfoItem>
             {/* Conteggi aziendali (tutti i cantieri): solo per chi gestisce le impostazioni. */}
@@ -258,7 +258,7 @@ export function SettingsView() {
               name="Database e accesso (Supabase)"
               status={
                 remote && isSupabaseConfigured
-                  ? "Database collegato in sola lettura"
+                  ? "Database collegato: magazzino e rapportini"
                   : isSupabaseConfigured
                     ? "Configurato — non ancora attivo"
                     : "Non configurato"

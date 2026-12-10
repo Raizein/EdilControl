@@ -88,7 +88,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const firstWh = defaultWarehouse(db)?.id ?? null;
   const router = useRouter();
   const visible = useVisibleSiteIds();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
 
   const sites = db.sites.filter(
     (s) => !s.deletedAt && (!visible || visible.has(s.id)) && (["attivo", "in_ritardo", "sospeso", "pianificazione"].includes(s.status) || s.id === report?.siteId),
@@ -96,6 +96,8 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   const initialSite = report?.siteId ?? (defaultSiteId && sites.some((s) => s.id === defaultSiteId) ? defaultSiteId : sites[0]?.id ?? null);
 
   const [reportId, setReportId] = useState<string | undefined>(report?.id);
+  // Id del nuovo rapportino, generato all'apertura del modulo: i reinvii usano sempre lo stesso.
+  const [draftId] = useState(() => uuid());
   const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
     (report?.photoIds ?? []).flatMap((pid) => {
       const p = db.photos.find((x) => x.id === pid);
@@ -257,9 +259,15 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
 
   const persist = async (values: ReportInput): Promise<string | null> => {
     const links = linkedOnSite(values.siteId);
-    const res = run(
+    const res = await runAsync(
       saveReportDraft,
-      { id: reportId, values: { ...values, photoIds: photos.map((p) => p.id) }, photos, workEntryIds: links.length || report?.workEntryIds?.length ? links : undefined },
+      {
+        id: reportId,
+        newId: reportId ? undefined : draftId,
+        values: { ...values, photoIds: photos.map((p) => p.id) },
+        photos,
+        workEntryIds: links.length || report?.workEntryIds?.length ? links : undefined,
+      },
       { silent: true },
     );
     if (!res.ok) return null;
@@ -274,6 +282,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   };
 
   const onSaveDraft = handleSubmit(async (values) => {
+    if (busy) return;
     setBusy(true);
     const id = await persist(values);
     setBusy(false);
@@ -293,13 +302,14 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
       toast.error(full.error.issues[0]?.message ?? "Completa i campi obbligatori");
       return;
     }
+    if (busy) return;
     setBusy(true);
     const id = await persist(values);
     if (!id) {
       setBusy(false);
       return;
     }
-    const res = run(submitReport, { id }, {
+    const res = await runAsync(submitReport, { id }, {
       success: submittedMessage,
     });
     setBusy(false);
@@ -628,8 +638,8 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
 
       <StickyActionBar className="lg:[&>div]:justify-end">
         <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
-        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
-        <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy}><Send /> Invia rapportino</Button>
+        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy || pending}>{busy ? "Invio…" : "Salva bozza"}</Button>
+        <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy || pending}><Send /> {busy ? "Invio…" : "Invia rapportino"}</Button>
       </StickyActionBar>
     </form>
   );

@@ -3007,6 +3007,10 @@ export type Database = {
         Args: { p_report: string; p_decision: string; p_reason?: string };
         Returns: undefined;
       };
+      save_daily_report: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       set_product_location: {
         Args: { p_product: string; p_warehouse: string; p_location: string };
         Returns: undefined;

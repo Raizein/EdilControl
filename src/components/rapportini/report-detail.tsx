@@ -84,7 +84,7 @@ export function ReportDetail({ id }: { id: string }) {
   const user = useCurrentUser();
   const can = usePermission();
   const router = useRouter();
-  const { run } = useActions();
+  const { run, runAsync } = useActions();
 
   const report = db.dailyReports.find((r) => r.id === id);
   if (!report) return <NotFoundState what="Rapportino" backHref="/rapportini" backLabel="Torna ai rapportini" />;
@@ -103,8 +103,8 @@ export function ReportDetail({ id }: { id: string }) {
   // Azione principale della fase: su smartphone resta in una barra fissa in basso, da desktop nella testata.
   const hasPrimary = editable || reviewable;
 
-  const onSubmit = () => {
-    const res = run(submitReport, { id: report.id }, {
+  const onSubmit = async () => {
+    const res = await runAsync(submitReport, { id: report.id }, {
       success: submittedMessage,
     });
     if (res.ok) markDemoStep(DEMO_STEP_REPORT_SENT);

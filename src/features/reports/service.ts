@@ -130,10 +130,16 @@ export const saveReportDraft: Action<
      * Assente = collegamenti invariati.
      */
     workEntryIds?: ID[];
+    /**
+     * Id del nuovo rapportino generato all'apertura del modulo (UUID). Un reinvio dopo un errore di rete usa lo
+     * stesso id: se il rapportino esiste già (salvato dal server) diventa un aggiornamento, mai un doppione.
+     */
+    newId?: ID;
   },
   { id: ID; removedPhotoIds: ID[] }
-> = (db, { id, values, photos, workEntryIds }, ctx) =>
+> = (db, { id: givenId, values, photos, workEntryIds, newId }, ctx) =>
   guard(() => {
+    const id = givenId ?? (newId && db.dailyReports.some((r) => r.id === newId) ? newId : undefined);
     assertCan(ctx.user, "reports.create");
     const v: ReportInput = parseInput(reportDraftSchema, values);
     assertSiteAccess(db, ctx.user, v.siteId);
@@ -174,7 +180,7 @@ export const saveReportDraft: Action<
       let number: string;
       [next, number] = nextNumber(next, "rap", "RAP", ctx.now);
       report = {
-        id: ctx.newId(),
+        id: newId ?? ctx.newId(),
         number,
         ...v,
         materials: v.materials.map((m) => ({ ...m, warehouseId: m.source === "magazzino" ? m.warehouseId : null, movementId: null })),

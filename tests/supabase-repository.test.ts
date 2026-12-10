@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createDemoDatabase } from "@/lib/seed/demo-seed";
-import { FULL_TABLES, PAGE_SIZE, SupabaseDataRepository, SupabaseLoadError } from "@/repositories/supabase/supabase-repository";
+import { FULL_TABLES, PAGE_SIZE, SupabaseDataRepository, SupabaseLoadError, SupabaseWriter } from "@/repositories/supabase/supabase-repository";
+import { NETWORK_ERROR, RemoteWriteError } from "@/repositories/supabase/server-errors";
 import type { CostRows, ReadRows } from "@/repositories/supabase/mappers";
 import type { Database } from "@/types/database";
 import { seedToReadRows } from "./helpers/supabase-rows";
@@ -147,6 +148,18 @@ describe("SupabaseDataRepository: aggiornamento", () => {
     expect(db.auditLogs).toHaveLength(lastAudit + 1);
   });
 
+  it("dopo una scrittura: rapido più le sole tabelle del comando (e i costi degli articoli per il titolare)", async () => {
+    const { d, repo, calls } = await loaded();
+    d.tables.products[0] = { ...d.tables.products[0], name: "Nome aggiornato dal server" };
+    const db = await repo.refresh("rapido", ["products", "stock_movements"]);
+    expect(calls.filter((c) => c.source === "products")).toHaveLength(1);
+    expect(calls.some((c) => c.source === "rpc:product_costs")).toBe(true);
+    for (const t of FULL_TABLES.filter((x) => x !== "products")) expect(calls.some((c) => c.source === t), t).toBe(false);
+    // Le tabelle incrementali restano incrementali anche se indicate.
+    expect(calls.filter((c) => c.source === "stock_movements").every((c) => c.filters.length === 1)).toBe(true);
+    expect(db.products.find((p) => p.id === d.tables.products[0].id)?.name).toBe("Nome aggiornato dal server");
+  });
+
   it("il refresh non rilegge audit_logs per intero (né nel giro rapido né in quello completo)", async () => {
     const { d, repo, calls } = await loaded();
     const lastAudit = d.tables.audit_logs.length;
@@ -192,5 +205,55 @@ describe("SupabaseDataRepository: aggiornamento", () => {
     d.rpc.stock_levels = () => [];
     const db = await repo.refresh("rapido");
     expect(db.movements).toHaveLength(before + 1);
+  });
+});
+
+describe("SupabaseWriter", () => {
+  const fake = (result: () => Promise<{ data: unknown; error: { message: string; code?: string } | null }>) => {
+    const calls: { kind: string; args: unknown[] }[] = [];
+    const client = {
+      rpc: (...args: unknown[]) => {
+        calls.push({ kind: "rpc", args });
+        return result();
+      },
+      from: (table: string) => ({
+        insert: (row: unknown) => {
+          calls.push({ kind: "insert", args: [table, row] });
+          return result();
+        },
+        update: (patch: unknown) => ({
+          eq: (col: string, id: string) => {
+            calls.push({ kind: "update", args: [table, patch, col, id] });
+            return result();
+          },
+        }),
+      }),
+    };
+    return { writer: new SupabaseWriter(client as unknown as SupabaseClient<Database>), calls };
+  };
+
+  it("errore EC_* del server: RemoteWriteError «server» con il messaggio in italiano", async () => {
+    const { writer } = fake(async () => ({ data: null, error: { message: "EC_STATO: il rapportino è già stato inviato", code: "P0001" } }));
+    const err = await writer.rpc("save_daily_report", { p: {} }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RemoteWriteError);
+    expect((err as RemoteWriteError).kind).toBe("server");
+    expect((err as RemoteWriteError).message).toBe("Il rapportino è già stato inviato.");
+  });
+
+  it("richiesta senza risposta: RemoteWriteError «network»", async () => {
+    const thrown = fake(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await thrown.writer.rpc("x", {}).catch((e: RemoteWriteError) => e.kind)).toBe("network");
+    const reported = fake(async () => ({ data: null, error: { message: "TypeError: Failed to fetch", code: "" } }));
+    expect(await reported.writer.insert("products", { id: "p" }).catch((e: RemoteWriteError) => e.message)).toBe(NETWORK_ERROR);
+  });
+
+  it("update per id; insert senza chiedere la riga indietro", async () => {
+    const { writer, calls } = fake(async () => ({ data: null, error: null }));
+    await writer.insert("products", { id: "p1", sku: "X" });
+    await writer.update("products", "p1", { active: false });
+    expect(calls).toEqual([
+      { kind: "insert", args: ["products", { id: "p1", sku: "X" }] },
+      { kind: "update", args: ["products", { active: false }, "id", "p1"] },
+    ]);
   });
 });
