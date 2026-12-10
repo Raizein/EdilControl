@@ -8,7 +8,7 @@ import { ALL, FilterBar, FilterSelect, FilterToggle, SearchInput } from "@/compo
 import { EmptyState } from "@/components/shared/empty-state";
 import { Mono } from "@/components/shared/misc";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import { buildStockIndex, committedToSites, stockFromIndex, stockLevel, type StockLevel } from "@/lib/domain/inventory";
+import { committedToSites, stockFromIndex, stockLevel, type StockLevel, stockIndexOf } from "@/lib/domain/inventory";
 import { PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
 import { formatCurrency, formatQty } from "@/lib/utils/format";
 import { downloadCsv } from "@/lib/utils/csv";
@@ -48,7 +48,7 @@ export function ProductsTab() {
   const lowOnly = scorta === "bassa";
   const showInactive = inactive === "1";
 
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const committed = useMemo(() => committedToSites(db, visible), [db, visible]);
   const rows: Row[] = useMemo(
     () =>
@@ -62,7 +62,7 @@ export function ProductsTab() {
           low: product.active && total < product.minStock,
           level: stockLevel(product, total),
           committed: committed.get(product.id) ?? 0,
-          value: total * product.unitCost,
+          value: total * (product.unitCost ?? 0),
         };
       }),
     [db.products, db.warehouses, index, committed],

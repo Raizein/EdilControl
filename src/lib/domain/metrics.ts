@@ -1,7 +1,7 @@
 import { format, parseISO, startOfMonth, subMonths } from "date-fns";
 import { it } from "date-fns/locale";
 import type { AppNotification, DailyReport, DemoDatabase, DemoUser, ID, Site } from "@/types/domain";
-import { buildStockIndex, consumptionValue, inventoryValue, lowStockProducts } from "./inventory";
+import { consumptionValue, inventoryValue, lowStockProducts, stockIndexOf } from "./inventory";
 import { orderOpenValue } from "@/features/procurement/orders";
 import { inPeriod, isPastDate, type PeriodKey } from "@/lib/utils/dates";
 
@@ -105,7 +105,7 @@ export function siteCosts(db: DemoDatabase, siteId: ID, period: PeriodKey = "tut
 
 export function companyKpis(db: DemoDatabase, period: PeriodKey, now = new Date()) {
   const liveSites = db.sites.filter((s) => !s.deletedAt);
-  const index = buildStockIndex(db.movements);
+  const index = stockIndexOf(db);
   const consumption = db.movements
     .filter((m) => inPeriod(m.occurredAt, period, now))
     .reduce((s, m) => s + consumptionValue(m), 0);

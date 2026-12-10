@@ -66,7 +66,7 @@ Per provare la versione ottimizzata di produzione: `npm run build` e poi `npm ru
 | Presenze | Le ore sono quelle dichiarate nei rapportini: **non** sono rilevazioni certificate. Nessuna elaborazione paghe |
 | Costi | Stime gestionali su dati dimostrativi, **non** dati contabili certificati |
 | Assistente aziendale | **Pianificato**, non collegato ad alcun modello: la pagina lo dichiara |
-| Supabase | Schema, RLS, RPC, Storage e seed **scritti e verificati in PGlite**; adattatore applicativo **non collegato** |
+| Supabase | Schema, RLS, RPC, Storage e seed **verificati in PGlite**; lettura dal database **collegata in sola lettura** (scritture e Storage da collegare; collaudo: `docs/collaudo-supabase.md`) |
 
 Dettagli tecnici, modello dati e sicurezza: [docs/architettura.md](docs/architettura.md).
 Esito delle verifiche eseguite: [docs/verifiche.md](docs/verifiche.md).

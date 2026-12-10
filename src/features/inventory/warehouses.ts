@@ -8,7 +8,7 @@ import {
   type WarehouseInput,
 } from "@/lib/validation/schemas";
 import { type Action, DomainError, addAudit, assertCan, findOrThrow, guard, iso, ok, replaceById } from "@/lib/domain/core";
-import { buildStockIndex, isPermanentWarehouse } from "@/lib/domain/inventory";
+import { isPermanentWarehouse, stockIndexOf } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { WAREHOUSE_KIND } from "@/config/labels";
 
@@ -101,7 +101,7 @@ export const closeWarehouse: Action<{ id: ID }, { duplicate: boolean }> = (db, {
     const w = findOrThrow(db.warehouses, id, "Magazzino");
     if (!w.active) return ok(db, { duplicate: true as boolean }, { duplicate: true });
     if (w.kind === "principale") throw new DomainError("Il magazzino principale non si può chiudere.");
-    const byProduct = buildStockIndex(db.movements);
+    const byProduct = stockIndexOf(db);
     let remaining = 0;
     for (const byWh of byProduct.values()) if ((byWh.get(w.id) ?? 0) !== 0) remaining += 1;
     if (remaining > 0) {

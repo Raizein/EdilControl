@@ -61,8 +61,8 @@ export interface Employee {
   status: EmployeeStatus;
   hireDate: ISODate;
   skills: string[];
-  /** Costo orario aziendale stimato, usato solo per stime di manodopera. */
-  hourlyCost: number;
+  /** Costo orario aziendale stimato, usato solo per stime di manodopera. `null` = non visibile per il ruolo. */
+  hourlyCost: number | null;
   notes: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -411,7 +411,8 @@ export interface Product {
   description: string;
   unit: Unit;
   minStock: number;
-  unitCost: number;
+  /** `null` = non visibile per il ruolo (in modalità Supabase solo il titolare legge i costi). */
+  unitCost: number | null;
   supplierId: ID | null;
   /** Testo libero storico («Nota ubicazione (vecchia)»). Le ubicazioni vere sono in `ProductLocation`. */
   location: string;
@@ -460,7 +461,8 @@ export interface StockMovement {
   supplierId: ID | null;
   reason: string;
   documentRef: string;
-  unitCost: number;
+  /** `null` = non visibile per il ruolo (in modalità Supabase solo il titolare legge i costi). */
+  unitCost: number | null;
   sourceType: MovementSourceType;
   sourceId: ID | null;
   /** Chiave di idempotenza: due operazioni con la stessa chiave non vengono applicate due volte. */
@@ -845,6 +847,18 @@ export interface DemoDatabase {
   auditLogs: AuditLog[];
   /** Contatori per la numerazione progressiva dei documenti. */
   counters: Record<string, number>;
+  /**
+   * Giacenze calcolate dal server (`stock_levels()`), per i magazzini visibili all'utente. Presenti solo in
+   * modalità Supabase: quando ci sono, le giacenze si leggono da qui e non si ricalcolano dai movimenti ricevuti
+   * (che per chi non è titolare sono solo una parte).
+   */
+  stockLevels?: StockLevel[];
+}
+
+export interface StockLevel {
+  productId: ID;
+  warehouseId: ID;
+  quantity: number;
 }
 
 export type CollectionKey = {

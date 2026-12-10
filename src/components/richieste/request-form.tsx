@@ -18,7 +18,7 @@ import { AccessDenied, NotFoundState } from "@/components/shared/misc";
 import { requestFormSchema, type RequestInput } from "@/lib/validation/schemas";
 import { quantityInputProps } from "@/lib/domain/quantity";
 import { createRequest, updateRequest } from "@/features/procurement/requests";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { useActions, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { PRIORITY, UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
@@ -37,7 +37,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
   const router = useRouter();
   const params = useSearchParams();
   const { run } = useActions();
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   const sites = db.sites.filter((s) => !s.deletedAt && ["pianificazione", "attivo", "in_ritardo", "sospeso"].includes(s.status) && (!visible || visible.has(s.id)));
   const requested = params.get("cantiere");

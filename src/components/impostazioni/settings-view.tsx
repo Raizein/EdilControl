@@ -55,6 +55,8 @@ export function SettingsView() {
   const user = useCurrentUser();
   const can = usePermission();
   const canManage = can("settings.manage");
+  /** Modalità Supabase: dati dal database, sola lettura, nulla nel browser. */
+  const remote = appStore.isRemote;
   const [blobStats, setBlobStats] = useState<{ count: number; bytes: number } | null>(null);
   const [refresh, setRefresh] = useState(0);
 
@@ -88,7 +90,7 @@ export function SettingsView() {
 
   const exportJson = () => {
     try {
-      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: "Backup dati dimostrativi EDILCONTROL. Le foto e i file caricati non sono inclusi.", data: db }, null, 2);
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: remote ? "Copia dei dati EDILCONTROL letti dal database (quelli visibili al tuo ruolo). Le foto e i file non sono inclusi." : "Backup dati dimostrativi EDILCONTROL. Le foto e i file caricati non sono inclusi.", data: db }, null, 2);
       downloadBlob(`edilcontrol-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
       toast.success("Copia di backup scaricata");
     } catch {
@@ -197,11 +199,16 @@ export function SettingsView() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SectionCard id="dati-demo" className="min-w-0 scroll-mt-24" title={<span className="flex items-center gap-2"><Database className="size-4" /> Dati dimostrativi</span>} description="I dati, le foto e i documenti sono salvati solo in questo browser.">
+        <SectionCard
+          id="dati-demo"
+          className="min-w-0 scroll-mt-24"
+          title={<span className="flex items-center gap-2"><Database className="size-4" /> {remote ? "Dati" : "Dati dimostrativi"}</span>}
+          description={remote ? "I dati arrivano dal database aziendale e non vengono salvati in questo browser." : "I dati, le foto e i documenti sono salvati solo in questo browser."}
+        >
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <InfoItem label="Modalità">{env.demoMode ? "Demo: dati di esempio" : "Accesso con account personale: i dati sono ancora salvati in questo browser"}</InfoItem>
+            <InfoItem label="Modalità">{remote ? "Database aziendale (sola lettura)" : env.demoMode ? "Demo: dati di esempio" : "Accesso con account personale: i dati sono ancora salvati in questo browser"}</InfoItem>
             <InfoItem label="Versione dei dati">v{db.schemaVersion}</InfoItem>
-            <InfoItem label="Dati generati il">{formatDateTime(db.seededAt)}</InfoItem>
+            <InfoItem label={remote ? "Letti dal database il" : "Dati generati il"}>{formatDateTime(db.seededAt)}</InfoItem>
             {/* Conteggi aziendali (tutti i cantieri): solo per chi gestisce le impostazioni. */}
             {canManage && (
               <InfoItem label="Dati principali">
@@ -209,7 +216,7 @@ export function SettingsView() {
               </InfoItem>
             )}
           </dl>
-          <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3">
+          {!remote && <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3">
             <div>
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-muted-foreground"><HardDrive className="size-3.5" /> Dati salvati nel browser</span>
@@ -225,21 +232,21 @@ export function SettingsView() {
               <span className="text-muted-foreground">Foto e documenti salvati nel browser</span>
               <span className="font-medium tabular">{blobStats ? `${blobStats.count} file · ${formatBytes(blobStats.bytes)}` : "Non disponibile"}</span>
             </div>
-          </div>
+          </div>}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <Button variant="outline" onClick={exportJson} disabled={!canManage}><Download /> Scarica copia di backup (JSON)</Button>
-            <ConfirmDialog
+            {!remote && <ConfirmDialog
               trigger={<Button variant="destructive" disabled={!canManage}><RotateCcw /> Ripristina dati demo</Button>}
               title="Ripristinare i dati dimostrativi?"
               description="Tutte le modifiche fatte in questo browser (cantieri, rapportini, movimenti, foto e documenti caricati) verranno eliminate e sostituite dai dati iniziali. L'operazione non è reversibile: scarica prima una copia di backup se ti serve."
               confirmLabel="Ripristina"
               destructive
               onConfirm={reset}
-            />
+            />}
           </div>
           {!canManage && (
             <p className="mt-2 text-xs text-muted-foreground">
-              {isAuthEnabled ? "Backup e ripristino sono riservati al titolare." : "Backup e ripristino sono riservati al titolare: passa al profilo Titolare per usarli."}
+              {remote ? "La copia dei dati è riservata al titolare." : isAuthEnabled ? "Backup e ripristino sono riservati al titolare." : "Backup e ripristino sono riservati al titolare: passa al profilo Titolare per usarli."}
             </p>
           )}
         </SectionCard>
@@ -250,16 +257,16 @@ export function SettingsView() {
               icon={Database}
               name="Database e accesso (Supabase)"
               status={
-                isAuthEnabled && isSupabaseConfigured
-                  ? "Accesso attivo — dati e file ancora nel browser"
+                remote && isSupabaseConfigured
+                  ? "Database collegato in sola lettura"
                   : isSupabaseConfigured
                     ? "Configurato — non ancora attivo"
                     : "Non configurato"
               }
               tone={isSupabaseConfigured ? "warning" : "neutral"}
               detail={
-                isAuthEnabled && isSupabaseConfigured
-                  ? "Accesso e ruolo sono gestiti dagli account aziendali. Dati e file restano ancora in questo browser: il collegamento completo al database non è ancora attivo."
+                remote && isSupabaseConfigured
+                  ? "Accesso, ruolo e dati arrivano dal database aziendale, filtrati per ruolo. Le modifiche (e il caricamento di foto e documenti) saranno disponibili a breve."
                   : isSupabaseConfigured
                   ? "Il collegamento è impostato, ma la demo usa ancora i dati salvati in questo browser. Per attivarlo serve completare la configurazione tecnica del database."
                   : "Database non collegato: i dati restano in questo browser. Il collegamento richiede una configurazione tecnica."

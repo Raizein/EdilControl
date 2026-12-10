@@ -339,3 +339,21 @@ describe("Registrazione movimenti: controlli del servizio", () => {
     expect(h.db.movements.length).toBe(count);
   });
 });
+
+describe("Giacenze dal server (stock_levels)", () => {
+  it("con stockLevels presente getStock e stockIndexOf usano quelle, non i movimenti", async () => {
+    const { createDemoDatabase } = await import("@/lib/seed/demo-seed");
+    const { getStock, stockIndexOf, stockFromIndex } = await import("@/lib/domain/inventory");
+    const db = createDemoDatabase(new Date("2026-12-10T09:00:00.000Z"));
+    const product = db.products[0];
+    const [w1, w2] = db.warehouses;
+    // Movimenti volutamente incoerenti con le giacenze del server: contano le giacenze.
+    const remote = { ...db, stockLevels: [{ productId: product.id, warehouseId: w1.id, quantity: 12.5 }, { productId: product.id, warehouseId: w2.id, quantity: 1 }] };
+    expect(getStock(remote, product.id, w1.id)).toBe(12.5);
+    expect(getStock(remote, product.id)).toBe(13.5);
+    expect(getStock(remote, db.products[1].id)).toBe(0);
+    expect(stockFromIndex(stockIndexOf(remote), product.id, w2.id)).toBe(1);
+    // Senza stockLevels (demo locale) si ricalcola dai movimenti.
+    expect(stockFromIndex(stockIndexOf(db), product.id)).toBe(getStock(db, product.id));
+  });
+});

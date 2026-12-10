@@ -79,6 +79,24 @@ export function buildStockIndex(movements: StockMovement[]): StockIndex {
   return index;
 }
 
+/**
+ * Indice delle giacenze del database corrente. Con `stockLevels` (modalità Supabase) usa le giacenze calcolate
+ * dal server per i magazzini visibili; altrimenti le ricalcola da tutti i movimenti (demo locale).
+ */
+export function stockIndexOf(db: Pick<DemoDatabase, "movements" | "stockLevels">): StockIndex {
+  if (!db.stockLevels) return buildStockIndex(db.movements);
+  const index: StockIndex = new Map();
+  for (const l of db.stockLevels) {
+    let byWh = index.get(l.productId);
+    if (!byWh) {
+      byWh = new Map();
+      index.set(l.productId, byWh);
+    }
+    byWh.set(l.warehouseId, roundQty((byWh.get(l.warehouseId) ?? 0) + l.quantity));
+  }
+  return index;
+}
+
 export function stockFromIndex(index: StockIndex, productId: ID, warehouseId?: ID | null): number {
   const byWh = index.get(productId);
   if (!byWh) return 0;
@@ -89,14 +107,14 @@ export function stockFromIndex(index: StockIndex, productId: ID, warehouseId?: I
 }
 
 export function getStock(db: DemoDatabase, productId: ID, warehouseId?: ID | null): number {
-  return stockFromIndex(buildStockIndex(db.movements), productId, warehouseId);
+  return stockFromIndex(stockIndexOf(db), productId, warehouseId);
 }
 
-export function inventoryValue(db: DemoDatabase, index = buildStockIndex(db.movements)): number {
-  return db.products.reduce((sum, p) => sum + stockFromIndex(index, p.id) * p.unitCost, 0);
+export function inventoryValue(db: DemoDatabase, index = stockIndexOf(db)): number {
+  return db.products.reduce((sum, p) => sum + stockFromIndex(index, p.id) * (p.unitCost ?? 0), 0);
 }
 
-export function lowStockProducts(db: DemoDatabase, index = buildStockIndex(db.movements)) {
+export function lowStockProducts(db: DemoDatabase, index = stockIndexOf(db)) {
   return db.products
     .filter((p) => p.active)
     .map((p) => ({ product: p, stock: stockFromIndex(index, p.id) }))
@@ -250,7 +268,7 @@ export function applyMovements(
 ): ActionResult<{ created: StockMovement[]; skipped: StockMovement[] }> {
   const existingByKey = new Map(db.movements.map((m) => [m.operationKey, m]));
   const seenKeys = new Set<string>();
-  const index = buildStockIndex(db.movements);
+  const index = stockIndexOf(db);
   const created: StockMovement[] = [];
   const skipped: StockMovement[] = [];
   const totalsBefore = new Map<ID, number>();
@@ -354,10 +372,10 @@ export function siteMaterialSummary(db: DemoDatabase, siteId: ID) {
     const row = map.get(m.productId) ?? { productId: m.productId, issued: 0, returned: 0, value: 0 };
     if (m.type === "scarico_cantiere") {
       row.issued = roundQty(row.issued + m.quantity);
-      row.value += m.quantity * m.unitCost;
+      row.value += m.quantity * (m.unitCost ?? 0);
     } else {
       row.returned = roundQty(row.returned + m.quantity);
-      row.value -= m.quantity * m.unitCost;
+      row.value -= m.quantity * (m.unitCost ?? 0);
     }
     map.set(m.productId, row);
   }
@@ -380,8 +398,9 @@ export function siteReturnError(db: DemoDatabase, siteId: ID, productId: ID, qua
 
 /** Valore economico di un movimento ai fini dei consumi di cantiere (positivo = costo). */
 export function consumptionValue(m: StockMovement): number {
-  if (m.type === "scarico_cantiere") return m.quantity * m.unitCost;
-  if (m.type === "reso_cantiere") return -m.quantity * m.unitCost;
+  // Costo non visibile per il ruolo (`null`): vale 0. I costi li vede solo il titolare.
+  if (m.type === "scarico_cantiere") return m.quantity * (m.unitCost ?? 0);
+  if (m.type === "reso_cantiere") return -m.quantity * (m.unitCost ?? 0);
   return 0;
 }
 

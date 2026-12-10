@@ -17,7 +17,7 @@ import { useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store
 import { EMPLOYEE_STATUS, ISSUE_SEVERITY, PRIORITY, REPORT_STATUS, REQUEST_STATUS, SITE_STATUS } from "@/config/labels";
 import { formatDate, formatDateLong, formatQty, formatRelative } from "@/lib/utils/format";
 import { isPastDate, todayISO } from "@/lib/utils/dates";
-import { REQUEST_AWAITING_DELIVERY, buildStockIndex, lowStockProducts, requestItemResidual } from "@/lib/domain/inventory";
+import { REQUEST_AWAITING_DELIVERY, lowStockProducts, requestItemResidual, stockIndexOf } from "@/lib/domain/inventory";
 import { employeeName } from "@/lib/domain/core";
 import { cn } from "@/lib/utils";
 import type { Activity } from "@/types/domain";
@@ -80,7 +80,7 @@ export function ForemanHome() {
   const operational = mySites.filter((s) => ["attivo", "in_ritardo", "sospeso"].includes(s.status));
   const [selected, setSelected] = useState<string | null>(null);
   const site = mySites.find((s) => s.id === selected) ?? operational[0] ?? mySites[0] ?? null;
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   if (!site) {
     return (
