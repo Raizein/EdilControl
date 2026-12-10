@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, FormSection } from "@/components/shared/form-field";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { SITE_STATUS } from "@/config/labels";
 import { siteSchema, type SiteInput } from "@/lib/validation/schemas";
 import { createSite, updateSite } from "@/features/sites/service";
@@ -95,7 +96,7 @@ export function SiteForm({ site }: { site?: Site }) {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-24 md:pb-0">
+    <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-20 md:gap-5 md:pb-0">
       <FormSection title="Dati principali" description="Identificazione del cantiere e del committente.">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Field label="Nome cantiere" required error={e.name?.message} htmlFor="name">
@@ -167,12 +168,15 @@ export function SiteForm({ site }: { site?: Site }) {
             control={control}
             name="workerIds"
             render={({ field }) => (
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {activeEmployees.map((emp) => {
                   const checked = field.value.includes(emp.id);
                   const elsewhere = emp.siteId && emp.siteId !== site?.id ? db.sites.find((s) => s.id === emp.siteId) : null;
                   return (
-                    <label key={emp.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border bg-white px-3 py-2 text-sm has-[:checked]:border-navy/40 has-[:checked]:bg-navy/[0.03]">
+                    <label
+                      key={emp.id}
+                      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border bg-card px-3 py-2 text-sm transition-colors hover:bg-surface-subtle has-[:checked]:border-navy/40 has-[:checked]:bg-navy-soft/40 motion-reduce:transition-none"
+                    >
                       <Checkbox
                         checked={checked}
                         onCheckedChange={(c) => field.onChange(c ? [...field.value, emp.id] : field.value.filter((x) => x !== emp.id))}
@@ -219,12 +223,14 @@ export function SiteForm({ site }: { site?: Site }) {
         </Field>
       </FormSection>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 flex gap-2 border-t bg-white/95 p-3 backdrop-blur md:static md:justify-end md:border-0 md:bg-transparent md:p-0">
-        <Button type="button" variant="outline" className="flex-1 md:flex-none" onClick={() => router.back()}>Annulla</Button>
+      <StickyActionBar from="md" className="md:[&>div]:justify-end">
+        <Button type="button" variant="outline" className="flex-1 md:flex-none" onClick={() => router.back()}>
+          Annulla
+        </Button>
         <Button type="submit" className="flex-1 md:flex-none" disabled={formState.isSubmitting}>
           {site ? "Salva modifiche" : "Crea cantiere"}
         </Button>
-      </div>
+      </StickyActionBar>
     </form>
   );
 }

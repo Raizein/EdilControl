@@ -1,19 +1,20 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Tone } from "@/config/labels";
+import { TONE_TEXT } from "./status-badge";
 
-const ICON_TONE: Record<Tone, string> = {
-  neutral: "bg-slate-100 text-slate-600",
-  info: "bg-info-soft text-info",
-  success: "bg-success-soft text-success",
-  warning: "bg-warning-soft text-warning",
-  danger: "bg-danger-soft text-danger",
-  amber: "bg-amber-soft text-[#94600f]",
-  navy: "bg-[#e6eaf0] text-navy",
+const VALUE_TONE: Partial<Record<Tone, string>> = {
+  warning: "text-warning",
+  danger: "text-danger",
 };
 
+/**
+ * Indicatore numerico. Gerarchia: etichetta → valore → nota.
+ * Il tono colora icona e valore solo quando il dato richiede attenzione (e lo dice anche a parole
+ * per i lettori di schermo). `emphasis` = il dato su cui agire (bordo sinistro ambra, uno per vista).
+ */
 export function KpiCard({
   label,
   value,
@@ -31,31 +32,36 @@ export function KpiCard({
   href?: string;
   emphasis?: boolean;
 }) {
+  const attention = tone === "warning" || tone === "danger";
   const body = (
     <div
       className={cn(
-        "group relative flex h-full flex-col justify-between gap-3 rounded-lg border bg-card p-4 transition-colors",
-        href && "hover:border-navy/30",
-        emphasis && "border-l-[3px] border-l-amber",
+        "relative flex h-full flex-col justify-between gap-2.5 overflow-hidden rounded-lg border bg-card px-4 py-3.5 shadow-xs transition-colors motion-reduce:transition-none md:px-5 md:py-4",
+        href && "group-hover:border-navy/25 group-hover:bg-surface-subtle",
+        emphasis && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-amber",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[0.8rem] leading-tight font-medium text-muted-foreground">{label}</p>
-        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", ICON_TONE[tone])}>
-          <Icon className="size-4" aria-hidden />
-        </span>
+      <div className="flex items-center gap-2">
+        <Icon className={cn("size-4 shrink-0", tone === "navy" ? "text-muted-foreground" : TONE_TEXT[tone])} aria-hidden />
+        <p className="min-w-0 flex-1 text-[0.8125rem] leading-tight font-medium text-muted-foreground-strong">{label}</p>
+        {href && (
+          <ChevronRight
+            className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+            aria-hidden
+          />
+        )}
       </div>
       <div>
-        <p className="tabular text-2xl font-semibold tracking-tight text-navy">{value}</p>
+        <p className={cn("text-kpi text-navy", VALUE_TONE[tone])}>
+          {attention && <span className="sr-only">Attenzione: </span>}
+          {value}
+        </p>
         {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
-      {href && (
-        <ArrowUpRight className="absolute right-3 bottom-3 size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-      )}
     </div>
   );
   return href ? (
-    <Link href={href} className="block h-full focus-visible:outline-2 focus-visible:outline-amber">
+    <Link href={href} className="group block h-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
       {body}
     </Link>
   ) : (

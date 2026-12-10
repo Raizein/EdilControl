@@ -9,7 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { receiveOrder } from "@/features/procurement/orders";
-import { roundQty } from "@/lib/domain/core";
+import { defaultWarehouse, orderItemResidual, selectableWarehouses } from "@/lib/domain/inventory";
+import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { UNIT } from "@/config/labels";
@@ -26,16 +27,20 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
-  const mainWh = (db.warehouses.find((w) => w.isMain) ?? db.warehouses[0])?.id ?? "";
+  // Solo magazzini permanenti attivi: la merce acquistata entra in un magazzino fisso.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db)?.id ?? "";
   const [warehouseId, setWarehouseId] = useState(mainWh);
   const [ddt, setDdt] = useState("");
   const [note, setNote] = useState("");
   const [ddtError, setDdtError] = useState<string | null>(null);
 
   const productOf = (productId: string) => db.products.find((p) => p.id === productId);
-  const residualOf = (itemId: string) => {
-    const it = order.items.find((x) => x.id === itemId)!;
-    return roundQty(Math.max(0, it.quantity - it.quantityReceived));
+  // Stessa regola del servizio: ordinato − ricevuto − chiuso.
+  const residualOf = (itemId: string) => orderItemResidual(order.items.find((x) => x.id === itemId)!);
+  const precisionOf = (productId: string, q: number) => {
+    const p = productOf(productId);
+    return p ? quantityError(q, p.unit, { allowZero: true, what: "La quantità ricevuta" }) : null;
   };
   const initialQty = () =>
     Object.fromEntries(order.items.map((it) => [it.id, productOf(it.productId)?.active === false ? "0" : String(residualOf(it.id))]));
@@ -45,7 +50,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   const lineCount = lines.filter((l) => l.quantity > 0).length;
   const blocked = order.items.some((it) => {
     const q = lines.find((l) => l.itemId === it.id)?.quantity ?? 0;
-    return q < 0 || q > residualOf(it.id) || (q > 0 && productOf(it.productId)?.active === false);
+    return q < 0 || q > residualOf(it.id) || precisionOf(it.productId, q) !== null || (q > 0 && productOf(it.productId)?.active === false);
   });
 
   const save = () => {
@@ -78,13 +83,13 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button><PackageCheck /> Registra ricevimento merce</Button>
+        <Button><PackageCheck /> <span className="sm:hidden">Ricevi merce</span><span className="max-sm:hidden">Registra ricevimento</span></Button>
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Ricevimento merce · {order.number}</DialogTitle>
           <DialogDescription>
-            Per ogni riga con quantità maggiore di zero viene registrato un carico di tipo “Acquisto” nel magazzino scelto, al prezzo dell&apos;ordine. Puoi registrare anche una consegna parziale.
+            Per ogni riga con quantità maggiore di zero viene registrato un carico di tipo «Acquisto» nel magazzino scelto, al prezzo dell&apos;ordine. Puoi registrare anche una consegna parziale.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
@@ -106,7 +111,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
               <Select value={warehouseId} onValueChange={setWarehouseId}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                  {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </Field>
@@ -118,27 +123,27 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
               const q = lines.find((l) => l.itemId === it.id)?.quantity ?? 0;
               const inactive = p?.active === false;
               const tooMuch = q > residual;
+              const precision = precisionOf(it.productId, q);
               return (
-                <li key={it.id} className={cn("grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border p-2.5", residual <= 0 && "opacity-60")}>
+                <li key={it.id} className={cn("grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border bg-card px-3 py-2.5", residual <= 0 && "opacity-60")}>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p?.name ?? "Prodotto non trovato"}</p>
-                    <p className={cn("text-xs", tooMuch || (inactive && q > 0) ? "font-medium text-danger" : "text-muted-foreground")}>
-                      Ordinati {p ? formatQty(it.quantity, p.unit) : it.quantity} · residuo {p ? formatQty(residual, p.unit) : residual}
-                      {tooMuch ? " — supera il residuo dell'ordine" : ""}
+                    <p className={cn("text-xs tabular", tooMuch || precision || (inactive && q > 0) ? "font-medium text-danger" : "text-muted-foreground")} role={precision ? "alert" : undefined}>
+                      Ordinati {p ? formatQty(it.quantity, p.unit) : it.quantity} · da ricevere {p ? formatQty(residual, p.unit) : residual}
+                      {precision ? ` — ${precision}` : tooMuch ? " — supera la quantità da ricevere" : ""}
                     </p>
                     {inactive && residual > 0 && <p className="text-xs text-warning">Prodotto disattivato: riattivalo dal magazzino per caricarlo.</p>}
                   </div>
                   <div className="relative">
                     <Input
                       type="number"
-                      inputMode="decimal"
+                      {...quantityInputProps(p?.unit)}
                       min={0}
-                      step="any"
                       disabled={residual <= 0 || inactive}
                       value={qty[it.id] ?? ""}
                       onChange={(e) => setQty((s) => ({ ...s, [it.id]: e.target.value }))}
                       aria-label={`Quantità ricevuta per ${p?.name ?? "prodotto"}`}
-                      aria-invalid={tooMuch}
+                      aria-invalid={tooMuch || Boolean(precision)}
                       className="pr-12"
                     />
                     {p && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[p.unit].short}</span>}
@@ -152,7 +157,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
           </Field>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
           <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId}>
             Registra {lineCount} {lineCount === 1 ? "carico" : "carichi"}
           </Button>

@@ -1,30 +1,45 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Lock, Plus, Send, Trash2, Users } from "lucide-react";
+import { CircleX, Lock, Plus, Send, Trash2, TriangleAlert, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, FormSection } from "@/components/shared/form-field";
+import { InlineNote } from "@/components/shared/inline-note";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Combobox } from "@/components/shared/combobox";
 import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
-import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
-import { saveReportDraft, submitReport } from "@/features/reports/service";
+import { reportDraftFormSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
+import { quantityInputProps } from "@/lib/domain/quantity";
+import { postedLines, saveReportDraft, submitReport, type PostedLine, submittedMessage } from "@/features/reports/service";
+import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
+import { WorkEntriesImport } from "@/components/rapportini/work-entries-import";
+import { importableWorkEntries } from "@/features/worker/service";
+import {
+  applyImportPlan,
+  applyRemovalPlan,
+  planWorkEntryImport,
+  planWorkEntryRemoval,
+  type ImportedLines,
+  type ImportFormAdapter,
+} from "@/features/reports/work-entry-import";
+import { deliveredNotDeclaredForLines, directUnloadOverlaps } from "@/features/reports/direct-unload-check";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
 import { todayISO } from "@/lib/utils/dates";
-import { formatQty } from "@/lib/utils/format";
+import { formatDate, formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import type { DailyReport, Weather } from "@/types/domain";
+import type { DailyReport, Weather, WorkEntry } from "@/types/domain";
 
 const NONE = "__none__";
 
@@ -66,8 +81,11 @@ function initialValues(report: DailyReport | undefined, siteId: string | null): 
  * "Salva bozza" accetta dati incompleti; "Invia" applica la validazione completa
  * e, nella stessa operazione, scarica dal magazzino i materiali "da magazzino".
  */
-export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; defaultSiteId?: string | null }) {
+export function ReportForm({ report, defaultSiteId, importIds }: { report?: DailyReport; defaultSiteId?: string | null; importIds?: string[] }) {
   const db = useDb();
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const firstWh = defaultWarehouse(db)?.id ?? null;
   const router = useRouter();
   const visible = useVisibleSiteIds();
   const { run } = useActions();
@@ -88,9 +106,30 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   );
   const [busy, setBusy] = useState(false);
   const [defaults] = useState(() => initialValues(report, initialSite));
+  /** Registrazioni degli operai usate per compilare il rapportino (salvate con il rapportino). */
+  const [linkedIds, setLinkedIds] = useState<string[]>(() => [...(report?.workEntryIds ?? [])]);
+  const [imported, setImported] = useState<Record<string, ImportedLines>>({});
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  /**
+   * Registrazioni già salvate nel rapportino e tolte in questa sessione del form: le loro righe
+   * (lavorazione, ore, materiali) sono rimaste nel rapportino. Reinserirle le ricollega soltanto,
+   * senza aggiungere di nuovo le righe (eviterebbe materiali e ore doppi, quindi un doppio scarico).
+   */
+  const [detached, setDetached] = useState<string[]>([]);
 
-  const form = useForm<ReportInput>({ resolver: zodResolver(reportDraftSchema), defaultValues: defaults, mode: "onTouched" });
-  const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors } = form;
+  // Lo schema del modulo conosce l'unità del materiale scelto: precisione controllata come nel servizio.
+  const resolver = useMemo(() => zodResolver(reportDraftFormSchema((id) => db.products.find((p) => p.id === id)?.unit)), [db.products]);
+  const form = useForm<ReportInput>({ resolver, defaultValues: defaults, mode: "onTouched" });
+  const { register, control, handleSubmit, formState, setError, getValues, setValue, clearErrors, getFieldState } = form;
+  /**
+   * Errore di una riga (squadra, lavorazioni, materiali) da mostrare: solo dopo che l'utente
+   * ha toccato o modificato il campo, oppure ha provato a salvare/inviare. La validazione
+   * resta attiva comunque: qui si decide solo quando renderla visibile.
+   */
+  const rowError = (name: FieldPath<ReportInput>): string | undefined => {
+    const st = getFieldState(name, formState);
+    return formState.isSubmitted || st.isTouched ? st.error?.message : undefined;
+  };
   const errors = formState.errors;
   const workers = useFieldArray({ control, name: "workers" });
   const works = useFieldArray({ control, name: "works" });
@@ -100,16 +139,114 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   const watchedWorkers = useWatch({ control, name: "workers" });
   const watchedMaterials = useWatch({ control, name: "materials" });
   const incidentOccurred = useWatch({ control, name: "incident.occurred" });
+  const reportDate = useWatch({ control, name: "date" });
 
-  const stock = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const stock = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const activeEmployees = db.employees.filter((e) => e.status !== "non_attivo");
   const crew = activeEmployees.filter((e) => e.siteId === siteId);
   const siteActivities = db.activities.filter((a) => a.siteId === siteId && a.status !== "completata");
   const products = db.products.filter((p) => p.active || watchedMaterials?.some((m) => m.productId === p.id));
   const productOptions = products.map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${UNIT[p.unit].label}`, keywords: [p.sku] }));
   const totalHours = (watchedWorkers ?? []).reduce((s, w) => s + (Number.isFinite(w.hours) ? w.hours : 0), 0);
+  const posted = useMemo(() => (reportId ? postedLines(db, reportId) : new Map<string, PostedLine>()), [db, reportId]);
   const postedIds = new Set((report?.materials ?? []).filter((m) => m.movementId).map((m) => m.id));
+  // Possibile doppio scarico (solo avvisi: nessuna modifica automatica, nessun blocco). I dati non bastano a
+  // stabilire se è lo stesso materiale: si segnalano lo «Registra consumo» dello stesso giorno e il materiale
+  // consegnato al cantiere (richieste, scarichi manuali) non ancora indicato come usato nei rapportini.
+  const unloadOverlaps = useMemo(
+    () => directUnloadOverlaps(db, { siteId, date: reportDate, materials: watchedMaterials ?? [] }),
+    [db, siteId, reportDate, watchedMaterials],
+  );
+  const deliveredOpen = useMemo(
+    () => deliveredNotDeclaredForLines(db, { siteId, reportId: reportId ?? null, materials: watchedMaterials ?? [] }),
+    [db, siteId, reportId, watchedMaterials],
+  );
   const siteLocked = postedIds.size > 0;
+
+  const linkedOnSite = (site: string) => linkedIds.filter((id) => db.workEntries.find((w) => w.id === id)?.siteId === site);
+
+  /** Operazioni di react-hook-form usate per applicare i piani di importazione/rimozione. */
+  const formAdapter: ImportFormAdapter = {
+    removeWorks: (idx) => works.remove(idx),
+    appendWork: (line) => works.append(line, { shouldFocus: false }),
+    appendMaterial: (line) => materials.append(line, { shouldFocus: false }),
+    removeMaterials: (idx) => materials.remove(idx),
+    setWorkerHours: (index, hours) => setValue(`workers.${index}.hours`, hours, { shouldDirty: true }),
+    appendWorker: (worker) => workers.append(worker),
+    removeWorker: (index) => workers.remove(index),
+    setProblems: (text) => setValue("problems", text, { shouldDirty: true }),
+  };
+
+  /**
+   * Inserisce nel form registrazioni confermate: lavorazione, ore dell'operaio, materiali
+   * (da magazzino: lo scarico avverrà solo all'invio del rapportino), note e foto.
+   * La registrazione resta collegata al rapportino: non può essere importata due volte.
+   * La logica è in `planWorkEntryImport` (verificata dai test).
+   */
+  const importEntries = (entries: WorkEntry[]) => {
+    const plan = planWorkEntryImport(
+      db,
+      entries,
+      { works: getValues("works"), workers: getValues("workers"), problems: getValues("problems"), photoIds: photos.map((p) => p.id) },
+      { linkedIds, detached },
+      uuid,
+    );
+    if (plan.noop) return;
+    applyImportPlan(plan, formAdapter);
+    setLinkedIds(plan.linkedIds);
+    setDetached(plan.detached);
+    if (plan.freshIds.length) {
+      const added = plan.addPhotoIds.flatMap((pid) => {
+        const p = db.photos.find((x) => x.id === pid);
+        return p ? [{ id: p.id, fileName: p.fileName, sizeBytes: p.sizeBytes, width: p.width, height: p.height, caption: p.caption, takenAt: p.takenAt, storage: p.storage, isNew: false }] : [];
+      });
+      setPhotos([...photos, ...added]);
+      setImported((prev) => ({ ...prev, ...plan.imported }));
+      clearErrors(["workers", "works"]);
+    }
+    if (plan.notice !== undefined) setImportNotice(plan.notice);
+  };
+
+  /** Toglie la registrazione dal rapportino e, se inserite ora, anche le righe che aveva aggiunto. */
+  const removeEntry = (id: string) => {
+    const plan = planWorkEntryRemoval(
+      id,
+      imported,
+      { works: getValues("works"), materials: getValues("materials"), workers: getValues("workers"), problems: getValues("problems") },
+      linkedIds,
+    );
+    applyRemovalPlan(plan, formAdapter);
+    if (plan.detach) {
+      setDetached((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    } else {
+      if (plan.removePhotoIds.length) setPhotos((prev) => prev.filter((p) => !plan.removePhotoIds.includes(p.id)));
+      setImported((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+    setImportNotice(plan.notice);
+    setLinkedIds((prev) => prev.filter((x) => x !== id));
+  };
+
+  // Registrazioni preselezionate dalla pagina "Lavori degli operai" (?lavori=...)
+  const preImported = useRef(false);
+  useEffect(() => {
+    if (preImported.current || !importIds?.length || !siteId) return;
+    // Rinviato di un tick: il form è montato e il doppio avvio in sviluppo non importa due volte.
+    const t = window.setTimeout(() => {
+      if (preImported.current) return;
+      preImported.current = true;
+      const available = importableWorkEntries(db, siteId, reportId).filter((w) => importIds.includes(w.id));
+      if (available.length) importEntries(available);
+      if (available.length < importIds.length) {
+        toast.warning("Alcune registrazioni non sono state inserite: non sono confermate, sono di un altro cantiere o sono già in un rapportino.");
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura del form
+  }, [siteId]);
 
   const addCrew = () => {
     const present = new Set(getValues("workers").map((w) => w.employeeId));
@@ -119,7 +256,12 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   };
 
   const persist = async (values: ReportInput): Promise<string | null> => {
-    const res = run(saveReportDraft, { id: reportId, values: { ...values, photoIds: photos.map((p) => p.id) }, photos }, { silent: true });
+    const links = linkedOnSite(values.siteId);
+    const res = run(
+      saveReportDraft,
+      { id: reportId, values: { ...values, photoIds: photos.map((p) => p.id) }, photos, workEntryIds: links.length || report?.workEntryIds?.length ? links : undefined },
+      { silent: true },
+    );
     if (!res.ok) return null;
     await Promise.all(res.value.removedPhotoIds.map((pid) => blobRepository.delete(pid).catch(() => undefined)));
     setPhotos((prev) => prev.map((p) => ({ ...p, isNew: false })));
@@ -158,10 +300,12 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
       return;
     }
     const res = run(submitReport, { id }, {
-      success: (v) => (v.movements ? `Rapportino inviato · ${v.movements === 1 ? "1 scarico di magazzino registrato" : `${v.movements} scarichi di magazzino registrati`}` : "Rapportino inviato al titolare"),
+      success: submittedMessage,
     });
     setBusy(false);
-    if (res.ok) router.push(`/rapportini/${id}`);
+    if (!res.ok) return; // invio non riuscito: il passo del percorso demo resta da completare
+    markDemoStep(DEMO_STEP_REPORT_SENT);
+    router.push(`/rapportini/${id}`);
   });
 
   const cancel = async () => {
@@ -172,15 +316,14 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
   return (
     <form noValidate onSubmit={(e) => e.preventDefault()} className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
       {report?.status === "respinto" && report.rejectionReason && (
-        <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
-          <p className="font-semibold">Rapportino respinto dal titolare</p>
-          <p className="mt-0.5">{report.rejectionReason}</p>
-        </div>
+        <InlineNote tone="danger" icon={CircleX} title="Rapportino respinto dal titolare">
+          {report.rejectionReason}
+        </InlineNote>
       )}
 
       <FormSection title="1. Dati generali">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Bloccato: materiali già scaricati" : undefined}>
+          <Field label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Non modificabile: i materiali sono già stati scaricati" : undefined}>
             <Controller
               control={control}
               name="siteId"
@@ -224,6 +367,16 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
         </Field>
       </FormSection>
 
+      <WorkEntriesImport
+        siteId={siteId}
+        reportId={reportId}
+        linkedIds={linkedOnSite(siteId)}
+        notice={importNotice}
+        disabled={busy}
+        onImport={importEntries}
+        onRemove={removeEntry}
+      />
+
       <FormSection title="2. Personale presente" description={`${workers.fields.length} persone · ${totalHours.toLocaleString("it-IT")} ore totali. Le ore servono alla stima dei costi: non sono una rilevazione presenze certificata.`}>
         {workers.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessuna persona indicata.</p>}
         <ul className="grid grid-cols-1 gap-2">
@@ -236,8 +389,8 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                   control={control}
                   name={`workers.${i}.employeeId`}
                   render={({ field }) => (
-                    <Select value={field.value || undefined} onValueChange={field.onChange}>
-                      <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(errors.workers?.[i]?.employeeId)}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
+                    <Select value={field.value || undefined} onValueChange={field.onChange} onOpenChange={(o) => { if (!o) field.onBlur(); }}>
+                      <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(rowError(`workers.${i}.employeeId`))}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
                       <SelectContent>
                         {activeEmployees.map((e) => (
                           <SelectItem key={e.id} value={e.id} disabled={chosen.has(e.id)}>
@@ -248,11 +401,11 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                     </Select>
                   )}
                 />
-                {errors.workers?.[i]?.employeeId && <p className="mt-1 text-[0.7rem] text-danger">{errors.workers[i]?.employeeId?.message}</p>}
+                {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
                 </div>
                 <div>
-                  <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(errors.workers?.[i]?.hours)} />
-                  {errors.workers?.[i]?.hours && <p className="mt-1 text-[0.7rem] text-danger">{errors.workers[i]?.hours?.message}</p>}
+                  <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`workers.${i}.hours`))} />
+                  {rowError(`workers.${i}.hours`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.hours`)}</p>}
                 </div>
                 <Button type="button" variant="ghost" size="icon" onClick={() => workers.remove(i)} aria-label="Rimuovi persona"><Trash2 className="text-muted-foreground" /></Button>
               </li>
@@ -272,10 +425,10 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
           {works.fields.map((f, i) => (
             <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
               <div className="flex items-start gap-2">
-                <Textarea rows={2} placeholder="Descrivi la lavorazione (es. posa blocchi forati piano primo, lato nord)" {...register(`works.${i}.description`)} aria-invalid={Boolean(errors.works?.[i]?.description)} aria-label="Descrizione lavorazione" />
+                <Textarea rows={2} placeholder="Descrivi la lavorazione (es. posa blocchi forati piano primo, lato nord)" {...register(`works.${i}.description`)} aria-invalid={Boolean(rowError(`works.${i}.description`))} aria-label="Descrizione lavorazione" />
                 <Button type="button" variant="ghost" size="icon" onClick={() => works.remove(i)} aria-label="Rimuovi lavorazione"><Trash2 className="text-muted-foreground" /></Button>
               </div>
-              {errors.works?.[i]?.description && <p className="text-xs text-danger">{errors.works[i]?.description?.message}</p>}
+              {rowError(`works.${i}.description`) && <p className="text-xs text-danger">{rowError(`works.${i}.description`)}</p>}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_7rem_6rem]">
                 <Controller
                   control={control}
@@ -305,21 +458,23 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
 
       <FormSection
         title="4. Materiali utilizzati"
-        description="“Dal magazzino”: all'invio viene registrato lo scarico verso questo cantiere (la giacenza diminuisce). “Già in cantiere”: materiale già consegnato in precedenza, solo informativo, nessun movimento."
+        description="«Dal magazzino»: all'invio viene registrato lo scarico verso questo cantiere e la giacenza diminuisce. «Già presente in cantiere»: materiale consegnato in precedenza; resta solo come informazione, senza movimenti di magazzino."
       >
         {materials.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessun materiale indicato.</p>}
         <ul className="grid grid-cols-1 gap-3">
           {materials.fields.map((f, i) => {
             const line = watchedMaterials?.[i];
             const locked = postedIds.has(f.id) || postedIds.has(line?.id ?? "");
+            const already = posted.get(line?.id ?? "")?.net ?? 0;
             const product = db.products.find((p) => p.id === line?.productId);
             const available = line?.productId && line.warehouseId ? stockFromIndex(stock, line.productId, line.warehouseId) : null;
-            const over = !locked && line?.source === "magazzino" && available !== null && Number.isFinite(line.quantity) && line.quantity > available;
+            const delta = Number.isFinite(line?.quantity) ? (line?.quantity ?? 0) - already : 0;
+            const over = line?.source === "magazzino" && available !== null && delta > available;
             return (
               <li key={f.id} className={cn("grid grid-cols-1 gap-2 rounded-md border p-3", locked ? "bg-muted/40" : "bg-muted/20")}>
                 {locked && (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <Lock className="size-3.5" /> Già scaricato dal magazzino: per correggere registra un reso da cantiere.
+                    <Lock className="size-3.5" /> Già scaricati {product ? formatQty(already, product.unit) : already}: prodotto e magazzino sono bloccati. Se cambi la quantità, all&apos;invio la differenza sarà registrata come rettifica tracciabile.
                   </p>
                 )}
                 <div className="flex items-start gap-2">
@@ -328,21 +483,19 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                       control={control}
                       name={`materials.${i}.productId`}
                       render={({ field }) => (
-                        <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(errors.materials?.[i]?.productId)} />
+                        <Combobox value={field.value || null} onChange={field.onChange} onBlur={field.onBlur} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(rowError(`materials.${i}.productId`))} />
                       )}
                     />
                   </div>
-                  {!locked && (
-                    <Button type="button" variant="ghost" size="icon" onClick={() => materials.remove(i)} aria-label="Rimuovi materiale"><Trash2 className="text-muted-foreground" /></Button>
-                  )}
+                  <Button type="button" variant="ghost" size="icon" onClick={() => materials.remove(i)} aria-label={locked ? "Rimuovi materiale (verrà registrato il reso)" : "Rimuovi materiale"}><Trash2 className="text-muted-foreground" /></Button>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_1fr_1fr]">
                   <div>
                     <div className="relative">
-                      <Input type="number" inputMode="decimal" step="any" min={0} disabled={locked} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(errors.materials?.[i]?.quantity) || over} className="pr-12" />
+                      <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
-                    {errors.materials?.[i]?.quantity && <p className="mt-1 text-[0.7rem] text-danger">{errors.materials[i]?.quantity?.message}</p>}
+                    {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-xs text-danger">{rowError(`materials.${i}.quantity`)}</p>}
                   </div>
                   <Controller
                     control={control}
@@ -358,7 +511,7 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                             disabled={locked}
                             onClick={() => {
                               field.onChange(s);
-                              if (s === "magazzino" && !getValues(`materials.${i}.warehouseId`)) setValue(`materials.${i}.warehouseId`, db.warehouses[0]?.id ?? null);
+                              if (s === "magazzino" && !getValues(`materials.${i}.warehouseId`)) setValue(`materials.${i}.warehouseId`, firstWh);
                             }}
                             className={cn("rounded px-2 py-1.5 text-xs font-medium disabled:opacity-60", field.value === s ? "bg-navy text-white" : "text-muted-foreground hover:bg-muted")}
                           >
@@ -376,7 +529,7 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                         <Select value={field.value ?? undefined} onValueChange={field.onChange} disabled={locked}>
                           <SelectTrigger className="col-span-2 w-full sm:col-span-1" aria-label="Magazzino di prelievo"><SelectValue placeholder="Magazzino" /></SelectTrigger>
                           <SelectContent>
-                            {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                            {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       )}
@@ -385,10 +538,42 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
                     <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">Nessun movimento di magazzino</p>
                   )}
                 </div>
-                {!locked && line?.source === "magazzino" && product && available !== null && (
+                {!locked && line?.source === "magazzino" && product && (unloadOverlaps.has(line.id) || deliveredOpen.has(line.id)) && (
+                  <div role="status" className="flex flex-col gap-2 rounded-md border border-l-[3px] border-l-amber bg-white px-3 py-2 text-xs sm:flex-row sm:items-center">
+                    <p className="flex min-w-0 flex-1 gap-1.5">
+                      <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
+                      <span>
+                        <span className="font-medium">Possibile doppio scarico.</span>{" "}
+                        {unloadOverlaps.has(line.id) && (
+                          <>
+                            Il {formatDate(reportDate)} su questo cantiere risultano già scaricati {formatQty(unloadOverlaps.get(line.id)!.quantity, product.unit)} di {product.name} con «Registra consumo».{" "}
+                          </>
+                        )}
+                        {deliveredOpen.has(line.id) && (
+                          <>
+                            Al cantiere risultano consegnati {formatQty(deliveredOpen.get(line.id)!.unaccounted, product.unit)} di {product.name}
+                            {deliveredOpen.get(line.id)!.lastDeliveryAt ? ` (ultima consegna il ${formatDate(deliveredOpen.get(line.id)!.lastDeliveryAt!)})` : ""} non ancora indicati come usati nei rapportini.{" "}
+                          </>
+                        )}
+                        Se è lo stesso materiale, indicalo come «Già presente in cantiere»; se l&apos;hai preso davvero dal magazzino, lascia la riga così.
+                      </span>
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => setValue(`materials.${i}.source`, "cantiere", { shouldDirty: true, shouldTouch: true })}
+                    >
+                      Segna «{MATERIAL_SOURCE.cantiere}»
+                    </Button>
+                  </div>
+                )}
+                {line?.source === "magazzino" && product && available !== null && (
                   <p className={cn("text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
                     Disponibile in magazzino: {formatQty(available, product.unit)}
-                    {over ? " — quantità superiore alla giacenza: l'invio verrà bloccato." : ""}
+                    {locked && delta !== 0 ? ` — rettifica all'invio: ${delta > 0 ? "scarico aggiuntivo di" : "reso di"} ${formatQty(Math.abs(delta), product.unit)}` : ""}
+                    {over ? " — quantità superiore alla giacenza: riducila per poter inviare il rapportino." : ""}
                   </p>
                 )}
               </li>
@@ -399,7 +584,7 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
           <Button
             type="button"
             variant="outline"
-            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: db.warehouses[0]?.id ?? null, movementId: null })}
+            onClick={() => materials.append({ id: uuid(), productId: "", quantity: Number.NaN, source: "magazzino", warehouseId: firstWh, movementId: null }, { shouldFocus: false })}
           >
             <Plus /> Aggiungi materiale
           </Button>
@@ -433,7 +618,7 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
         )}
       </FormSection>
 
-      <FormSection title="7. Fotografie" description="Fino a 12 foto. Le immagini vengono ridimensionate e salvate solo in questo browser (IndexedDB).">
+      <FormSection title="7. Fotografie" description="Fino a 12 foto. Le immagini vengono ridimensionate e salvate solo in questo browser.">
         <PhotoPicker value={photos} onChange={setPhotos} max={12} disabled={busy} />
       </FormSection>
 
@@ -441,13 +626,11 @@ export function ReportForm({ report, defaultSiteId }: { report?: DailyReport; de
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Altre informazioni utili per il titolare" />
       </FormSection>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-        <div className="flex gap-2 lg:justify-end">
-          <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
-          <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
-          <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy}><Send /> Invia rapportino</Button>
-        </div>
-      </div>
+      <StickyActionBar className="lg:[&>div]:justify-end">
+        <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
+        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy}>Salva bozza</Button>
+        <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy}><Send /> Invia rapportino</Button>
+      </StickyActionBar>
     </form>
   );
 }

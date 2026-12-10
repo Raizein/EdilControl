@@ -75,18 +75,18 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
     if (equipment) {
       // Stato "in uso" coerente solo con un cantiere assegnato
       if (values.status === "in_uso" && !equipment.siteId) {
-        form.setError("status", { message: "Per impostarla “in uso” assegnala a un cantiere con “Assegna / trasferisci”." });
+        form.setError("status", { message: "Per impostarla «In uso» assegnala a un cantiere con «Assegna / trasferisci»." });
         return;
       }
       if (values.status === "disponibile" && equipment.siteId) {
-        form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con “Assegna / trasferisci”." });
+        form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con «Assegna / trasferisci»." });
         return;
       }
       const res = run(updateEquipment, { id: equipment.id, values }, { success: "Attrezzatura aggiornata" });
       if (res.ok) setOpen(false);
     } else {
       const payload: EquipmentInput = { ...values, status: values.siteId ? "in_uso" : values.status === "in_uso" ? "disponibile" : values.status, responsibleId: values.siteId ? values.responsibleId : null };
-      const res = run(createEquipment, payload, { success: `${values.code.toUpperCase()} aggiunta all'elenco` });
+      const res = run(createEquipment, payload, { success: `${values.code.toUpperCase()} aggiunto a Mezzi e attrezzature` });
       if (res.ok) {
         setOpen(false);
         router.push(`/attrezzature/${res.value}`);
@@ -115,13 +115,13 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
           <Field label="Nome / modello" required error={e.name?.message} htmlFor="eq-name">
             <Input id="eq-name" {...register("name")} aria-invalid={Boolean(e.name)} placeholder="Es. Miniescavatore 1,8 t" />
           </Field>
-          <Field label="Categoria">
+          <Field label="Categoria" htmlFor="eq-category">
             <Controller
               control={control}
               name="category"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as EquipmentCategory)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="eq-category" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(EQUIPMENT_CATEGORY) as EquipmentCategory[]).map((c) => <SelectItem key={c} value={c}>{EQUIPMENT_CATEGORY[c]}</SelectItem>)}
                   </SelectContent>
@@ -129,13 +129,13 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
               )}
             />
           </Field>
-          <Field label="Stato" error={e.status?.message} hint={!equipment ? "Con un cantiere iniziale lo stato diventa “In uso”." : undefined}>
+          <Field label="Stato" htmlFor="eq-status" error={e.status?.message} hint={!equipment ? "Con un cantiere iniziale lo stato diventa «In uso»." : undefined}>
             <Controller
               control={control}
               name="status"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as EquipmentStatus)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="eq-status" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(EQUIPMENT_STATUS) as EquipmentStatus[]).map((s) => <SelectItem key={s} value={s}>{EQUIPMENT_STATUS[s].label}</SelectItem>)}
                   </SelectContent>
@@ -154,13 +154,13 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
           </Field>
           {!equipment && (
             <>
-              <Field label="Cantiere iniziale" hint="Facoltativo">
+              <Field label="Cantiere iniziale" hint="Facoltativo" htmlFor="eq-site">
                 <Controller
                   control={control}
                   name="siteId"
                   render={({ field }) => (
                     <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                      <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="eq-site" className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>In deposito (nessun cantiere)</SelectItem>
                         {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
@@ -170,13 +170,13 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
                 />
               </Field>
               {siteId && (
-                <Field label="Responsabile">
+                <Field label="Responsabile" htmlFor="eq-responsible">
                   <Controller
                     control={control}
                     name="responsibleId"
                     render={({ field }) => (
                       <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectTrigger id="eq-responsible" className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value={NONE}>Nessuno</SelectItem>
                           {employees.map((x) => <SelectItem key={x.id} value={x.id}>{x.firstName} {x.lastName} · {x.jobTitle}</SelectItem>)}
@@ -194,7 +194,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="equipment-form">{equipment ? "Salva" : "Crea"}</Button>
+          <Button type="submit" form="equipment-form">{equipment ? "Salva modifiche" : "Aggiungi mezzo"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

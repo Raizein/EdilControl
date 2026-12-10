@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +40,7 @@ export function EquipmentAssignDialog({ equipment, trigger }: { equipment: Equip
     const res = run(
       assignEquipment,
       { id: equipment.id, siteId: target, responsibleId: target && responsibleId !== NONE ? responsibleId : null, note: note.trim() },
-      { success: target ? `${equipment.code} trasferita a ${db.sites.find((s) => s.id === target)?.name}` : `${equipment.code} rientrata in deposito` },
+      { success: target ? `${equipment.code}: ora è in ${db.sites.find((s) => s.id === target)?.name}` : `${equipment.code}: rientro in deposito registrato` },
     );
     if (res.ok) setOpen(false);
   };
@@ -66,13 +67,14 @@ export function EquipmentAssignDialog({ equipment, trigger }: { equipment: Equip
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
           {unavailable && (
-            <p className="rounded-md border border-warning/30 bg-warning-soft p-2.5 text-xs text-warning">
+            <p className="flex gap-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs text-warning">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
               L&apos;attrezzatura è in manutenzione o fuori servizio: può solo rientrare in deposito finché non torna disponibile.
             </p>
           )}
-          <Field label="Destinazione">
+          <Field label="Destinazione" htmlFor="eqa-site">
             <Select value={siteId} onValueChange={pickSite}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="eqa-site" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Deposito (nessun cantiere)</SelectItem>
                 {sites.map((s) => (
@@ -82,9 +84,9 @@ export function EquipmentAssignDialog({ equipment, trigger }: { equipment: Equip
             </Select>
           </Field>
           {siteId !== NONE && (
-            <Field label="Responsabile in cantiere">
+            <Field label="Responsabile in cantiere" htmlFor="eqa-responsible">
               <Select value={responsibleId} onValueChange={setResponsibleId}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="eqa-responsible" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Nessuno</SelectItem>
                   {employees.map((e) => (

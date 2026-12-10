@@ -15,7 +15,7 @@ export function IssueResolveDialog({ issue, trigger }: { issue: SiteIssue; trigg
   const [note, setNote] = useState("");
 
   const save = () => {
-    const res = run(resolveIssue, { id: issue.id, note }, { success: "Segnalazione chiusa" });
+    const res = run(resolveIssue, { id: issue.id, note }, { success: "Segnalazione risolta" });
     if (res.ok) setOpen(false);
   };
 
@@ -24,10 +24,10 @@ export function IssueResolveDialog({ issue, trigger }: { issue: SiteIssue; trigg
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Chiudi segnalazione</DialogTitle>
+          <DialogTitle>Segna come risolta</DialogTitle>
           <DialogDescription>{issue.title}</DialogDescription>
         </DialogHeader>
-        <Field label="Come è stata risolta?" required hint="Almeno 3 caratteri.">
+        <Field label="Come è stata risolta?" required hint="Scrivi almeno 3 caratteri.">
           <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Es. Sostituito il tubo danneggiato, area messa in sicurezza." />
         </Field>
         <DialogFooter>

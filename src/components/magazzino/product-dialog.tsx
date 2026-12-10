@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -11,8 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
-import { PRODUCT_CATEGORY, UNIT } from "@/config/labels";
+import { PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
 import { productSchema, type ProductInput } from "@/lib/validation/schemas";
+import { precisionHint, quantityInputProps } from "@/lib/domain/quantity";
 import { createProduct, updateProduct } from "@/features/inventory/service";
 import { useActions, useDb } from "@/store/hooks";
 import type { Product, ProductCategory, Unit } from "@/types/domain";
@@ -28,7 +29,7 @@ function toInput(p?: Product): ProductInput {
       description: p.description,
       unit: p.unit,
       minStock: p.minStock,
-      unitCost: p.unitCost,
+      unitCost: p.unitCost ?? Number.NaN,
       supplierId: p.supplierId,
       location: p.location,
       active: p.active,
@@ -59,6 +60,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
   const form = useForm<ProductInput>({ resolver: zodResolver(productSchema), defaultValues: toInput(product) });
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
+  const unit = useWatch({ control, name: "unit" });
 
   const onSubmit = handleSubmit((values) => {
     if (product) {
@@ -88,7 +90,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
           <DialogDescription>La giacenza non si inserisce qui: si ricava dai movimenti di magazzino (carichi, scarichi, rettifiche).</DialogDescription>
         </DialogHeader>
         <form id="product-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Codice (SKU)" required error={e.sku?.message} htmlFor="p-sku">
+          <Field label="Codice articolo" required error={e.sku?.message} htmlFor="p-sku">
             <Input id="p-sku" className="uppercase" {...register("sku")} aria-invalid={Boolean(e.sku)} placeholder="Es. CEM-004" />
           </Field>
           <Field label="Categoria" required>
@@ -108,7 +110,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
           <Field label="Nome" required error={e.name?.message} htmlFor="p-name" className="sm:col-span-2">
             <Input id="p-name" {...register("name")} aria-invalid={Boolean(e.name)} />
           </Field>
-          <Field label="Unità di misura" required hint={hasMovements ? "Bloccata: esistono movimenti registrati." : undefined}>
+          <Field label="Unità di misura" required hint={hasMovements ? "Non modificabile: il prodotto ha già movimenti registrati." : undefined}>
             <Controller
               control={control}
               name="unit"
@@ -137,13 +139,13 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
               )}
             />
           </Field>
-          <Field label="Scorta minima" required error={e.minStock?.message} htmlFor="p-min" hint="Sotto questa soglia (giacenza totale) scatta l'avviso.">
-            <Input id="p-min" type="number" inputMode="decimal" min={0} step="any" {...register("minStock", { valueAsNumber: true })} aria-invalid={Boolean(e.minStock)} />
+          <Field label="Scorta minima" required error={e.minStock?.message} htmlFor="p-min" hint={`Sotto questa soglia (giacenza totale) scatta l'avviso. ${unit ? `${precisionHint(unit)}.` : ""}`.trim()}>
+            <Input id="p-min" type="number" {...quantityInputProps(unit)} min={0} {...register("minStock", { valueAsNumber: true })} aria-invalid={Boolean(e.minStock)} />
           </Field>
           <Field label="Costo unitario (€)" required error={e.unitCost?.message} htmlFor="p-cost" hint="Usato per valorizzare giacenze e consumi.">
             <Input id="p-cost" type="number" inputMode="decimal" min={0} step="0.01" {...register("unitCost", { valueAsNumber: true })} aria-invalid={Boolean(e.unitCost)} />
           </Field>
-          <Field label="Ubicazione" htmlFor="p-loc" hint="Es. Scaffale A3, area esterna">
+          <Field label={PRODUCT_LEGACY_LOCATION_LABEL} htmlFor="p-loc" hint="Testo libero storico, es. Scaffale A3, area esterna">
             <Input id="p-loc" {...register("location")} />
           </Field>
           <Field label="Stato">
@@ -158,7 +160,7 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
         </form>
         <DialogFooter>
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="product-form">{product ? "Salva" : "Crea prodotto"}</Button>
+          <Button type="submit" form="product-form">{product ? "Salva modifiche" : "Crea prodotto"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

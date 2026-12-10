@@ -11,44 +11,64 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared/page-header";
+import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { Field, FormSection } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
-import { AccessDenied } from "@/components/shared/misc";
-import { requestSchema, type RequestInput } from "@/lib/validation/schemas";
-import { createRequest } from "@/features/procurement/requests";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { AccessDenied, NotFoundState } from "@/components/shared/misc";
+import { requestFormSchema, type RequestInput } from "@/lib/validation/schemas";
+import { quantityInputProps } from "@/lib/domain/quantity";
+import { createRequest, updateRequest } from "@/features/procurement/requests";
+import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { useActions, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { PRIORITY, UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatQty } from "@/lib/utils/format";
 import type { Priority } from "@/types/domain";
 
-/** Nuova richiesta materiali (capocantiere / titolare). Non sposta materiale: lo farà la consegna. */
-export function NewRequestView() {
+/**
+ * Nuova richiesta materiali (capocantiere / titolare), oppure modifica di una richiesta
+ * ancora in attesa quando `requestId` è indicato. Non sposta materiale: lo farà la consegna.
+ */
+export function NewRequestView({ requestId }: { requestId?: string } = {}) {
   const db = useDb();
+  const editing = requestId ? db.materialRequests.find((r) => r.id === requestId) ?? null : null;
   const can = usePermission();
   const visible = useVisibleSiteIds();
   const router = useRouter();
   const params = useSearchParams();
   const { run } = useActions();
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
 
   const sites = db.sites.filter((s) => !s.deletedAt && ["pianificazione", "attivo", "in_ritardo", "sospeso"].includes(s.status) && (!visible || visible.has(s.id)));
   const requested = params.get("cantiere");
-  const [defaults] = useState<RequestInput>(() => ({
+  // Dal Magazzino («Richiedi materiale»): articolo e quantità proposta precompilati, da confermare.
+  const requestedProduct = params.get("prodotto");
+  const prefillProduct = requestedProduct && db.products.some((p) => p.id === requestedProduct && p.active) ? requestedProduct : "";
+  const prefillQty = Number(params.get("quantita"));
+  const [defaults] = useState<RequestInput>(() => editing ? {
+    siteId: editing.siteId,
+    neededBy: editing.neededBy,
+    priority: editing.priority,
+    items: editing.items.map((it) => ({ productId: it.productId, quantityRequested: it.quantityRequested, note: it.note })),
+    notes: editing.notes,
+  } : ({
     siteId: requested && sites.some((s) => s.id === requested) ? requested : sites[0]?.id ?? "",
     neededBy: toISODate(addDays(new Date(), 3)),
     priority: "media",
-    items: [{ productId: "", quantityRequested: Number.NaN, note: "" }],
+    items: [{ productId: prefillProduct, quantityRequested: prefillProduct && prefillQty > 0 ? prefillQty : Number.NaN, note: "" }],
     notes: "",
   }));
 
-  const form = useForm<RequestInput>({ resolver: zodResolver(requestSchema), defaultValues: defaults, mode: "onTouched" });
+  // Lo schema del modulo conosce l'unità dell'articolo scelto: precisione controllata come nel servizio.
+  const resolver = useMemo(() => zodResolver(requestFormSchema((id) => db.products.find((p) => p.id === id)?.unit)), [db.products]);
+  const form = useForm<RequestInput>({ resolver, defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, formState } = form;
   const e = formState.errors;
   const items = useFieldArray({ control, name: "items" });
   const watched = useWatch({ control, name: "items" });
 
+  if (requestId && !editing) return <NotFoundState what="Richiesta" backHref="/richieste" backLabel="Torna alle richieste" />;
+  if (editing && editing.status !== "in_attesa") return <AccessDenied message="Si possono modificare solo le richieste in attesa di approvazione." />;
   if (!can("requests.create")) return <AccessDenied message="Le richieste materiali sono create da capocantiere e titolare." />;
 
   const productOptions = db.products
@@ -56,13 +76,22 @@ export function NewRequestView() {
     .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · in magazzino ${formatQty(stockFromIndex(index, p.id), p.unit)}`, keywords: [p.sku] }));
 
   const onSubmit = handleSubmit((values) => {
+    if (editing) {
+      const res = run(updateRequest, { id: editing.id, values }, { success: "Richiesta aggiornata" });
+      if (res.ok) router.push(`/richieste/${editing.id}`);
+      return;
+    }
     const res = run(createRequest, values, { success: "Richiesta inviata al titolare" });
     if (res.ok) router.push(`/richieste/${res.value}`);
   });
 
   return (
     <>
-      <PageHeader back={{ href: "/richieste", label: "Richieste materiali" }} title="Nuova richiesta materiali" description="Il titolare riceve una notifica. Il materiale viene scaricato solo alla consegna effettiva." />
+      <PageHeader
+        back={editing ? { href: `/richieste/${editing.id}`, label: `Richiesta ${editing.number}` } : { href: "/richieste", label: "Richieste materiali" }}
+        title={editing ? `Modifica richiesta ${editing.number}` : "Nuova richiesta materiali"}
+        description={editing ? "Modificabile finché è in attesa di approvazione. Il cantiere resta invariato." : "Il titolare riceve una notifica. Il materiale viene scaricato solo alla consegna effettiva."}
+      />
       <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
         <FormSection title="Dati della richiesta">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -71,7 +100,7 @@ export function NewRequestView() {
                 control={control}
                 name="siteId"
                 render={({ field }) => (
-                  <Select value={field.value || undefined} onValueChange={field.onChange}>
+                  <Select value={field.value || undefined} onValueChange={field.onChange} disabled={Boolean(editing)}>
                     <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                     <SelectContent>
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
@@ -105,7 +134,7 @@ export function NewRequestView() {
             {items.fields.map((f, i) => {
               const product = db.products.find((p) => p.id === watched?.[i]?.productId);
               return (
-                <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-muted/20 p-3">
+                <li key={f.id} className="grid grid-cols-1 gap-2 rounded-md border bg-surface-subtle p-3">
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <Controller
@@ -115,7 +144,7 @@ export function NewRequestView() {
                           <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" invalid={Boolean(e.items?.[i]?.productId)} />
                         )}
                       />
-                      {e.items?.[i]?.productId && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.productId?.message}</p>}
+                      {e.items?.[i]?.productId && <p className="mt-1 text-xs text-danger">{e.items[i]?.productId?.message}</p>}
                     </div>
                     <Button type="button" variant="ghost" size="icon" onClick={() => items.remove(i)} disabled={items.fields.length === 1} aria-label="Rimuovi prodotto">
                       <Trash2 className="text-muted-foreground" />
@@ -124,10 +153,10 @@ export function NewRequestView() {
                   <div className="grid grid-cols-[8rem_1fr] gap-2">
                     <div>
                       <div className="relative">
-                        <Input type="number" inputMode="decimal" min={0} step="any" aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
+                        <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
                         {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                       </div>
-                      {e.items?.[i]?.quantityRequested && <p className="mt-1 text-[0.7rem] text-danger">{e.items[i]?.quantityRequested?.message}</p>}
+                      {e.items?.[i]?.quantityRequested && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantityRequested?.message}</p>}
                     </div>
                     <Input placeholder="Nota (facoltativa, es. lavorazione)" aria-label="Nota" maxLength={200} {...register(`items.${i}.note`)} />
                   </div>
@@ -148,12 +177,10 @@ export function NewRequestView() {
           <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Es. consegna in cantiere entro le 8, accesso dal cancello laterale" />
         </FormSection>
 
-        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t bg-white/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
-          <div className="flex gap-2 lg:justify-end">
-            <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
-            <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> Invia richiesta</Button>
-          </div>
-        </div>
+        <StickyActionBar className="lg:[&>div]:justify-end">
+          <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={() => router.back()}>Annulla</Button>
+          <Button type="submit" size="lg" className="flex-1 lg:flex-none" disabled={formState.isSubmitting || sites.length === 0}><Send /> {editing ? "Salva modifiche" : "Invia richiesta"}</Button>
+        </StickyActionBar>
       </form>
     </>
   );

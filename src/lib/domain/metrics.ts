@@ -1,7 +1,7 @@
 import { format, parseISO, startOfMonth, subMonths } from "date-fns";
 import { it } from "date-fns/locale";
 import type { AppNotification, DailyReport, DemoDatabase, DemoUser, ID, Site } from "@/types/domain";
-import { buildStockIndex, consumptionValue, inventoryValue, lowStockProducts } from "./inventory";
+import { consumptionValue, inventoryValue, lowStockProducts, stockIndexOf } from "./inventory";
 import { orderOpenValue } from "@/features/procurement/orders";
 import { inPeriod, isPastDate, type PeriodKey } from "@/lib/utils/dates";
 
@@ -105,7 +105,7 @@ export function siteCosts(db: DemoDatabase, siteId: ID, period: PeriodKey = "tut
 
 export function companyKpis(db: DemoDatabase, period: PeriodKey, now = new Date()) {
   const liveSites = db.sites.filter((s) => !s.deletedAt);
-  const index = buildStockIndex(db.movements);
+  const index = stockIndexOf(db);
   const consumption = db.movements
     .filter((m) => inPeriod(m.occurredAt, period, now))
     .reduce((s, m) => s + consumptionValue(m), 0);
@@ -132,8 +132,17 @@ export interface SiteAlert {
   severity: "alta" | "media";
 }
 
-/** Cantieri con criticità: ritardo, budget, attività bloccate o scadute, segnalazioni aperte. */
-export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID> | null): SiteAlert[] {
+export interface SiteAlertOptions {
+  /**
+   * Includere i motivi economici (budget) nei motivi e nel calcolo della gravità.
+   * Va passato `false` per chi non ha il permesso `costs.view`. Predefinito: `true`.
+   */
+  includeBudget?: boolean;
+}
+
+/** Cantieri con criticità: ritardo, budget, attività bloccate o in ritardo, segnalazioni aperte. */
+export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID> | null, options: SiteAlertOptions = {}): SiteAlert[] {
+  const includeBudget = options.includeBudget ?? true;
   const out: SiteAlert[] = [];
   for (const site of db.sites) {
     if (site.deletedAt || site.status === "archiviato") continue;
@@ -141,21 +150,23 @@ export function siteAlerts(db: DemoDatabase, now = new Date(), siteIds?: Set<ID>
     const reasons: string[] = [];
     let severity: SiteAlert["severity"] = "media";
     if (isSiteLate(site, now)) {
-      reasons.push("Oltre la data di fine prevista");
+      reasons.push("Fine lavori prevista superata");
       severity = "alta";
     }
-    const costs = siteCosts(db, site.id, "tutto", now);
-    if (costs.budget > 0 && costs.budgetUsedPct >= 100) {
-      reasons.push(`Budget superato (${Math.round(costs.budgetUsedPct)}%)`);
-      severity = "alta";
-    } else if (costs.budget > 0 && costs.budgetUsedPct >= 90) {
-      reasons.push(`Budget utilizzato al ${Math.round(costs.budgetUsedPct)}%`);
+    if (includeBudget) {
+      const costs = siteCosts(db, site.id, "tutto", now);
+      if (costs.budget > 0 && costs.budgetUsedPct >= 100) {
+        reasons.push(`Budget superato (${Math.round(costs.budgetUsedPct)}%)`);
+        severity = "alta";
+      } else if (costs.budget > 0 && costs.budgetUsedPct >= 90) {
+        reasons.push(`Budget utilizzato al ${Math.round(costs.budgetUsedPct)}%`);
+      }
     }
     const acts = db.activities.filter((a) => a.siteId === site.id);
     const blocked = acts.filter((a) => a.status === "bloccata").length;
     const overdue = acts.filter((a) => a.status !== "completata" && isPastDate(a.dueDate, now)).length;
     if (blocked) reasons.push(`${blocked} ${blocked === 1 ? "attività bloccata" : "attività bloccate"}`);
-    if (overdue) reasons.push(`${overdue} ${overdue === 1 ? "attività scaduta" : "attività scadute"}`);
+    if (overdue) reasons.push(`${overdue} attività in ritardo`);
     const openIssues = db.issues.filter((i) => i.siteId === site.id && i.status === "aperta");
     if (openIssues.length) {
       reasons.push(`${openIssues.length} ${openIssues.length === 1 ? "segnalazione aperta" : "segnalazioni aperte"}`);

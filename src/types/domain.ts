@@ -61,8 +61,8 @@ export interface Employee {
   status: EmployeeStatus;
   hireDate: ISODate;
   skills: string[];
-  /** Costo orario aziendale stimato, usato solo per stime di manodopera. */
-  hourlyCost: number;
+  /** Costo orario aziendale stimato, usato solo per stime di manodopera. `null` = non visibile per il ruolo. */
+  hourlyCost: number | null;
   notes: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -218,11 +218,85 @@ export interface DailyReport {
   incident: ReportIncident;
   notes: string;
   photoIds: ID[];
+  /**
+   * Registrazioni degli operai (confermate) usate per compilare il rapportino.
+   * Il riferimento impedisce di importare due volte la stessa registrazione.
+   */
+  workEntryIds?: ID[];
   status: ReportStatus;
   rejectionReason: string;
   submittedAt: ISODateTime | null;
   reviewedAt: ISODateTime | null;
   reviewedBy: ID | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Lavori registrati dagli operai
+// ---------------------------------------------------------------------------
+
+/**
+ * Stato di verifica di una registrazione dell'operaio.
+ * - `da_verificare`: inviata, in attesa del capocantiere;
+ * - `verificato`: confermata (può essere usata nel rapportino);
+ * - `da_correggere`: il capocantiere ha chiesto una correzione all'operaio.
+ */
+export type WorkEntryStatus = "da_verificare" | "verificato" | "da_correggere";
+
+export type WorkEntryReviewAction = "inviata" | "vista" | "confermata" | "correzione_richiesta" | "corretta" | "usata_nel_rapportino" | "scollegata_dal_rapportino";
+
+export interface WorkEntryReview {
+  at: ISODateTime;
+  userId: ID;
+  action: WorkEntryReviewAction;
+  note: string;
+}
+
+export interface WorkEntryMaterial {
+  id: ID;
+  productId: ID;
+  quantity: number;
+}
+
+/**
+ * Lavoro registrato dall'operaio ("Registra lavoro").
+ * È una dichiarazione da verificare: NON genera movimenti di magazzino né ore contabilizzate.
+ * Consumi e ore diventano ufficiali solo tramite il rapportino giornaliero.
+ */
+export interface WorkEntry {
+  id: ID;
+  number: string;
+  siteId: ID;
+  activityId: ID;
+  /** Dipendente che ha svolto il lavoro. */
+  employeeId: ID;
+  /** Utente che ha inviato la registrazione. */
+  authorId: ID;
+  date: ISODate;
+  description: string;
+  hours: number;
+  progressBefore: number;
+  progressAfter: number;
+  materials: WorkEntryMaterial[];
+  /** Magazzino da cui l'operaio dichiara di aver preso il materiale. */
+  warehouseId: ID | null;
+  photoIds: ID[];
+  /** Note, problemi o imprevisti. */
+  notes: string;
+  status: WorkEntryStatus;
+  /** Motivo dell'ultima richiesta di correzione. */
+  correctionReason: string;
+  /** Prima apertura da parte di chi verifica ("In verifica" per l'operaio). */
+  viewedAt: ISODateTime | null;
+  viewedBy: ID | null;
+  reviewedAt: ISODateTime | null;
+  reviewedBy: ID | null;
+  /** Rapportino in cui la registrazione è stata usata (al massimo uno). */
+  reportId: ID | null;
+  reviews: WorkEntryReview[];
+  /** Chiave dell'invio: un secondo invio con la stessa chiave non registra nulla. */
+  operationKey: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
@@ -274,12 +348,58 @@ export type Unit =
   | "m3"
   | "conf";
 
+/**
+ * Tipo di magazzino (dalla versione 3 dello schema demo).
+ * - permanenti: `principale`, `deposito` (ricevono carichi, acquisti e resi);
+ * - temporanei: `furgone`, `squadra`, `cantiere` (ricevono materiale solo per affidamento
+ *   e lo restituiscono con un rientro; hanno sempre un responsabile).
+ */
+export type WarehouseKind = "principale" | "deposito" | "furgone" | "squadra" | "cantiere";
+
 export interface Warehouse {
   id: ID;
   name: string;
   code: string;
   address: string;
+  /** Compatibilità con lo schema SQL e le viste esistenti: vero solo per il tipo `principale`. */
   isMain: boolean;
+  kind: WarehouseKind;
+  /** Falso dopo la chiusura (possibile solo a giacenza zero). */
+  active: boolean;
+  closedAt: ISODateTime | null;
+  createdAt: ISODateTime;
+  /** Dipendente responsabile: obbligatorio per i magazzini temporanei. */
+  responsibleEmployeeId: ID | null;
+  /** Targa, solo per i furgoni: maiuscolo e senza spazi. */
+  plate: string | null;
+  /** Cantiere servito: obbligatorio per il tipo `cantiere` (un solo magazzino aperto per cantiere). */
+  siteId: ID | null;
+  /** Mezzo collegato in Mezzi e attrezzature (categoria veicoli), facoltativo. */
+  equipmentId: ID | null;
+}
+
+/**
+ * Ubicazione fisica dentro un magazzino (es. «Scaffale A» → «A1»). Al massimo due livelli:
+ * una sotto-ubicazione ha come padre un'ubicazione di primo livello dello stesso magazzino.
+ * Il nome è unico tra le ubicazioni con lo stesso padre (senza distinzione tra maiuscole e minuscole).
+ */
+export interface WarehouseLocation {
+  id: ID;
+  warehouseId: ID;
+  parentId: ID | null;
+  name: string;
+  active: boolean;
+  createdAt: ISODateTime;
+}
+
+/**
+ * Dove si trova un articolo in un magazzino: al massimo una riga per coppia (prodotto, magazzino).
+ * Non è una giacenza: la giacenza resta per magazzino ed è calcolata dai movimenti.
+ */
+export interface ProductLocation {
+  productId: ID;
+  warehouseId: ID;
+  locationId: ID;
 }
 
 /** Prodotto a catalogo. La giacenza NON è memorizzata: si deriva dai movimenti. */
@@ -291,8 +411,10 @@ export interface Product {
   description: string;
   unit: Unit;
   minStock: number;
-  unitCost: number;
+  /** `null` = non visibile per il ruolo (in modalità Supabase solo il titolare legge i costi). */
+  unitCost: number | null;
   supplierId: ID | null;
+  /** Testo libero storico («Nota ubicazione (vecchia)»). Le ubicazioni vere sono in `ProductLocation`. */
   location: string;
   active: boolean;
   createdAt: ISODateTime;
@@ -306,7 +428,11 @@ export type MovementType =
   | "reso_cantiere"
   | "trasferimento"
   | "rettifica"
-  | "reso_fornitore";
+  | "reso_fornitore"
+  /** Da un magazzino permanente a uno temporaneo (furgone, squadra, cantiere). */
+  | "affidamento"
+  /** Da un magazzino temporaneo a uno permanente. */
+  | "rientro";
 
 export type MovementSourceType =
   | "seed"
@@ -314,7 +440,9 @@ export type MovementSourceType =
   | "rapportino"
   | "consumo"
   | "richiesta"
-  | "ordine";
+  | "ordine"
+  /** Riga di un'operazione di magazzino (`StockOperation`). */
+  | "operazione";
 
 /**
  * Movimento di magazzino. La quantità è sempre positiva: il segno è dato da
@@ -333,11 +461,64 @@ export interface StockMovement {
   supplierId: ID | null;
   reason: string;
   documentRef: string;
-  unitCost: number;
+  /** `null` = non visibile per il ruolo (in modalità Supabase solo il titolare legge i costi). */
+  unitCost: number | null;
   sourceType: MovementSourceType;
   sourceId: ID | null;
   /** Chiave di idempotenza: due operazioni con la stessa chiave non vengono applicate due volte. */
   operationKey: string;
+  /**
+   * Operazione di magazzino di cui il movimento è una riga. Assente nei movimenti registrati
+   * prima della versione 3 (la migrazione non modifica i movimenti): leggilo come `null`.
+   */
+  operationId?: ID | null;
+  /** Dipendente a cui il materiale è affidato o che lo ha usato. Assente prima della versione 3. */
+  employeeId?: ID | null;
+  createdAt: ISODateTime;
+}
+
+/**
+ * Tipo di operazione di magazzino e movimento che genera (non esiste una «uscita» generica):
+ * carico → carico_iniziale · acquisto → acquisto · trasferimento → trasferimento ·
+ * affidamento → affidamento · rientro → rientro · consumo → scarico_cantiere ·
+ * rettifica → rettifica · reso_fornitore → reso_fornitore · reso_cantiere → reso_cantiere.
+ */
+export type StockOperationKind =
+  | "carico"
+  | "acquisto"
+  | "trasferimento"
+  | "affidamento"
+  | "rientro"
+  | "consumo"
+  | "rettifica"
+  | "reso_fornitore"
+  | "reso_cantiere";
+
+/**
+ * Testata di un'operazione di magazzino con più righe. Ogni riga è un `StockMovement` con
+ * `operationId` = id dell'operazione: l'operazione si registra tutta o per niente.
+ */
+export interface StockOperation {
+  id: ID;
+  /** Numero progressivo per anno: MOV-2026-001. */
+  number: string;
+  kind: StockOperationKind;
+  fromWarehouseId: ID | null;
+  toWarehouseId: ID | null;
+  siteId: ID | null;
+  supplierId: ID | null;
+  /** A chi è affidato il materiale (affidamento) o chi lo ha usato (consumo). */
+  employeeId: ID | null;
+  /** Targa del furgone coinvolto al momento dell'operazione. */
+  plateSnapshot: string | null;
+  note: string;
+  /** Motivo (obbligatorio per la rettifica). */
+  reason: string;
+  documentRef: string;
+  userId: ID;
+  /** Chiave di idempotenza dell'operazione; le righe usano chiavi derivate da questa. */
+  operationKey: string;
+  occurredAt: ISODateTime;
   createdAt: ISODateTime;
 }
 
@@ -352,7 +533,9 @@ export type RequestStatus =
   | "in_ordine"
   | "parzialmente_consegnata"
   | "consegnata"
-  | "annullata";
+  | "annullata"
+  /** Solo modello demo locale: residuo chiuso senza consegna completa (lo schema SQL non lo prevede ancora). */
+  | "chiusa";
 
 export interface MaterialRequestItem {
   id: ID;
@@ -361,6 +544,22 @@ export interface MaterialRequestItem {
   quantityApproved: number | null;
   quantityDelivered: number;
   note: string;
+  /** Quantità approvata che non verrà più consegnata perché il residuo è stato chiuso. Solo modello demo locale. */
+  quantityClosed?: number;
+}
+
+/**
+ * Chiusura esplicita del residuo di righe parzialmente consegnate o ricevute.
+ * Non muove materiale: registra chi ha chiuso, quando, perché e quanto è stato chiuso per riga.
+ * Solo modello demo locale (lo schema SQL non lo prevede ancora).
+ */
+export interface ResidualClosure {
+  /** Chiave dell'operazione: un secondo invio con la stessa chiave non chiude nulla di nuovo. */
+  id: ID;
+  date: ISODateTime;
+  userId: ID;
+  reason: string;
+  lines: { itemId: ID; quantity: number }[];
 }
 
 export interface RequestDelivery {
@@ -392,6 +591,8 @@ export interface MaterialRequest {
   rejectionReason: string;
   purchaseOrderId: ID | null;
   deliveries: RequestDelivery[];
+  /** Residui chiusi senza consegna. Solo modello demo locale. */
+  closures?: ResidualClosure[];
   history: RequestEvent[];
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -423,7 +624,9 @@ export type OrderStatus =
   | "confermato"
   | "parzialmente_consegnato"
   | "consegnato"
-  | "annullato";
+  | "annullato"
+  /** Solo modello demo locale: residuo chiuso senza ricevimento completo (lo schema SQL non lo prevede ancora). */
+  | "chiuso";
 
 export interface PurchaseOrderItem {
   id: ID;
@@ -431,6 +634,8 @@ export interface PurchaseOrderItem {
   quantity: number;
   unitPrice: number;
   quantityReceived: number;
+  /** Quantità ordinata che non verrà più ricevuta perché il residuo è stato chiuso. Solo modello demo locale. */
+  quantityClosed?: number;
 }
 
 export interface OrderDelivery {
@@ -455,6 +660,8 @@ export interface PurchaseOrder {
   items: PurchaseOrderItem[];
   notes: string;
   deliveries: OrderDelivery[];
+  /** Residui chiusi senza ricevimento. Solo modello demo locale. */
+  closures?: ResidualClosure[];
   history: RequestEvent[];
   createdBy: ID;
   createdAt: ISODateTime;
@@ -574,7 +781,8 @@ export type NotificationType =
   | "attivita_ritardo"
   | "consegna_prevista"
   | "documento_scadenza"
-  | "segnalazione";
+  | "segnalazione"
+  | "lavoro_registrato";
 
 export interface AppNotification {
   id: ID;
@@ -616,10 +824,18 @@ export interface DemoDatabase {
   issues: SiteIssue[];
   activities: Activity[];
   dailyReports: DailyReport[];
+  /** Lavori registrati dagli operai (dalla versione 2 dello schema demo). */
+  workEntries: WorkEntry[];
   photos: PhotoRecord[];
   warehouses: Warehouse[];
+  /** Ubicazioni dei magazzini (dalla versione 3). */
+  locations: WarehouseLocation[];
+  /** Ubicazione di ogni articolo per magazzino (dalla versione 3). */
+  productLocations: ProductLocation[];
   products: Product[];
   movements: StockMovement[];
+  /** Testate delle operazioni di magazzino (dalla versione 3). */
+  stockOperations: StockOperation[];
   materialRequests: MaterialRequest[];
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];
@@ -631,6 +847,18 @@ export interface DemoDatabase {
   auditLogs: AuditLog[];
   /** Contatori per la numerazione progressiva dei documenti. */
   counters: Record<string, number>;
+  /**
+   * Giacenze calcolate dal server (`stock_levels()`), per i magazzini visibili all'utente. Presenti solo in
+   * modalità Supabase: quando ci sono, le giacenze si leggono da qui e non si ricalcolano dai movimenti ricevuti
+   * (che per chi non è titolare sono solo una parte).
+   */
+  stockLevels?: StockLevel[];
+}
+
+export interface StockLevel {
+  productId: ID;
+  warehouseId: ID;
+  quantity: number;
 }
 
 export type CollectionKey = {

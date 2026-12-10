@@ -9,6 +9,7 @@
  * Limiti: PGlite non è Supabase. Lo stub di `auth.uid()` legge
  * `request.jwt.claim.sub`; Storage, PostgREST e Auth reali non sono coinvolti.
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -45,6 +46,7 @@ function check(name: string, ok: boolean, detail = "") {
 
 async function main() {
   const db = await createSupabaseLikeDb();
+  await db.exec(SUPABASE_DEFAULT_GRANTS);
 
   for (const f of migrationFiles()) {
     try {
@@ -55,7 +57,6 @@ async function main() {
       throw e;
     }
   }
-  await db.exec(SUPABASE_DEFAULT_GRANTS);
   try {
     await db.exec(readFileSync(join(root, "supabase", "seed.sql"), "utf8"));
     check("seed.sql caricato", true);
@@ -145,8 +146,8 @@ async function main() {
   check("consumo 5 sacchi → giacenza -5 esatti", before - after === 5, `${before} → ${after}`);
   await as("luca");
   const over = await fails(`select public.register_stock_movement(jsonb_build_object('product_id', id, 'quantity', 100000, 'type', 'scarico_cantiere',
-                                   'from_warehouse_id', $1::text, 'site_id', $2::text, 'operation_key', 'over-1')) from products where sku = 'CEM-001'`, [WH_CENTRAL, SITE_VILLA]);
-  check("scarico oltre giacenza bloccato", over !== null && /Giacenza insufficiente/.test(over), over ?? "nessun errore");
+                                   'from_warehouse_id', $1::text, 'site_id', $2::text, 'operation_key', $3::text)) from products where sku = 'CEM-001'`, [WH_CENTRAL, SITE_VILLA, randomUUID()]);
+  check("scarico oltre giacenza bloccato (EC_GIACENZA)", over !== null && /^EC_GIACENZA: giacenza insufficiente/.test(over), over ?? "nessun errore");
   check(
     "materiale già scaricato non modificabile",
     (await one<{ n: number }>(`with u as (update daily_report_materials set quantity = 1 where report_id = $1 returning 1) select count(*)::int as n from u`, [rep!.id]))!.n === 0,
@@ -159,14 +160,15 @@ async function main() {
   check("vede solo il proprio cantiere", gSites!.n === 1, String(gSites!.n));
   const gReports = await one<{ n: number }>("select count(*)::int as n from daily_reports");
   check("non vede i rapportini", gReports!.n === 0, String(gReports!.n));
+  // Pacchetto 2: l'operaio non scarica dal magazzino via RPC (dichiara i materiali; consuma solo dai suoi temporanei).
   const gOk = await fails(`select public.register_stock_movement(jsonb_build_object('product_id', id, 'quantity', 1, 'type', 'scarico_cantiere',
-                                  'from_warehouse_id', $1::text, 'site_id', $2::text, 'operation_key', 'op-g-1')) from products where sku = 'CEM-001'`, [WH_CENTRAL, SITE_VILLA]);
-  check("registra un consumo sul proprio cantiere", gOk === null, gOk ?? "");
+                                  'from_warehouse_id', $1::text, 'site_id', $2::text, 'operation_key', $3::text)) from products where sku = 'CEM-001'`, [WH_CENTRAL, SITE_VILLA, randomUUID()]);
+  check("non scarica dal magazzino via RPC, nemmeno sul proprio cantiere (EC_PERMESSO)", gOk !== null && /^EC_PERMESSO/.test(gOk), gOk ?? "eseguito");
   const gKo = await fails(`select public.register_stock_movement(jsonb_build_object('product_id', id, 'quantity', 1, 'type', 'scarico_cantiere',
-                                  'from_warehouse_id', $1::text, 'site_id', $2::text, 'operation_key', 'op-g-2')) from products where sku = 'CEM-001'`, [WH_CENTRAL, SITE_CONDOMINIO]);
+                                  'from_warehouse_id', $1::text, 'site_id', $2::text, 'operation_key', $3::text)) from products where sku = 'CEM-001'`, [WH_CENTRAL, SITE_CONDOMINIO, randomUUID()]);
   check("non può scaricare su altri cantieri", gKo !== null);
   const gCarico = await fails(`select public.register_stock_movement(jsonb_build_object('product_id', id, 'quantity', 10, 'type', 'carico_iniziale',
-                                  'to_warehouse_id', $1::text, 'operation_key', 'op-g-3')) from products where sku = 'CEM-001'`, [WH_CENTRAL]);
+                                  'to_warehouse_id', $1::text, 'operation_key', $2::text)) from products where sku = 'CEM-001'`, [WH_CENTRAL, randomUUID()]);
   check("non può caricare il magazzino", gCarico !== null);
 
   // --- Titolare: richieste, ordini, idempotenza ------------------------------------
@@ -188,8 +190,9 @@ async function main() {
   check("approvazione richiesta: nessun movimento", movAfterApprove === movBefore, `${movBefore} → ${movAfterApprove}`);
   await as("admin");
   const lines = JSON.stringify([{ item_id: item!.id, quantity: 4 }]);
-  const d1 = await one<{ n: number }>("select public.deliver_material_request($1, $2, $3::jsonb, 'prima consegna', 'op-del-1') as n", [req!.id, WH_CENTRAL, lines]);
-  const d2 = await one<{ n: number }>("select public.deliver_material_request($1, $2, $3::jsonb, 'prima consegna', 'op-del-1') as n", [req!.id, WH_CENTRAL, lines]);
+  const deliveryKey = randomUUID();
+  const d1 = await one<{ n: number }>("select public.deliver_material_request($1, $2, $3::jsonb, 'prima consegna', $4) as n", [req!.id, WH_CENTRAL, lines, deliveryKey]);
+  const d2 = await one<{ n: number }>("select public.deliver_material_request($1, $2, $3::jsonb, 'prima consegna', $4) as n", [req!.id, WH_CENTRAL, lines, deliveryKey]);
   await db.exec("reset role");
   const movAfterDeliver = (await one<{ n: number }>("select count(*)::int as n from stock_movements"))!.n;
   check("consegna: esattamente 1 movimento, ripetizione ignorata", d1!.n === 1 && d2!.n === 0 && movAfterDeliver === movBefore + 1, `${d1!.n}/${d2!.n}, +${movAfterDeliver - movBefore}`);
@@ -228,10 +231,659 @@ async function main() {
   const crossRpc = await fails("select public.submit_daily_report($1)", [rep!.id]);
   check("altra organizzazione: RPC su dati altrui rifiutata", crossRpc !== null);
 
+  await hardeningChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id });
+  await ledgerChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id, deliveryKey });
+
   await db.exec("reset role");
   await db.close();
   console.log(`\n${passed} controlli superati, ${failed} falliti`);
   if (failed > 0) process.exit(1);
+}
+
+// =============================================================================
+// Migrazione 0004 (messa in sicurezza): permessi negati e funzioni legittime
+// =============================================================================
+type Ctx = {
+  db: Awaited<ReturnType<typeof createSupabaseLikeDb>>;
+  one: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T | undefined>;
+  as: (who: keyof typeof USERS | null) => Promise<void>;
+  fails: (sql: string, params?: unknown[]) => Promise<string | null>;
+  stockCem: () => Promise<number>;
+  reportId: string;
+  requestId: string;
+  itemId: string;
+};
+
+const ORG_B = "b0000000-0000-4000-8000-000000000001";
+const ORG_B_ADMIN = "b0000000-0000-4000-8000-0000000000aa";
+
+async function hardeningChecks({ db, one, as, fails, stockCem, reportId, requestId, itemId }: Ctx) {
+  /** Righe toccate da un UPDATE/DELETE (0 = bloccato dalla RLS); errore → -1. */
+  const touched = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await one<{ n: number }>(`with u as (${sql} returning 1) select count(*)::int as n from u`, params))!.n;
+    } catch {
+      return -1;
+    }
+  };
+  const denied = (n: number) => n <= 0;
+
+  await db.exec("reset role");
+  const lucaOtherSite = (await one<{ id: string }>(
+    `select s.id from sites s join profiles p on p.employee_id = s.foreman_id
+     where p.id = $1 and s.id <> $2 order by s.code limit 1`, [USERS.luca.profile, SITE_VILLA]))!.id;
+  const productCem = (await one<{ id: string }>("select id from products where sku = 'CEM-001'"))!.id;
+  const employeeA = "de000000-0002-4000-8000-000000000003";
+  const orderA = (await one<{ id: string }>("select id from purchase_orders where organization_id = $1 limit 1", [ORG]))!.id;
+  const notificationA = (await one<{ id: string }>("select id from notifications where organization_id = $1 limit 1", [ORG]))!.id;
+
+  // --- Privilegi ed esecuzione delle funzioni ------------------------------------
+  console.log("\nPrivilegi e funzioni riservate");
+  await db.query("select set_config('request.jwt.claim.sub', '', false)");
+  await db.exec("set role anon");
+  check("anon: nessun accesso alle tabelle", (await fails("select count(*) from sites")) !== null);
+  check("anon: RPC non eseguibili", (await fails("select public.register_stock_movement('{}'::jsonb)")) !== null);
+  check("anon: funzioni di contesto non eseguibili", (await fails("select public.auth_org_id()")) !== null);
+  await as("luca");
+  check("authenticated: funzione interna _post_movement non eseguibile",
+    (await fails("select public._post_movement($1, '{}'::jsonb)", [ORG])) !== null);
+  check("authenticated: document_counters inaccessibile", (await fails("select count(*) from document_counters")) !== null);
+  check("authenticated: audit non scrivibile", (await fails(
+    "insert into audit_logs (organization_id, action, entity_type) values ($1, 'x', 'y')", [ORG])) !== null);
+  const lucaReview = await fails("select public.review_daily_report($1, 'approva')", [reportId]);
+  check("capocantiere: review_daily_report riservata al titolare", lucaReview !== null && /titolare/.test(lucaReview), lucaReview ?? "eseguita");
+  check("capocantiere: deliver_material_request riservata al titolare",
+    (await fails("select public.deliver_material_request($1, $2, '[]'::jsonb, '', $3)", [requestId, WH_CENTRAL, randomUUID()])) !== null);
+  check("capocantiere: non può cancellare l'organizzazione", denied(await touched("delete from organizations where id = $1", [ORG])));
+
+  // --- Righe delle richieste materiali (D1) --------------------------------------
+  console.log("\nRichieste materiali: righe (D1)");
+  await as("admin");
+  const reqA = (await one<{ id: string }>(
+    `insert into material_requests (organization_id, site_id, requester_id, needed_by) values ($1, $2, $3, current_date + 5) returning id`,
+    [ORG, SITE_VILLA, USERS.admin.profile]))!.id;
+  const itemA = (await one<{ id: string }>(
+    `insert into material_request_items (request_id, organization_id, product_id, quantity_requested) values ($1, $2, $3, 8) returning id`,
+    [reqA, ORG, productCem]))!.id;
+  await as("giuseppe");
+  check("operaio: non modifica la quantità approvata", denied(await touched("update material_request_items set quantity_approved = 999 where id = $1", [itemA])));
+  check("operaio: non modifica la quantità consegnata", denied(await touched("update material_request_items set quantity_delivered = 8 where id = $1", [itemA])));
+  check("operaio: non aggiunge righe alle richieste", (await fails(
+    "insert into material_request_items (request_id, organization_id, product_id, quantity_requested) values ($1, $2, $3, 1)", [reqA, ORG, productCem])) !== null);
+
+  await as("luca");
+  const reqL = await one<{ id: string; number: string }>(
+    `insert into material_requests (organization_id, site_id, requester_id, needed_by, number) values ($1, $2, $3, current_date + 4, 'FALSO-1') returning id, number`,
+    [ORG, SITE_VILLA, USERS.luca.profile]);
+  check("capocantiere: crea una richiesta sul proprio cantiere (numero assegnato dal sistema)", /^RIC-\d{4}-\d{3}$/.test(reqL!.number), reqL!.number);
+  const itemL = (await one<{ id: string }>(
+    `insert into material_request_items (request_id, organization_id, product_id, quantity_requested) values ($1, $2, $3, 6) returning id`,
+    [reqL!.id, ORG, productCem]))!.id;
+  check("capocantiere: modifica la quantità richiesta della propria richiesta", (await touched("update material_request_items set quantity_requested = 7 where id = $1", [itemL])) === 1);
+  check("capocantiere: non approva quantità", (await fails("update material_request_items set quantity_approved = 7 where id = $1", [itemL])) !== null);
+  check("capocantiere: non registra consegne", (await fails("update material_request_items set quantity_delivered = 7 where id = $1", [itemL])) !== null);
+  check("capocantiere: non inserisce righe già consegnate", (await fails(
+    "insert into material_request_items (request_id, organization_id, product_id, quantity_requested, quantity_delivered) values ($1, $2, $3, 5, 5)",
+    [reqL!.id, ORG, productCem])) !== null);
+  check("capocantiere: non tocca righe di richieste altrui", denied(await touched("update material_request_items set quantity_requested = 1 where id = $1", [itemA])));
+  await as("admin");
+  check("titolare: righe di una richiesta già in consegna bloccate", denied(await touched("update material_request_items set quantity_requested = 1 where id = $1", [itemId])));
+  check("titolare: quantità consegnata solo dalla consegna", (await fails("update material_request_items set quantity_delivered = 1 where id = $1", [itemA])) !== null);
+
+  // --- Testata delle richieste (D2) ---------------------------------------------
+  console.log("\nRichieste materiali: testata (D2)");
+  await as("luca");
+  check("richiedente: non cambia il cantiere", (await fails("update material_requests set site_id = $2 where id = $1", [reqL!.id, lucaOtherSite])) !== null);
+  check("richiedente: non cambia il richiedente", (await fails("update material_requests set requester_id = $2 where id = $1", [reqL!.id, USERS.andrea.profile])) !== null);
+  check("richiedente: non approva da sé", (await fails("update material_requests set status = 'approvata' where id = $1", [reqL!.id])) !== null);
+  check("richiedente: non collega ordini", (await fails(
+    "update material_requests set purchase_order_id = $2 where id = $1", [reqL!.id, orderA])) !== null);
+  check("richiedente: modifica note e scadenza", (await touched("update material_requests set notes = 'urgente', needed_by = current_date + 2 where id = $1", [reqL!.id])) === 1);
+  await as("andrea");
+  check("altro capocantiere: non modifica richieste di cantieri non assegnati",
+    denied(await touched("update material_requests set notes = 'x' where id = $1", [reqL!.id])) && denied(await touched("update material_requests set notes = 'x' where id = $1", [reqA])));
+  await as("admin");
+  check("titolare: non imposta 'consegnata' senza consegna", (await fails("update material_requests set status = 'consegnata' where id = $1", [reqA])) !== null);
+  check("titolare: approva una richiesta", (await touched("update material_requests set status = 'approvata' where id = $1", [reqA])) === 1);
+  check("titolare: approva le quantità", (await touched("update material_request_items set quantity_approved = 8 where id = $1", [itemA])) === 1);
+  await as("luca");
+  check("richiedente: annulla la propria richiesta in attesa", (await touched("update material_requests set status = 'annullata' where id = $1", [reqL!.id])) === 1);
+  check("richiesta annullata: non più modificabile", denied(await touched("update material_requests set notes = 'y' where id = $1", [reqL!.id])));
+
+  // --- Segnalazioni (D3) -----------------------------------------------------------
+  console.log("\nSegnalazioni di cantiere (D3)");
+  await as("admin");
+  const issueC = (await one<{ id: string }>(
+    `insert into site_issues (organization_id, site_id, title, severity, reported_by) values ($1, $2, 'Perdita', 'media', $3) returning id`,
+    [ORG, SITE_CONDOMINIO, USERS.admin.profile]))!.id;
+  await as("luca");
+  const issueV = (await one<{ id: string }>(
+    `insert into site_issues (organization_id, site_id, title, severity, reported_by) values ($1, $2, 'Ponteggio', 'alta', $3) returning id`,
+    [ORG, SITE_VILLA, USERS.luca.profile]))!.id;
+  check("capocantiere: non risolve segnalazioni di altri cantieri", denied(await touched("update site_issues set status = 'risolta' where id = $1", [issueC])));
+  check("capocantiere: non sposta una segnalazione su altri cantieri", (await fails("update site_issues set site_id = $2 where id = $1", [issueV, SITE_CONDOMINIO])) !== null);
+  check("capocantiere: risolve una segnalazione del proprio cantiere",
+    (await touched("update site_issues set status = 'risolta', resolution_note = 'Fissato', resolved_by = $2 where id = $1", [issueV, USERS.andrea.profile])) === 1);
+  const resolved = await one<{ resolved_by: string }>("select resolved_by from site_issues where id = $1", [issueV]);
+  check("risoluzione: autore registrato dal sistema, non dal client", resolved!.resolved_by === USERS.luca.profile, resolved!.resolved_by);
+  await as("giuseppe");
+  check("operaio: non risolve segnalazioni", denied(await touched("update site_issues set status = 'aperta' where id = $1", [issueV])));
+
+  // --- Rapportini (D4) ---------------------------------------------------------------
+  console.log("\nRapportini (D4)");
+  await as("luca");
+  const draft = (await one<{ id: string }>(
+    `insert into daily_reports (organization_id, site_id, date, author_id, weather) values ($1, $2, current_date, $3, 'sereno') returning id`,
+    [ORG, SITE_VILLA, USERS.luca.profile]))!.id;
+  check("autore: non approva da sé il proprio rapportino", (await fails("update daily_reports set status = 'approvato' where id = $1", [draft])) !== null);
+  check("autore: non si assegna la revisione", (await fails("update daily_reports set reviewed_by = $2, reviewed_at = now() where id = $1", [draft, USERS.luca.profile])) !== null);
+  check("autore: non cambia il numero", (await fails("update daily_reports set number = 'RAP-0000-999' where id = $1", [draft])) !== null);
+  check("autore: modifica le note della bozza", (await touched("update daily_reports set notes = 'ok' where id = $1", [draft])) === 1);
+  check("autore: non modifica un rapportino inviato", denied(await touched("update daily_reports set notes = 'x' where id = $1", [reportId])));
+  await as("admin");
+  const rejected = await fails("select public.review_daily_report($1, 'respingi', 'Manca la quantità posata')", [reportId]);
+  check("titolare: respinge un rapportino", rejected === null, rejected ?? "");
+  await as("luca");
+  check("rapportino respinto: non modificabile finché non riaperto", denied(await touched("update daily_reports set notes = 'x' where id = $1", [reportId])));
+  await as("andrea");
+  check("riapertura: solo l'autore", (await fails("select public.reopen_daily_report($1)", [reportId])) !== null);
+  await as("luca");
+  const reopened = await fails("select public.reopen_daily_report($1)", [reportId]);
+  check("autore: riapre il rapportino respinto", reopened === null, reopened ?? "");
+  check("rapportino riaperto: di nuovo modificabile", (await touched("update daily_reports set notes = 'corretto' where id = $1", [reportId])) === 1);
+  await db.exec("reset role");
+  const stockBefore = await stockCem();
+  await as("luca");
+  const resent = await one<{ n: number }>("select public.submit_daily_report($1) as n", [reportId]);
+  await db.exec("reset role");
+  check("nuovo invio: nessuno scarico duplicato", resent!.n === 0 && (await stockCem()) === stockBefore, `${resent!.n} scarichi`);
+
+  // --- Funzioni legittime dei tre ruoli ---------------------------------------------
+  console.log("\nFunzioni legittime dopo la messa in sicurezza");
+  await db.exec("reset role");
+  const openOrder = await one<{ id: string; item: string; left: string }>(
+    `select o.id, i.id as item, (i.quantity - i.quantity_received)::text as left from purchase_orders o
+     join purchase_order_items i on i.order_id = o.id
+     where o.status in ('inviato','confermato','parzialmente_consegnato') and i.quantity > i.quantity_received limit 1`);
+  const myActivity = await one<{ id: string }>(
+    "select a.id from activities a where a.assignee_id = $1 and a.status <> 'completata' limit 1", [employeeA]);
+  await as("admin");
+  const recv = openOrder
+    ? await fails("select public.receive_purchase_order($1, $2, 'DDT-TEST', $3::jsonb, '', $4)",
+        [openOrder.id, WH_CENTRAL, JSON.stringify([{ item_id: openOrder.item, quantity: 1 }]), randomUUID()])
+    : "nessun ordine aperto nel seed";
+  check("titolare: ricevimento merce da ordine", recv === null, recv ?? "");
+  await as("luca");
+  const siteSt = await fails("select public.update_site_status($1, 'attivo', 65)", [SITE_VILLA]);
+  check("capocantiere: aggiorna stato e avanzamento del proprio cantiere", siteSt === null, siteSt ?? "");
+  check("capocantiere: non aggiorna cantieri altrui", (await fails("select public.update_site_status($1, 'attivo', 10)", [SITE_CONDOMINIO])) !== null);
+  await as("giuseppe");
+  const actOk = myActivity ? await fails("select public.update_activity_progress($1, 'in_corso', 40, 2)", [myActivity.id]) : "nessuna attività assegnata";
+  check("operaio: aggiorna l'avanzamento delle proprie attività", actOk === null, actOk ?? "");
+  check("operaio: non modifica direttamente le attività", denied(await touched("update activities set progress = 99 where assignee_id = $1", [employeeA])));
+
+  // --- Integrità tra organizzazioni (D5) --------------------------------------------
+  console.log("\nIntegrità tra organizzazioni (D5)");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
+  await db.exec("set role authenticated");
+  const siteB = await fails(`insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date)
+                             values ($1, 'B-001', 'Cantiere B', 'Cliente B', 'Via B', 'Milano', current_date, current_date + 30)`, [ORG_B]);
+  check("titolare altra impresa: crea un proprio cantiere", siteB === null, siteB ?? "");
+  check("titolare altra impresa: non collega un dipendente di un'altra organizzazione", (await fails(
+    `insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date, foreman_id)
+     values ($1, 'B-002', 'Cantiere B2', 'Cliente B', 'Via B', 'Milano', current_date, current_date + 30, $2)`, [ORG_B, employeeA])) !== null);
+  check("titolare altra impresa: non segna come lette notifiche altrui", (await fails(
+    "insert into notification_reads (notification_id, profile_id) select $1, id from profiles where user_id = $2", [notificationA, ORG_B_ADMIN])) !== null);
+  await db.exec("reset role");
+  // Anche senza RLS (service_role / SQL Editor) i vincoli impediscono i collegamenti incrociati.
+  check("vincolo: movimento di un'impresa su prodotto di un'altra rifiutato", (await fails(
+    `insert into stock_movements (organization_id, product_id, quantity, type, to_warehouse_id, source_type, operation_key)
+     select $1, $2, 1, 'carico_iniziale', $3, 'manuale', 'cross-1'`, [ORG_B, productCem, WH_CENTRAL])) !== null);
+  check("vincolo: profilo collegato a dipendente di un'altra impresa rifiutato", (await fails(
+    "update profiles set employee_id = $2 where user_id = $1", [ORG_B_ADMIN, employeeA])) !== null);
+
+  // --- Cancellazione organizzazione (D6) ---------------------------------------------
+  console.log("\nCancellazione organizzazione (D6)");
+  check("cancellazione senza consenso esplicito rifiutata", (await fails("delete from organizations where id = $1", [ORG_B])) !== null);
+  await db.exec("begin");
+  await db.exec("select set_config('edilcontrol.allow_org_delete', 'on', true)");
+  const delA = await fails("delete from organizations where id = $1", [ORG]);
+  const left = delA ? null : await one<{ n: number }>(
+    "select (select count(*) from sites where organization_id = $1) + (select count(*) from stock_movements where organization_id = $1) + (select count(*) from audit_logs where organization_id = $1) as n", [ORG]);
+  await db.exec("rollback");
+  check("cancellazione dell'impresa demo completa (cascata senza errori di FK/audit)", delA === null && Number(left!.n) === 0, delA ?? `${left?.n} righe residue`);
+  const still = await one<{ n: number }>("select count(*)::int as n from sites where organization_id = $1", [ORG]);
+  check("rollback: dati dell'impresa demo intatti", still!.n === 5, String(still!.n));
+}
+
+// =============================================================================
+// Pacchetto 2 (migrazioni 0005–0007): registro immutabile, chiavi, operazioni,
+// visibilità, costi riservati, numerazione, Storage
+// =============================================================================
+type LedgerCtx = Ctx & { deliveryKey: string };
+type OpResult = { id: string; number: string; duplicate: boolean; movements: { id: string; seq: number; product_id: string; quantity: number }[] };
+
+const WH_DEPOSITO = "de000000-0005-4000-8000-000000000002";
+const WH_FURGONE = "de000000-0005-4000-8000-000000000003";
+const EMP_ANDREA = "de000000-0002-4000-8000-000000000002";
+const EMP_GIUSEPPE = "de000000-0002-4000-8000-000000000003";
+/** Funzioni di `public` eseguibili da anon ammesse (oggi nessuna). */
+const ANON_FUNCTION_WHITELIST: string[] = [];
+
+async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey }: LedgerCtx) {
+  const touched = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await one<{ n: number }>(`with u as (${sql} returning 1) select count(*)::int as n from u`, params))!.n;
+    } catch {
+      return -1;
+    }
+  };
+  const denied = (n: number) => n <= 0;
+  const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params))!.n;
+  /** Conteggio senza RLS (ruolo proprietario), poi torna senza ruolo: chi chiama reimposta l'utente. */
+  const pgCount = async (sql: string, params: unknown[] = []) => {
+    await db.exec("reset role");
+    return count(sql, params);
+  };
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/^(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const op = async (o: Record<string, unknown>) =>
+    (await one<{ r: OpResult }>("select public.register_stock_operation($1::jsonb) as r", [JSON.stringify(o)]))!.r;
+  const opFails = (o: Record<string, unknown>) => fails("select public.register_stock_operation($1::jsonb)", [JSON.stringify(o)]);
+  const asService = async () => {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', '', false)");
+    await db.exec("set role service_role");
+  };
+
+  await db.exec("reset role");
+  const productCem = (await one<{ id: string }>("select id from products where sku = 'CEM-001'"))!.id;
+  const other = (await one<{ id: string }>(
+    `select m.product_id as id from stock_movements m join products p on p.id = m.product_id
+     where (m.to_warehouse_id = $1 or m.from_warehouse_id = $1) and p.sku <> 'CEM-001' and p.active and p.unit in ('pz','sacchi','conf')
+     group by m.product_id having sum(case when m.to_warehouse_id = $1 then m.quantity else -m.quantity end) >= 5
+     order by 1 limit 1`, [WH_CENTRAL]))!.id;
+
+  // --- Operazioni con più righe: atomicità e idempotenza ---------------------------
+  console.log("\nOperazioni di magazzino (register_stock_operation)");
+  const movTotal = () => pgCount("select 1 from stock_movements");
+  const opTotal = () => pgCount("select 1 from stock_operations");
+  const mov0 = await movTotal();
+  const op0 = await opTotal();
+  const keyT = randomUUID();
+  await as("admin");
+  const short = await opFails({ kind: "trasferimento", operation_key: keyT, from_warehouse_id: WH_CENTRAL, to_warehouse_id: WH_DEPOSITO,
+    lines: [{ product_id: productCem, quantity: 1 }, { product_id: other, quantity: 100000 }] });
+  check("più righe, una senza giacenza: operazione rifiutata (EC_GIACENZA)", code(short) === "EC_GIACENZA", short ?? "");
+  const counterUsed = await pgCount("select 1 from document_counters where key = 'operazioni'");
+  check("più righe, una senza giacenza: nessun movimento, nessuna testata, nessun numero consumato",
+    (await movTotal()) === mov0 && (await opTotal()) === op0 && counterUsed === 0, `${(await movTotal()) - mov0} movimenti, contatore ${counterUsed}`);
+  await as("admin");
+  const transfer = { kind: "trasferimento", operation_key: keyT, from_warehouse_id: WH_CENTRAL, to_warehouse_id: WH_DEPOSITO,
+    lines: [{ product_id: other, quantity: 2 }, { product_id: productCem, quantity: 1 }] };
+  const r1 = await op(transfer);
+  const r2 = await op(transfer);
+  const created = (await movTotal()) - mov0;
+  check("stessa operazione inviata due volte: movimenti creati una volta sola",
+    !r1.duplicate && r2.duplicate && r1.id === r2.id && r1.number === r2.number && created === 2, `${created} movimenti, duplicate=${r2.duplicate}`);
+  check("numero dell'operazione assegnato dal server (MOV-AAAA-001)", /^MOV-\d{4}-001$/.test(r1.number), r1.number);
+  const lineKeys = (await db.query<{ operation_key: string; product_id: string }>(
+    "select operation_key, product_id from stock_movements where operation_id = $1 order by operation_key", [r1.id])).rows;
+  const sortedProducts = [other, productCem].sort();
+  check("righe ordinate per articolo con chiavi op:{uuid}:line:{n}",
+    lineKeys.length === 2 && lineKeys.every((l, i) => l.operation_key === `op:${keyT}:line:${i + 1}` && l.product_id === sortedProducts[i]),
+    JSON.stringify(lineKeys));
+  await as("admin");
+  const changed = await opFails({ ...transfer, lines: [{ product_id: other, quantity: 3 }, { product_id: productCem, quantity: 1 }] });
+  check("stessa chiave con righe diverse: EC_CHIAVE, nulla registrato", code(changed) === "EC_CHIAVE" && (await movTotal()) - mov0 === 2, changed ?? "");
+  await as("admin");
+  const twice = await opFails({ kind: "carico", operation_key: randomUUID(), to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: productCem, quantity: 1 }, { product_id: productCem, quantity: 2 }] });
+  check("articolo ripetuto nella stessa operazione: rifiutato (EC_DATI)", code(twice) === "EC_DATI", twice ?? "");
+
+  // --- Chiavi di idempotenza non dirottabili ------------------------------------------
+  console.log("\nChiavi di idempotenza");
+  await db.exec("reset role");
+  const cemCost = Number((await one<{ c: string }>("select unit_cost::text as c from products where id = $1", [productCem]))!.c);
+  await as("admin");
+  const k = randomUUID();
+  const manual = (q: number) => one<{ id: string }>(
+    `select public.register_stock_movement(jsonb_build_object('product_id', $1::text, 'quantity', $5::numeric, 'type', 'carico_iniziale',
+       'to_warehouse_id', $2::text, 'operation_key', $3::text, 'unit_cost', 999999, 'user_id', $4::text,
+       'occurred_at', '2000-01-01T00:00:00Z', 'client_recorded_at', '2026-12-10T08:00:00+01:00')) as id`,
+    [productCem, WH_CENTRAL, k, USERS.luca.profile, q]);
+  const m1 = (await manual(3))!.id;
+  await db.exec("reset role");
+  const stored = (await one<{ operation_key: string; unit_cost: string; user_id: string; old: boolean; client: string }>(
+    `select operation_key, unit_cost::text, user_id, occurred_at < now() - interval '1 day' as old, client_recorded_at::text as client
+     from stock_movements where id = $1`, [m1]))!;
+  check("chiave salvata con il prefisso del server (manual:{uuid})", stored.operation_key === `manual:${k}`, stored.operation_key);
+  check("costo, autore e data decisi dal server (unit_cost, user_id e occurred_at del client ignorati)",
+    Number(stored.unit_cost) === cemCost && stored.user_id === USERS.admin.profile && !stored.old && stored.client !== null,
+    JSON.stringify(stored));
+  const movK = await movTotal();
+  await as("admin");
+  const again = (await manual(3))!.id;
+  check("stessa chiave, stesso contenuto: restituito il movimento esistente, nessun duplicato", again === m1 && (await movTotal()) === movK);
+  await as("admin");
+  const hijack = await fails(
+    `select public.register_stock_movement(jsonb_build_object('product_id', $1::text, 'quantity', 4, 'type', 'carico_iniziale',
+       'to_warehouse_id', $2::text, 'operation_key', $3::text))`, [productCem, WH_CENTRAL, k]);
+  check("stessa chiave, contenuto diverso: EC_CHIAVE (la chiave non si dirotta)", code(hijack) === "EC_CHIAVE", hijack ?? "");
+  const pct = await fails(
+    `select public.register_stock_movement(jsonb_build_object('product_id', $1::text, 'quantity', 1, 'type', 'carico_iniziale',
+       'to_warehouse_id', $2::text, 'operation_key', '%'))`, [productCem, WH_CENTRAL]);
+  const pctDelivery = await fails("select public.deliver_material_request($1, $2, $3::jsonb, '', '%')",
+    [requestId, WH_CENTRAL, JSON.stringify([{ item_id: itemId, quantity: 4 }])]);
+  check("chiave «%»: rifiutata dalla regex (EC_CHIAVE), non trova la consegna già registrata",
+    code(pct) === "EC_CHIAVE" && code(pctDelivery) === "EC_CHIAVE", `${pct} | ${pctDelivery}`);
+  const otherDelivery = await fails("select public.deliver_material_request($1, $2, $3::jsonb, '', $4)",
+    [requestId, WH_CENTRAL, JSON.stringify([{ item_id: itemId, quantity: 3 }]), deliveryKey]);
+  check("consegna: stessa chiave con quantità diversa → EC_CHIAVE (confronto esatto, non «già fatto»)", code(otherDelivery) === "EC_CHIAVE", otherDelivery ?? "");
+  await db.exec("reset role");
+  const likeFns = await count(
+    "select 1 from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* 'operation_key\\s+(i?like|~)'");
+  check("nessuna funzione confronta le chiavi con LIKE", likeFns === 0, `${likeFns} funzioni`);
+
+  // --- Ordine dei movimenti: lock dell'organizzazione e seq ----------------------------
+  console.log("\nOrdine dei movimenti (lock e seq)");
+  const writers = (await db.query<{ proname: string; first: string }>(
+    `select p.proname, coalesce(substring(lower(p.prosrc) from '\\mbegin\\M\\s+([^;]*);'), '') as first
+     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosrc ~ '_post_movement\\(' and p.proname <> '_post_movement'`)).rows;
+  const expectedWriters = ["deliver_material_request", "receive_purchase_order", "register_stock_movement", "register_stock_operation", "submit_daily_report"];
+  check("ogni RPC che scrive movimenti prende il lock dell'organizzazione come PRIMA istruzione",
+    expectedWriters.every((n) => writers.some((w) => w.proname === n)) && writers.every((w) => w.first.startsWith("perform pg_advisory_xact_lock(hashtext('mov:'")),
+    writers.map((w) => `${w.proname}: ${w.first.slice(0, 40)}`).join("; "));
+  await as("admin");
+  await db.exec("begin");
+  const inTx = await op({ kind: "carico", operation_key: randomUUID(), to_warehouse_id: WH_CENTRAL, lines: [{ product_id: productCem, quantity: 1 }] });
+  const held = await count("select 1 from pg_locks where locktype = 'advisory' and granted");
+  await db.exec("commit");
+  const released = await count("select 1 from pg_locks where locktype = 'advisory' and granted");
+  check("il lock dei movimenti resta fino al commit, poi si rilascia", held === 1 && released === 0, `durante ${held}, dopo ${released}`);
+  const next = await op({ kind: "carico", operation_key: randomUUID(), to_warehouse_id: WH_CENTRAL, lines: [{ product_id: other, quantity: 1 }] });
+  check("seq cresce nell'ordine di commit (transazione successiva → seq maggiore)",
+    next.movements[0].seq > inTx.movements[0].seq && inTx.movements[0].seq > Math.max(...r1.movements.map((m) => m.seq)),
+    `${r1.movements.map((m) => m.seq)} < ${inTx.movements[0].seq} < ${next.movements[0].seq}`);
+
+  // --- Permessi per tipo (stessa matrice del TypeScript) --------------------------------
+  console.log("\nPermessi per tipo e reso da cantiere");
+  await db.exec("reset role");
+  const net = Number((await one<{ n: string }>("select public._site_net($1, $2, $3)::text as n", [ORG, SITE_VILLA, productCem]))!.n);
+  await as("luca");
+  const resoKo = await opFails({ kind: "reso_cantiere", operation_key: randomUUID(), site_id: SITE_VILLA, to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: productCem, quantity: net + 1 }] });
+  check(`capocantiere: reso da cantiere oltre il netto consegnato (${net}) rifiutato (EC_GIACENZA)`, code(resoKo) === "EC_GIACENZA", resoKo ?? "");
+  const resoManualKo = await fails(
+    `select public.register_stock_movement(jsonb_build_object('product_id', $1::text, 'quantity', $4::numeric, 'type', 'reso_cantiere',
+       'to_warehouse_id', $2::text, 'site_id', $3::text, 'operation_key', $5::text))`, [productCem, WH_CENTRAL, SITE_VILLA, net + 1, randomUUID()]);
+  check("reso oltre il netto rifiutato anche con register_stock_movement", code(resoManualKo) === "EC_GIACENZA", resoManualKo ?? "");
+  const resoOk = await opFails({ kind: "reso_cantiere", operation_key: randomUUID(), site_id: SITE_VILLA, to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("capocantiere: reso da cantiere entro il netto", resoOk === null, resoOk ?? "");
+  const lucaAff = await opFails({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, to_warehouse_id: WH_FURGONE,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  const lucaCarico = await opFails({ kind: "carico", operation_key: randomUUID(), to_warehouse_id: WH_CENTRAL, lines: [{ product_id: productCem, quantity: 1 }] });
+  check("capocantiere: affidamento e carico non consentiti (EC_PERMESSO)", code(lucaAff) === "EC_PERMESSO" && code(lucaCarico) === "EC_PERMESSO", `${lucaAff} | ${lucaCarico}`);
+  await as("giuseppe");
+  const gPerm = await opFails({ kind: "consumo", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, site_id: SITE_VILLA,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("operaio: consumo da un magazzino fisso rifiutato (solo dai temporanei)", code(gPerm) === "EC_DATI", gPerm ?? "");
+  const gRientro = await opFails({ kind: "rientro", operation_key: randomUUID(), from_warehouse_id: WH_FURGONE, to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("operaio: rientro non consentito (EC_PERMESSO)", code(gRientro) === "EC_PERMESSO", gRientro ?? "");
+
+  // --- Magazzini temporanei: affidamento, consumo, rientro, chiusura ---------------------
+  console.log("\nMagazzini temporanei e chiusura");
+  await as("admin");
+  const aff = await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, to_warehouse_id: WH_FURGONE,
+    lines: [{ product_id: productCem, quantity: 4 }] });
+  await db.exec("reset role");
+  const affRow = (await one<{ employee_id: string; plate_snapshot: string }>("select employee_id, plate_snapshot from stock_operations where id = $1", [aff.id]))!;
+  check("titolare: affidamento al furgone (persona = responsabile, targa registrata)",
+    affRow.employee_id === EMP_GIUSEPPE && affRow.plate_snapshot === "XX000EC", JSON.stringify(affRow));
+  await as("giuseppe");
+  const gCons = await opFails({ kind: "consumo", operation_key: randomUUID(), from_warehouse_id: WH_FURGONE, site_id: SITE_VILLA,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("operaio: consumo dal proprio furgone sul proprio cantiere", gCons === null, gCons ?? "");
+  const gConsOther = await opFails({ kind: "consumo", operation_key: randomUUID(), from_warehouse_id: WH_FURGONE, site_id: SITE_CONDOMINIO,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("operaio: consumo su un cantiere non suo rifiutato (EC_PERMESSO)", code(gConsOther) === "EC_PERMESSO", gConsOther ?? "");
+  await as("luca");
+  const lRientro = await opFails({ kind: "rientro", operation_key: randomUUID(), from_warehouse_id: WH_FURGONE, to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("capocantiere: rientro da un furgone non suo rifiutato (EC_PERMESSO)", code(lRientro) === "EC_PERMESSO", lRientro ?? "");
+  await as("admin");
+  const closeKo = await fails("select public.close_warehouse($1)", [WH_FURGONE]);
+  check("chiusura di un furgone che contiene ancora materiale: rifiutata (EC_STATO)", code(closeKo) === "EC_STATO" && /contiene ancora/.test(closeKo ?? ""), closeKo ?? "");
+  const closeMain = await fails("select public.close_warehouse($1)", [WH_CENTRAL]);
+  check("il magazzino principale non si chiude", code(closeMain) === "EC_STATO", closeMain ?? "");
+  const siteWh = (await one<{ id: string }>("select public.create_warehouse($1::jsonb) as id", [JSON.stringify({
+    name: "Magazzino Condominio (verifica)", code: "CANT-VER", kind: "cantiere", responsible_employee_id: EMP_ANDREA, site_id: SITE_CONDOMINIO })]))!.id;
+  const affC = await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, to_warehouse_id: siteWh,
+    lines: [{ product_id: productCem, quantity: 2 }] });
+  const dupSiteWh = await fails("select public.create_warehouse($1::jsonb)", [JSON.stringify({
+    name: "Secondo magazzino Condominio", code: "CANT-VER2", kind: "cantiere", responsible_employee_id: EMP_ANDREA, site_id: SITE_CONDOMINIO })]);
+  check("un solo magazzino di cantiere aperto per cantiere", code(dupSiteWh) === "EC_DATI", dupSiteWh ?? "");
+
+  // Creazione automatica del magazzino di cantiere (affidamento verso un cantiere senza magazzino aperto)
+  const autoAff = await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, site_id: SITE_VILLA,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  await db.exec("reset role");
+  const autoWh = await one<{ id: string; kind: string; site_id: string; responsible_employee_id: string }>(
+    "select w.id, w.kind, w.site_id, w.responsible_employee_id from stock_operations o join warehouses w on w.id = o.to_warehouse_id where o.id = $1", [autoAff.id]);
+  check("affidamento verso un cantiere senza magazzino: il server crea il magazzino di cantiere",
+    autoWh?.kind === "cantiere" && autoWh.site_id === SITE_VILLA, JSON.stringify(autoWh));
+
+  // Visibilità
+  console.log("\nVisibilità di magazzini, movimenti e giacenze");
+  await as("luca");
+  check("capocantiere: non vede il magazzino di un cantiere non suo né il furgone di un altro",
+    (await count("select 1 from warehouses where id in ($1, $2)", [siteWh, WH_FURGONE])) === 0
+      && (await count("select 1 from warehouses where id = $1", [WH_CENTRAL])) === 1);
+  check("capocantiere: non vede movimenti e operazioni verso magazzini fuori dal suo perimetro",
+    (await count("select 1 from stock_movements where to_warehouse_id in ($1, $2) or from_warehouse_id in ($1, $2)", [siteWh, WH_FURGONE])) === 0
+      && (await count("select 1 from stock_operations where id in ($1, $2)", [affC.id, aff.id])) === 0);
+  check("capocantiere: vede i movimenti interni tra magazzini fissi", (await count("select 1 from stock_movements where operation_id = $1", [r1.id])) === 2);
+  const lucaLevels = await count("select 1 from public.stock_levels() where warehouse_id in ($1, $2)", [siteWh, WH_FURGONE]);
+  check("capocantiere: stock_levels senza i magazzini fuori perimetro", lucaLevels === 0, `${lucaLevels} righe`);
+  await as("giuseppe");
+  const gWh = (await db.query<{ id: string }>("select id from warehouses")).rows.map((r) => r.id);
+  // Il furgone di cui è responsabile e il magazzino del suo cantiere (creato sopra); nessun magazzino fisso.
+  check("operaio: vede solo i temporanei suoi o del suo cantiere (nessun magazzino fisso)",
+    gWh.length === 2 && gWh.includes(WH_FURGONE) && gWh.includes(autoWh!.id), gWh.join(", "));
+  check("operaio: vede l'affidamento al proprio furgone",
+    (await count("select 1 from stock_movements where to_warehouse_id = $1", [WH_FURGONE])) > 0
+      && (await count("select 1 from stock_operations where id = $1", [aff.id])) === 1);
+  check("operaio: non vede movimenti interni né quelli di altri cantieri o magazzini",
+    (await count("select 1 from stock_movements where operation_id in ($1, $2)", [r1.id, affC.id])) === 0
+      && (await count("select 1 from stock_movements where site_id is null and from_warehouse_id is distinct from $1 and to_warehouse_id is distinct from $1", [WH_FURGONE])) === 0);
+  const gLevels = (await db.query<{ warehouse_id: string }>("select distinct warehouse_id from public.stock_levels()")).rows.map((r) => r.warehouse_id);
+  check("operaio: stock_levels solo dei suoi magazzini temporanei", gLevels.length > 0 && gLevels.every((w) => w === WH_FURGONE || w === autoWh!.id), JSON.stringify(gLevels));
+  await as("andrea");
+  check("capocantiere del cantiere: vede il magazzino di cantiere e il suo affidamento",
+    (await count("select 1 from warehouses where id = $1", [siteWh])) === 1 && (await count("select 1 from stock_operations where id = $1", [affC.id])) === 1);
+
+  // Rientro e chiusura
+  await as("admin");
+  await db.exec("reset role");
+  const vanStock = Number((await one<{ q: string }>(
+    "select (coalesce(sum(case when to_warehouse_id = $1 then quantity end), 0) - coalesce(sum(case when from_warehouse_id = $1 then quantity end), 0))::text as q from stock_movements where product_id = $2",
+    [WH_FURGONE, productCem]))!.q);
+  await as("admin");
+  const back = await opFails({ kind: "rientro", operation_key: randomUUID(), from_warehouse_id: WH_FURGONE, to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: productCem, quantity: vanStock }] });
+  const closeOk = await fails("select public.close_warehouse($1)", [WH_FURGONE]);
+  check(`rientro di tutto il materiale (${vanStock}) e chiusura del furgone a giacenza zero`, back === null && closeOk === null, `${back} | ${closeOk}`);
+  const toClosed = await opFails({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, to_warehouse_id: WH_FURGONE,
+    lines: [{ product_id: productCem, quantity: 1 }] });
+  check("nessun movimento verso un magazzino chiuso (EC_STATO)", code(toClosed) === "EC_STATO", toClosed ?? "");
+
+  // Ubicazioni
+  console.log("\nUbicazioni");
+  await as("admin");
+  const z = (await one<{ id: string }>("select public.create_location($1, null, 'Scaffale Z') as id", [WH_CENTRAL]))!.id;
+  const z1 = (await one<{ id: string }>("select public.create_location($1, $2, 'Z1') as id", [WH_CENTRAL, z]))!.id;
+  const third = await fails("select public.create_location($1, $2, 'Z1-a')", [WH_CENTRAL, z1]);
+  const sibling = await fails("select public.create_location($1, null, 'scaffale z')", [WH_CENTRAL]);
+  const otherWh = await fails("select public.create_location($1, $2, 'Altro')", [WH_DEPOSITO, z]);
+  check("ubicazioni: al massimo due livelli, nome unico tra fratelli, padre nello stesso magazzino",
+    code(third) === "EC_DATI" && code(sibling) === "EC_DATI" && code(otherWh) === "EC_DATI", `${third} | ${sibling} | ${otherWh}`);
+  const plWrong = await fails("select public.set_product_location($1, $2, $3)", [productCem, WH_DEPOSITO, z1]);
+  const plOk = await fails("select public.set_product_location($1, $2, $3)", [productCem, WH_CENTRAL, z1]);
+  check("ubicazione dell'articolo: solo nel magazzino dell'ubicazione", code(plWrong) === "EC_DATI" && plOk === null, `${plWrong} | ${plOk}`);
+  check("ubicazioni: nessuna scrittura diretta via API",
+    (await fails("insert into warehouse_locations (organization_id, warehouse_id, name) values ($1, $2, 'Diretta')", [ORG, WH_CENTRAL])) !== null
+      && (await fails("update warehouses set active = false, closed_at = now() where id = $1", [WH_DEPOSITO])) !== null);
+  await as("luca");
+  check("capocantiere: non crea ubicazioni (EC_PERMESSO)", code(await fails("select public.create_location($1, null, 'Mia')", [WH_CENTRAL])) === "EC_PERMESSO");
+
+  // --- Costi riservati -----------------------------------------------------------------
+  console.log("\nCosti riservati");
+  for (const who of ["luca", "giuseppe"] as const) {
+    await as(who);
+    const readCost =
+      (await fails("select unit_cost from products limit 1")) !== null
+      && (await fails("select hourly_cost from employees limit 1")) !== null
+      && (await fails("select unit_cost from stock_movements limit 1")) !== null
+      && (await fails("select * from products limit 1")) !== null;
+    check(`${who}: unit_cost e hourly_cost illeggibili (anche con select *)`, readCost);
+    const fn = [await fails("select * from public.product_costs()"), await fails("select * from public.movement_costs(0)"), await fails("select * from public.employee_costs()")];
+    check(`${who}: funzioni dei costi rifiutate (EC_PERMESSO)`, fn.every((e) => code(e) === "EC_PERMESSO"), fn.join(" | "));
+  }
+  await as("luca");
+  check("capocantiere: legge gli articoli senza i costi (colonne esplicite)", (await fails("select id, sku, name, unit, min_stock from products limit 1")) === null);
+  await as("admin");
+  check("titolare: nemmeno lui legge i costi direttamente dalla tabella", (await fails("select unit_cost from products limit 1")) !== null);
+  await db.exec("reset role");
+  const totals = (await one<{ p: number; m: number; e: number; maxseq: string }>(
+    "select (select count(*) from products where organization_id = $1)::int p, (select count(*) from stock_movements where organization_id = $1)::int m, (select count(*) from employees where organization_id = $1)::int e, (select max(seq) from stock_movements where organization_id = $1)::text maxseq", [ORG]))!;
+  await as("admin");
+  const pc = await count("select * from public.product_costs()");
+  const mc = await count("select * from public.movement_costs(0)");
+  const ec = await count("select * from public.employee_costs()");
+  const after = await count("select * from public.movement_costs($1)", [totals.maxseq]);
+  const cemRow = await one<{ c: string }>("select unit_cost::text as c from public.product_costs() where product_id = $1", [productCem]);
+  check("titolare: legge i costi con product_costs, movement_costs ed employee_costs",
+    pc === totals.p && mc === totals.m && ec === totals.e && after === 0 && Number(cemRow!.c) === cemCost, `${pc}/${totals.p}, ${mc}/${totals.m}, ${ec}/${totals.e}, dopo l'ultimo seq ${after}`);
+
+  // --- Registro immutabile ---------------------------------------------------------------
+  console.log("\nRegistro immutabile (anche service_role e proprietario)");
+  const ledger: [string, string][] = [["stock_movements", "reason"], ["stock_operations", "note"], ["audit_logs", "summary"]];
+  for (const who of ["postgres", "service_role"] as const) {
+    for (const [t, col] of ledger) {
+      if (who === "postgres") await db.exec("reset role");
+      else await asService();
+      const before = await count(`select 1 from ${t}`);
+      const upd = await fails(`update ${t} set ${col} = ${col} || ' (modificato)' where id = (select id from ${t} order by id limit 1)`);
+      const del = await fails(`delete from ${t} where id = (select id from ${t} order by id limit 1)`);
+      await db.exec("begin");
+      const trunc = await fails(`truncate ${t} cascade`);
+      await db.exec("rollback");
+      if (who === "service_role") await asService();
+      const afterCount = await count(`select 1 from ${t}`);
+      check(`${who}: UPDATE, DELETE e TRUNCATE su ${t} falliscono (EC_STATO)`,
+        [upd, del, trunc].every((e) => code(e) === "EC_STATO") && afterCount === before, `${code(upd)} / ${code(del)} / ${code(trunc)}`);
+    }
+  }
+  await asService();
+  check("service_role scavalca la RLS (come in Supabase) ma non i trigger del registro",
+    (await count("select 1 from stock_movements")) === (await pgCount("select 1 from stock_movements")));
+  await as("admin");
+  const admUpd = await fails("update stock_movements set reason = 'x'");
+  const admDel = await fails("delete from audit_logs");
+  check("titolare via API: nessun privilegio di modifica o cancellazione sul registro", admUpd !== null && admDel !== null);
+  await db.exec("reset role");
+  const setNull = await count(
+    `select 1 from pg_constraint c where c.contype = 'f' and c.conrelid in ('public.stock_movements'::regclass, 'public.stock_operations'::regclass, 'public.audit_logs'::regclass)
+       and c.confrelid <> 'public.organizations'::regclass and c.confdeltype <> 'a'`);
+  check("FK del registro tutte in NO ACTION (nessun SET NULL che riscriva i movimenti)", setNull === 0, `${setNull} FK`);
+  const delProfile = await fails("delete from profiles where id = $1", [USERS.admin.profile]);
+  const delSupplier = await fails("delete from suppliers where id = (select supplier_id from stock_movements where supplier_id is not null limit 1)");
+  check("profilo o fornitore con movimenti: non cancellabili (vincolo, non SET NULL)", delProfile !== null && delSupplier !== null, `${delProfile} | ${delSupplier}`);
+  await as("admin");
+  const anag = await Promise.all([
+    touched("delete from products where id = $1", [productCem]),
+    touched("delete from employees where id = $1", [EMP_ANDREA]),
+    touched("delete from suppliers where id = (select id from suppliers limit 1)"),
+    touched("delete from warehouses where id = $1", [WH_DEPOSITO]),
+    touched("delete from profiles where id = $1", [USERS.andrea.profile]),
+  ]);
+  check("titolare: articoli, dipendenti, fornitori, magazzini e profili non si cancellano (si disattivano)", anag.every(denied), anag.join(","));
+  check("titolare: disattiva un articolo e un fornitore", (await touched("update products set active = false where id = $1", [other])) === 1
+    && (await touched("update suppliers set active = false where id = (select id from suppliers order by id limit 1)")) === 1);
+  await db.query("update products set active = true where id = $1", [other]);
+
+  // --- Audit con {old, new} --------------------------------------------------------------
+  console.log("\nAudit");
+  await as("admin");
+  await db.query("update warehouses set address = 'Via verifica 1' where id = $1", [WH_DEPOSITO]);
+  await db.exec("reset role");
+  const movAudit = await one<{ ok: boolean }>(
+    "select (details->'new'->>'id') = $1::text and details->'old' = 'null'::jsonb as ok from audit_logs where entity_type = 'stock_movements' and entity_id = $1::uuid", [m1]);
+  const opAudit = await count("select 1 from audit_logs where entity_type = 'stock_operations' and entity_id = $1", [r1.id]);
+  const whAudit = await one<{ o: string; n: string }>(
+    "select details->'old'->>'address' as o, details->'new'->>'address' as n from audit_logs where entity_type = 'warehouses' and action = 'update' and entity_id = $1 order by id desc limit 1", [WH_DEPOSITO]);
+  check("audit degli inserimenti nel registro (movimenti e operazioni) con il dettaglio della riga", movAudit?.ok === true && opAudit === 1);
+  check("audit delle modifiche con valori prima e dopo ({old, new})", whAudit?.n === "Via verifica 1" && whAudit.o !== whAudit.n, JSON.stringify(whAudit));
+
+  // --- Rapportini: bozza con movimenti non cancellabile ------------------------------------
+  console.log("\nRapportini con movimenti");
+  await as("luca");
+  const draftWithMov = (await one<{ id: string }>(
+    "insert into daily_reports (organization_id, site_id, date, author_id, weather) values ($1, $2, current_date, $3, 'sereno') returning id",
+    [ORG, SITE_VILLA, USERS.luca.profile]))!.id;
+  await db.query("insert into daily_report_workers (report_id, employee_id, organization_id, hours) values ($1, $2, $3, 8)", [draftWithMov, EMP_GIUSEPPE, ORG]);
+  await db.query("insert into daily_report_works (report_id, organization_id, description) values ($1, $2, 'Posa')", [draftWithMov, ORG]);
+  await db.query("insert into daily_report_materials (report_id, organization_id, product_id, quantity, source, warehouse_id) values ($1, $2, $3, 1, 'magazzino', $4)",
+    [draftWithMov, ORG, productCem, WH_CENTRAL]);
+  await one("select public.submit_daily_report($1)", [draftWithMov]);
+  await as("admin");
+  await one("select public.review_daily_report($1, 'respingi', 'Da correggere (verifica)')", [draftWithMov]);
+  await as("luca");
+  await one("select public.reopen_daily_report($1)", [draftWithMov]);
+  check("bozza riaperta con movimenti collegati: non cancellabile", denied(await touched("delete from daily_reports where id = $1", [draftWithMov])));
+  const emptyDraft = (await one<{ id: string }>(
+    "insert into daily_reports (organization_id, site_id, date, author_id, weather) values ($1, $2, current_date, $3, 'sereno') returning id",
+    [ORG, SITE_VILLA, USERS.luca.profile]))!.id;
+  check("bozza senza movimenti: cancellabile dall'autore", (await touched("delete from daily_reports where id = $1", [emptyDraft])) === 1);
+
+  // --- Numerazione -------------------------------------------------------------------------
+  console.log("\nNumerazione dei documenti");
+  await db.exec("reset role");
+  await db.query("insert into document_counters (organization_id, key, year, value) values ($1, 'verifica', extract(year from now() at time zone 'Europe/Rome')::int, 998)", [ORG]);
+  const nums: string[] = [];
+  for (let i = 0; i < 3; i++) nums.push((await one<{ n: string }>("select public.next_document_number($1, 'verifica', 'TST') as n", [ORG]))!.n);
+  const romeYear = (await one<{ y: number }>("select extract(year from now() at time zone 'Europe/Rome')::int as y"))!.y;
+  check("il 1000° numero dell'anno è «…-1000» (nessun troncamento) e non collide con il 100°",
+    nums[0] === `TST-${romeYear}-999` && nums[1] === `TST-${romeYear}-1000` && nums[2] === `TST-${romeYear}-1001` && nums[1] !== `TST-${romeYear}-100`,
+    nums.join(", "));
+
+  // --- Storage ---------------------------------------------------------------------------
+  console.log("\nStorage");
+  const linked = `${ORG}/generale/verifica-collegato.pdf`;
+  const loose = `${ORG}/generale/verifica-libero.pdf`;
+  await as("admin");
+  await db.query("insert into documents (organization_id, name, category, date, file_name, storage_path) values ($1, 'Verifica', 'altro', current_date, 'v.pdf', $2)", [ORG, linked]);
+  await db.exec("reset role");
+  await db.query("insert into storage.objects (bucket_id, name) values ('documents', $1), ('documents', $2)", [linked, loose]);
+  await as("admin");
+  check("file collegato a un documento: non cancellabile finché esiste il documento", denied(await touched("delete from storage.objects where name = $1", [linked])));
+  check("file non collegato: cancellabile dal titolare", (await touched("delete from storage.objects where name = $1", [loose])) === 1);
+
+  // --- Funzioni eseguibili da anon ----------------------------------------------------------
+  console.log("\nPrivilegi delle funzioni");
+  await db.exec("reset role");
+  const anonFns = (await db.query<{ f: string }>(
+    "select p.oid::regprocedure::text as f from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute') order by 1")).rows
+    .map((r) => r.f).filter((f) => !ANON_FUNCTION_WHITELIST.includes(f));
+  check("anon: nessuna funzione di public eseguibile (whitelist vuota)", anonFns.length === 0, anonFns.join(", "));
+  const internal = ["_post_movement(uuid,jsonb)", "_fail(text,text)", "_op_key(text,text)", "_lock_products(uuid,uuid[])",
+    "next_document_number(uuid,text,text)", "_site_warehouse(uuid,uuid)", "guard_ledger_immutable()"];
+  const exposed = [];
+  for (const f of internal) {
+    if ((await one<{ ok: boolean }>("select has_function_privilege('authenticated', $1::regprocedure, 'execute') as ok", [`public.${f}`]))!.ok) exposed.push(f);
+  }
+  check("authenticated: funzioni interne non eseguibili", exposed.length === 0, exposed.join(", "));
 }
 
 main().catch((e) => {

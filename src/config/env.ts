@@ -10,3 +10,10 @@ export const env = {
 } as const;
 
 export const isSupabaseConfigured = Boolean(env.supabaseUrl && env.supabaseAnonKey);
+
+/**
+ * Autenticazione reale (Supabase Auth) attiva: tutte le modalità diverse dalla demo.
+ * Se Supabase non è configurato l'app resta bloccata sulla pagina di accesso
+ * (fallisce in modo chiuso, senza mai ricadere sul selettore di ruolo simulato).
+ */
+export const isAuthEnabled = !env.demoMode;

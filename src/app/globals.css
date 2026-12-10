@@ -21,6 +21,11 @@
   --color-navy-2: var(--navy-2);
   --color-amber: var(--amber);
   --color-amber-soft: var(--amber-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-navy-soft: var(--navy-soft);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-ink: var(--neutral-ink);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -30,6 +35,8 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-surface: var(--surface);
+  --color-muted-foreground-strong: var(--muted-foreground-strong);
+  --color-sidebar-muted: var(--sidebar-muted);
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -70,14 +77,33 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * Elevazione: una sola ombra tenue per card e controlli, una per i pannelli sovrapposti.
+ * Larghezza massima del contenuto condivisa da testata, striscia demo e pagina (`max-w-content`).
+ */
+@theme {
+  --shadow-xs: 0 1px 2px 0 rgb(20 33 48 / 0.05);
+  --shadow-sm: 0 1px 2px 0 rgb(20 33 48 / 0.06), 0 1px 3px 0 rgb(20 33 48 / 0.04);
+  --shadow-md: 0 4px 12px -2px rgb(20 33 48 / 0.1), 0 2px 4px -2px rgb(20 33 48 / 0.06);
+  --shadow-lg: 0 12px 32px -8px rgb(20 33 48 / 0.18), 0 4px 8px -4px rgb(20 33 48 / 0.08);
+  --container-content: 100rem;
+}
+
 :root {
   --navy: #172638;
   --navy-2: #24384d;
   --amber: #d99a36;
   --amber-soft: #fbf1e1;
-  --success: #2f7d5b;
+  /* Ambra scurito per testo e icone su bianco/amber-soft (≥ 4.7:1): l'ambra pura non regge come testo. */
+  --amber-ink: #94600f;
+  /* Superfici tenui: badge navy, intestazioni di tabella, toni neutri. */
+  --navy-soft: #e6eaf0;
+  --surface-subtle: #f6f7f9;
+  --neutral-soft: #eef1f4;
+  --neutral-ink: #4b5768;
+  --success: #276b4d;
   --success-soft: #e6f2ec;
-  --warning: #c2671c;
+  --warning: #9a4e12;
   --warning-soft: #fcefe3;
   --danger: #b4413a;
   --danger-soft: #f8e7e5;
@@ -96,33 +122,44 @@
   --secondary: #eceff3;
   --secondary-foreground: #1f2937;
   --muted: #eef1f4;
-  --muted-foreground: #64748b;
+  /* Testo secondario: stessa famiglia di #64748B, scurito per contrasto ≥ 4.5:1 su tutte le superfici (bianco, #F5F6F8, #EEF1F4). */
+  --muted-foreground: #5b6779;
   --accent: #eef1f4;
   --accent-foreground: #172638;
   --destructive: #b4413a;
-  --border: #e1e5ea;
-  --input: #cfd6de;
-  --ring: #d99a36;
-  --chart-1: #172638;
-  --chart-2: #d99a36;
-  --chart-3: #4f7cac;
-  --chart-4: #3e8e7e;
-  --chart-5: #9aa5b1;
-  --chart-6: #b4413a;
-  --radius: 0.4rem;
-  --sidebar: #172638;
-  --sidebar-foreground: #c7d0db;
+  /* Bordo delle superfici: abbastanza marcato da staccare le card bianche dallo sfondo #F5F6F8. */
+  --border: #dee2e8;
+  /* Bordo dei controlli (campi, select, checkbox): ≥ 3:1 su bianco e su #F5F6F8 (WCAG 1.4.11). */
+  --input: #848e9c;
+  --ring: #94600f;
+  /* Palette categoriale dei grafici (stesso ordine di SERIES in chart-kit.tsx, validata per CVD). */
+  --chart-1: #2b6cb0;
+  --chart-2: #119c86;
+  --chart-3: #d4a017;
+  --chart-4: #b5508f;
+  --chart-5: #e07b24;
+  --chart-6: #24384d;
+  /* Testo secondario più marcato (etichette, intestazioni di tabella). */
+  --muted-foreground-strong: #4b5768;
+  /* Altezza della barra di navigazione mobile (esclusa la safe area). */
+  --mobile-nav-h: 4rem;
+  --radius: 0.5rem;
+  /* Sidebar: un tono più profondo del navy di marca, per staccarla dalla testata bianca. */
+  --sidebar: #142130;
+  --sidebar-foreground: #c3ccd7;
+  /* Etichette di gruppo e testi secondari della sidebar (≥ 5:1 su #142130). */
+  --sidebar-muted: #8b97a6;
   --sidebar-primary: #d99a36;
   --sidebar-primary-foreground: #172638;
-  --sidebar-accent: #24384d;
+  --sidebar-accent: #1f3146;
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #24384d;
+  --sidebar-border: #22344a;
   --sidebar-ring: #d99a36;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -135,6 +172,27 @@
   html {
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
+    /*
+     * Gli elementi messi a fuoco non finiscono sotto la testata sticky, la bottom nav
+     * o la barra azioni fissa dei moduli (WCAG 2.4.11).
+     */
+    scroll-padding-top: calc(5rem + env(safe-area-inset-top));
+    scroll-padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 5.5rem);
+  }
+  @media (min-width: 64rem) {
+    html {
+      scroll-padding-bottom: 1.5rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
   h1,
   h2,
@@ -143,14 +201,68 @@
   }
 }
 
-@layer utilities {
-  .tabular {
-    font-variant-numeric: tabular-nums;
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility px-safe {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Spazio in fondo al contenuto quando è visibile la bottom nav (PWA / app). */
+@utility pb-mobile-nav {
+  padding-bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom) + 1.5rem);
+}
+
+/* Barra azioni fissa sopra la bottom nav (form a passi su mobile). */
+@utility bottom-mobile-nav {
+  bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom));
+}
+
+/* Etichette di gruppo e intestazioni di tabella: maiuscoletto sobrio. */
+@utility eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+}
+
+/* Barra di scorrimento sottile e scura, visibile solo quando serve (sidebar navy). */
+@utility scrollbar-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover,
+  &:focus-within {
+    scrollbar-color: #33495f transparent;
   }
-  .pb-safe {
-    padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
-  .scrollbar-thin {
-    scrollbar-width: thin;
-  }
+}
+
+/* Numero grande di indicatori e riepiloghi: cifre tabellari, peso 600, interlinea compatta. */
+@utility text-kpi {
+  font-size: 1.625rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
 }

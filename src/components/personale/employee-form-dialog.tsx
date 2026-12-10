@@ -31,7 +31,7 @@ function toInput(e?: Employee): EmployeeInput {
       status: e.status,
       hireDate: e.hireDate,
       skills: [...e.skills],
-      hourlyCost: e.hourlyCost,
+      hourlyCost: e.hourlyCost ?? Number.NaN,
       notes: e.notes,
     };
   }
@@ -106,13 +106,13 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
           <Field label="Cognome" required error={e.lastName?.message} htmlFor="emp-last">
             <Input id="emp-last" {...register("lastName")} aria-invalid={Boolean(e.lastName)} />
           </Field>
-          <Field label="Mansione" required error={e.jobTitle?.message}>
+          <Field label="Mansione" required error={e.jobTitle?.message} htmlFor="emp-title">
             <Controller
               control={control}
               name="jobTitle"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="emp-title" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {titles.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
                   </SelectContent>
@@ -120,13 +120,13 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
               )}
             />
           </Field>
-          <Field label="Stato" error={e.status?.message}>
+          <Field label="Stato" error={e.status?.message} htmlFor="emp-status">
             <Controller
               control={control}
               name="status"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as EmployeeStatus)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="emp-status" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(EMPLOYEE_STATUS) as EmployeeStatus[]).map((s) => <SelectItem key={s} value={s}>{EMPLOYEE_STATUS[s].label}</SelectItem>)}
                   </SelectContent>
@@ -147,13 +147,13 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
             <Input id="emp-cost" type="number" inputMode="decimal" min={0} step="0.5" {...register("hourlyCost", { valueAsNumber: true })} aria-invalid={Boolean(e.hourlyCost)} />
           </Field>
           {!employee && (
-            <Field label="Cantiere iniziale" className="sm:col-span-2" hint="Facoltativo. In seguito usa “Assegna / trasferisci” per tenere lo storico.">
+            <Field label="Cantiere iniziale" htmlFor="emp-site" className="sm:col-span-2" hint="Facoltativo. In seguito usa «Assegna / trasferisci» per tenere lo storico.">
               <Controller
                 control={control}
                 name="siteId"
                 render={({ field }) => (
                   <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="emp-site" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Nessun cantiere</SelectItem>
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
@@ -172,7 +172,7 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
         </form>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="employee-form" disabled={formState.isSubmitting}>{employee ? "Salva" : "Crea dipendente"}</Button>
+          <Button type="submit" form="employee-form" disabled={formState.isSubmitting}>{employee ? "Salva modifiche" : "Crea dipendente"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

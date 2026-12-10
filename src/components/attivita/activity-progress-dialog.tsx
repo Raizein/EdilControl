@@ -51,6 +51,7 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
                   onClick={() => {
                     setStatus(s);
                     if (s === "completata") setProgress(100);
+                    else if (s !== "bloccata" && progress === 100) setProgress(95);
                   }}
                 >
                   {ACTIVITY_STATUS[s].label}
@@ -58,19 +59,26 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
               ))}
             </div>
           </Field>
-          <Field label={`Completamento: ${progress}%`}>
+          <Field label={`Avanzamento: ${progress}%`}>
             <input
               type="range"
               min={0}
               max={100}
               step={5}
               value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
+              onChange={(e) => {
+                const value = Number(e.target.value);
+                setProgress(value);
+                // Stato coerente con la percentuale: sotto il 100% un'attività completata torna "In corso",
+                // al 100% diventa completata (salvo se bloccata).
+                if (value < 100 && status === "completata") setStatus("in_corso");
+                if (value === 100 && status !== "bloccata") setStatus("completata");
+              }}
               className="h-8 w-full accent-[#172638]"
-              aria-label="Percentuale di completamento"
+              aria-label="Percentuale di avanzamento"
             />
           </Field>
-          <Field label="Ore lavorate da aggiungere" hint={`Ore registrate finora: ${activity.actualHours} su ${activity.plannedHours} previste`}>
+          <Field label="Ore lavorate da aggiungere" hint={`Ore lavorate finora: ${activity.actualHours} su ${activity.plannedHours} previste`}>
             <Input type="number" inputMode="decimal" step="0.5" min={0} max={24} value={hours} onChange={(e) => setHours(e.target.value)} placeholder="0" />
           </Field>
         </div>

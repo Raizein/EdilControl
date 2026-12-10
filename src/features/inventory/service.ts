@@ -19,7 +19,7 @@ import {
   ok,
   replaceById,
 } from "@/lib/domain/core";
-import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
+import { applyMovements, siteReturnError, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { MOVEMENT_TYPE } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
@@ -28,7 +28,7 @@ export const createProduct: Action<ProductInput, ID> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "inventory.manage");
     const v = parseInput(productSchema, input);
-    if (db.products.some((p) => p.sku.toUpperCase() === v.sku.toUpperCase())) throw new DomainError(`SKU ${v.sku} già presente a catalogo.`);
+    if (db.products.some((p) => p.sku.toUpperCase() === v.sku.toUpperCase())) throw new DomainError(`Il codice articolo ${v.sku} è già in catalogo.`);
     const product: Product = { id: ctx.newId(), ...v, sku: v.sku.toUpperCase(), createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
     let next = { ...db, products: [...db.products, product] };
     next = addAudit(next, ctx, { action: "prodotto.creato", entityType: "product", entityId: product.id, summary: `Creato il prodotto ${product.sku} – ${product.name}` });
@@ -40,7 +40,7 @@ export const updateProduct: Action<{ id: ID; values: ProductInput }> = (db, { id
     assertCan(ctx.user, "inventory.manage");
     const v = parseInput(productSchema, values);
     const current = findOrThrow(db.products, id, "Prodotto");
-    if (db.products.some((p) => p.id !== id && p.sku.toUpperCase() === v.sku.toUpperCase())) throw new DomainError(`SKU ${v.sku} già presente a catalogo.`);
+    if (db.products.some((p) => p.id !== id && p.sku.toUpperCase() === v.sku.toUpperCase())) throw new DomainError(`Il codice articolo ${v.sku} è già in catalogo.`);
     if (v.unit !== current.unit && db.movements.some((m) => m.productId === id)) {
       throw new DomainError("L'unità di misura non può cambiare: esistono movimenti registrati.");
     }
@@ -75,15 +75,21 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
         draft.toWarehouseId = v.toWarehouseId;
         draft.supplierId = v.type === "acquisto" ? v.supplierId : null;
         break;
-      case "reso_cantiere":
+      case "reso_cantiere": {
+        // Non può rientrare più materiale di quello uscito verso il cantiere (scarichi − resi già registrati).
+        const error = v.siteId ? siteReturnError(db, v.siteId, v.productId, v.quantity) : null;
+        if (error) throw new DomainError(error);
         draft.toWarehouseId = v.toWarehouseId;
         draft.siteId = v.siteId;
         break;
+      }
       case "scarico_cantiere":
         draft.fromWarehouseId = v.fromWarehouseId;
         draft.siteId = v.siteId;
         break;
       case "reso_fornitore":
+        // Stessa regola del modulo: un reso senza fornitore non sarebbe tracciabile.
+        if (!v.supplierId) throw new DomainError("Reso a fornitore: indica il fornitore a cui restituisci la merce.");
         draft.fromWarehouseId = v.fromWarehouseId;
         draft.supplierId = v.supplierId;
         break;
@@ -92,6 +98,8 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
         draft.toWarehouseId = v.toWarehouseId;
         break;
       case "rettifica":
+        // Causale di almeno 3 caratteri, come nel modulo: la rettifica deve spiegare la differenza.
+        if (v.reason.trim().length < 3) throw new DomainError("Rettifica: scrivi la causale (ad esempio «differenza da inventario fisico»).");
         if (v.adjustment === "aumento") draft.toWarehouseId = v.fromWarehouseId ?? v.toWarehouseId;
         else draft.fromWarehouseId = v.fromWarehouseId ?? v.toWarehouseId;
         draft.reason = v.reason;
@@ -110,14 +118,18 @@ export const registerManualMovement: Action<{ values: ManualMovementInput; opera
     return ok(next, { duplicate: false });
   });
 
-/** Registrazione rapida di materiale utilizzato in cantiere (operai e capicantiere). */
+/**
+ * Scarico diretto di materiale utilizzato in cantiere (titolare e capocantiere).
+ * L'operaio non scarica: dichiara i materiali in "Registra lavoro" e il magazzino si aggiorna
+ * una volta sola, all'invio del rapportino che usa la registrazione (niente doppio scarico).
+ */
 export const registerConsumption: Action<{ values: ConsumptionInput; operationKey: string }, { duplicate: boolean }> = (
   db,
   { values, operationKey },
   ctx,
 ) =>
   guard(() => {
-    assertCan(ctx.user, "inventory.consume");
+    assertCan(ctx.user, "inventory.unload");
     const v = parseInput(consumptionSchema, values);
     assertSiteAccess(db, ctx.user, v.siteId);
     const res = applyMovements(

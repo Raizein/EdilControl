@@ -28,7 +28,7 @@ export function EmployeeAssignDialog({ employee, trigger }: { employee: Employee
     const res = run(
       assignEmployee,
       { employeeId: employee.id, siteId: target, note },
-      { success: targetName ? `${employee.firstName} ${employee.lastName} assegnato a ${targetName}` : `${employee.firstName} ${employee.lastName} non è più assegnato a un cantiere` },
+      { success: targetName ? `${employee.firstName} ${employee.lastName}: assegnazione a ${targetName} registrata` : `${employee.firstName} ${employee.lastName}: assegnazione al cantiere chiusa` },
     );
     if (res.ok) setOpen(false);
   };
@@ -53,9 +53,9 @@ export function EmployeeAssignDialog({ employee, trigger }: { employee: Employee
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
-          <Field label="Nuovo cantiere">
+          <Field label="Nuovo cantiere" htmlFor="assign-site">
             <Select value={siteId} onValueChange={setSiteId}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="assign-site" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Nessun cantiere (disponibile)</SelectItem>
                 {sites.map((s) => (

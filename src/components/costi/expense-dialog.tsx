@@ -65,13 +65,13 @@ export function ExpenseDialog({ defaultSiteId, trigger }: { defaultSiteId?: stri
           </DialogDescription>
         </DialogHeader>
         <form id="expense-form" onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4">
-          <Field label="Cantiere" required error={e.siteId?.message}>
+          <Field label="Cantiere" required error={e.siteId?.message} htmlFor="exp-site">
             <Controller
               control={control}
               name="siteId"
               render={({ field }) => (
                 <Select value={field.value || undefined} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                  <SelectTrigger id="exp-site" className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                   <SelectContent position="popper">
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
                   </SelectContent>
@@ -95,13 +95,13 @@ export function ExpenseDialog({ defaultSiteId, trigger }: { defaultSiteId?: stri
             />
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Categoria" required>
+            <Field label="Categoria" required htmlFor="exp-category">
               <Controller
                 control={control}
                 name="category"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={(v) => field.onChange(v as ExpenseCategory)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="exp-category" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent position="popper">
                       {(Object.keys(EXPENSE_CATEGORY) as ExpenseCategory[]).map((c) => <SelectItem key={c} value={c}>{EXPENSE_CATEGORY[c]}</SelectItem>)}
                     </SelectContent>
@@ -124,13 +124,13 @@ export function ExpenseDialog({ defaultSiteId, trigger }: { defaultSiteId?: stri
               <Input id="exp-doc" {...register("documentRef")} maxLength={60} />
             </Field>
           </div>
-          <Field label="Fornitore" hint="Facoltativo">
+          <Field label="Fornitore" hint="Facoltativo" htmlFor="exp-supplier">
             <Controller
               control={control}
               name="supplierId"
               render={({ field }) => (
                 <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="exp-supplier" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent position="popper">
                     <SelectItem value={NONE}>Nessun fornitore</SelectItem>
                     {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}

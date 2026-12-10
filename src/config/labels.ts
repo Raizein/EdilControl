@@ -1,5 +1,7 @@
 import type {
   ActivityStatus,
+  WorkEntryReviewAction,
+  WorkEntryStatus,
   AppRole,
   DocumentCategory,
   DocumentStatus,
@@ -19,7 +21,9 @@ import type {
   ReportStatus,
   RequestStatus,
   SiteStatus,
+  StockOperationKind,
   Unit,
+  WarehouseKind,
   Weather,
 } from "@/types/domain";
 
@@ -63,7 +67,7 @@ export const PRIORITY: Record<Priority, LabelDef> = {
 export const REPORT_STATUS: Record<ReportStatus, LabelDef> = {
   bozza: { label: "Bozza", tone: "neutral" },
   inviato: { label: "Inviato", tone: "info" },
-  da_revisionare: { label: "Da revisionare", tone: "amber" },
+  da_revisionare: { label: "In revisione", tone: "amber" },
   approvato: { label: "Approvato", tone: "success" },
   respinto: { label: "Respinto", tone: "danger" },
 };
@@ -78,7 +82,7 @@ export const WEATHER: Record<Weather, string> = {
 };
 
 export const MATERIAL_SOURCE: Record<ReportMaterialSource, string> = {
-  magazzino: "Prelievo da magazzino",
+  magazzino: "Dal magazzino",
   cantiere: "Già presente in cantiere",
 };
 
@@ -90,6 +94,7 @@ export const REQUEST_STATUS: Record<RequestStatus, LabelDef> = {
   parzialmente_consegnata: { label: "Consegna parziale", tone: "warning" },
   consegnata: { label: "Consegnata", tone: "success" },
   annullata: { label: "Annullata", tone: "neutral" },
+  chiusa: { label: "Chiusa", tone: "neutral" },
 };
 
 export const ORDER_STATUS: Record<OrderStatus, LabelDef> = {
@@ -99,17 +104,48 @@ export const ORDER_STATUS: Record<OrderStatus, LabelDef> = {
   parzialmente_consegnato: { label: "Consegna parziale", tone: "warning" },
   consegnato: { label: "Consegnato", tone: "success" },
   annullato: { label: "Annullato", tone: "neutral" },
+  chiuso: { label: "Chiuso", tone: "neutral" },
 };
 
 export const MOVEMENT_TYPE: Record<MovementType, LabelDef & { short: string }> = {
-  carico_iniziale: { label: "Carico iniziale", short: "Carico iniz.", tone: "navy" },
+  carico_iniziale: { label: "Carico iniziale", short: "Carico iniziale", tone: "navy" },
   acquisto: { label: "Acquisto", short: "Acquisto", tone: "success" },
   scarico_cantiere: { label: "Scarico per cantiere", short: "Scarico", tone: "amber" },
-  reso_cantiere: { label: "Reso da cantiere", short: "Reso cant.", tone: "info" },
-  trasferimento: { label: "Trasferimento", short: "Trasfer.", tone: "neutral" },
+  reso_cantiere: { label: "Reso da cantiere", short: "Reso da cantiere", tone: "info" },
+  trasferimento: { label: "Trasferimento", short: "Trasferimento", tone: "neutral" },
   rettifica: { label: "Rettifica inventario", short: "Rettifica", tone: "warning" },
-  reso_fornitore: { label: "Reso a fornitore", short: "Reso forn.", tone: "danger" },
+  reso_fornitore: { label: "Reso a fornitore", short: "Reso a fornitore", tone: "danger" },
+  affidamento: { label: "Affidamento", short: "Affidamento", tone: "info" },
+  rientro: { label: "Rientro in magazzino", short: "Rientro", tone: "navy" },
 };
+
+/** Tipi di magazzino. I permanenti ricevono carichi e acquisti; i temporanei solo materiale affidato. */
+export const WAREHOUSE_KIND: Record<WarehouseKind, LabelDef & { permanent: boolean; hint: string }> = {
+  principale: { label: "Magazzino principale", tone: "navy", permanent: true, hint: "Sede principale della merce" },
+  deposito: { label: "Deposito", tone: "neutral", permanent: true, hint: "Altro magazzino fisso dell'impresa" },
+  furgone: { label: "Furgone", tone: "info", permanent: false, hint: "Materiale caricato su un mezzo, con targa e responsabile" },
+  squadra: { label: "Squadra", tone: "info", permanent: false, hint: "Materiale affidato a una squadra e al suo responsabile" },
+  cantiere: { label: "Magazzino di cantiere", tone: "amber", permanent: false, hint: "Materiale tenuto in un cantiere, uno solo aperto per cantiere" },
+};
+
+/** Etichetta dei magazzini chiusi (attivi = nessuna etichetta). */
+export const WAREHOUSE_CLOSED: LabelDef = { label: "Chiuso", tone: "neutral" };
+
+/** Tipi di operazione di magazzino e movimento generato da ogni riga. */
+export const STOCK_OPERATION_KIND: Record<StockOperationKind, LabelDef & { movement: MovementType; hint: string }> = {
+  carico: { label: "Carico", tone: "navy", movement: "carico_iniziale", hint: "Entrata di merce in un magazzino fisso (inventario di apertura, merce ritrovata)" },
+  acquisto: { label: "Acquisto", tone: "success", movement: "acquisto", hint: "Merce comprata da un fornitore ed entrata in un magazzino fisso" },
+  trasferimento: { label: "Trasferimento", tone: "neutral", movement: "trasferimento", hint: "Da un magazzino fisso a un altro" },
+  affidamento: { label: "Affidamento", tone: "info", movement: "affidamento", hint: "Da un magazzino fisso a un furgone, una squadra o un magazzino di cantiere" },
+  rientro: { label: "Rientro", tone: "navy", movement: "rientro", hint: "Materiale non usato che torna da furgone, squadra o cantiere a un magazzino fisso" },
+  consumo: { label: "Consumo in cantiere", tone: "amber", movement: "scarico_cantiere", hint: "Materiale usato in un cantiere, preso da furgone, squadra o magazzino di cantiere" },
+  rettifica: { label: "Rettifica inventario", tone: "warning", movement: "rettifica", hint: "Correzione dopo una conta, con il motivo" },
+  reso_fornitore: { label: "Reso a fornitore", tone: "danger", movement: "reso_fornitore", hint: "Merce restituita al fornitore da un magazzino fisso" },
+  reso_cantiere: { label: "Reso da cantiere", tone: "info", movement: "reso_cantiere", hint: "Materiale consegnato a un cantiere che rientra in un magazzino fisso" },
+};
+
+/** Etichetta del vecchio campo di testo libero `Product.location`, sostituito dalle ubicazioni dei magazzini. */
+export const PRODUCT_LEGACY_LOCATION_LABEL = "Nota ubicazione (vecchia)";
 
 export const PRODUCT_CATEGORY: Record<ProductCategory, string> = {
   cementi_leganti: "Cementi e leganti",
@@ -128,7 +164,7 @@ export const PRODUCT_CATEGORY: Record<ProductCategory, string> = {
 export const UNIT: Record<Unit, { label: string; short: string; decimals: number }> = {
   pz: { label: "Pezzi", short: "pz", decimals: 0 },
   sacchi: { label: "Sacchi", short: "sacchi", decimals: 0 },
-  kg: { label: "Kg", short: "kg", decimals: 2 },
+  kg: { label: "Chilogrammi", short: "kg", decimals: 2 },
   t: { label: "Tonnellate", short: "t", decimals: 2 },
   l: { label: "Litri", short: "l", decimals: 1 },
   m: { label: "Metri", short: "m", decimals: 1 },
@@ -168,7 +204,7 @@ export const DOCUMENT_CATEGORY: Record<DocumentCategory, string> = {
   rapportini: "Rapportini",
   fotografie: "Fotografie",
   tecnici: "Documenti tecnici",
-  sicurezza: "Documentazione sicurezza",
+  sicurezza: "Sicurezza",
   altro: "Altro",
 };
 
@@ -200,17 +236,43 @@ export const ISSUE_STATUS: Record<IssueStatus, LabelDef> = {
   risolta: { label: "Risolta", tone: "success" },
 };
 
+/** Stato di verifica delle registrazioni degli operai (vista di capocantiere e titolare). */
+export const WORK_ENTRY_STATUS: Record<WorkEntryStatus, LabelDef> = {
+  da_verificare: { label: "Da verificare", tone: "amber" },
+  verificato: { label: "Confermato", tone: "success" },
+  da_correggere: { label: "Da correggere", tone: "danger" },
+};
+
+/** Stato della registrazione come lo vede l'operaio. */
+export const WORKER_ENTRY_STATE: Record<"inviato" | "in_verifica" | "confermato" | "da_correggere", LabelDef> = {
+  inviato: { label: "Inviato", tone: "info" },
+  in_verifica: { label: "In verifica", tone: "amber" },
+  confermato: { label: "Confermato", tone: "success" },
+  da_correggere: { label: "Da correggere", tone: "danger" },
+};
+
+export const WORK_ENTRY_REVIEW_ACTION: Record<WorkEntryReviewAction, string> = {
+  inviata: "Inviato dall'operaio",
+  vista: "Aperto per la verifica",
+  confermata: "Confermato",
+  correzione_richiesta: "Correzione richiesta",
+  corretta: "Corretto dall'operaio e inviato di nuovo",
+  usata_nel_rapportino: "Usato nel rapportino",
+  scollegata_dal_rapportino: "Tolto dal rapportino",
+};
+
 export const NOTIFICATION_TYPE: Record<NotificationType, LabelDef> = {
   nuovo_rapportino: { label: "Nuovo rapportino", tone: "info" },
   rapportino_esito: { label: "Esito rapportino", tone: "navy" },
   richiesta_materiali: { label: "Richiesta materiali", tone: "amber" },
   richiesta_approvata: { label: "Richiesta approvata", tone: "success" },
   richiesta_rifiutata: { label: "Richiesta rifiutata", tone: "danger" },
-  scorta_bassa: { label: "Scorta sotto soglia", tone: "warning" },
+  scorta_bassa: { label: "Sotto scorta", tone: "warning" },
   attivita_ritardo: { label: "Attività in ritardo", tone: "danger" },
   consegna_prevista: { label: "Consegna prevista", tone: "info" },
   documento_scadenza: { label: "Documento in scadenza", tone: "warning" },
   segnalazione: { label: "Segnalazione", tone: "danger" },
+  lavoro_registrato: { label: "Lavoro registrato", tone: "amber" },
 };
 
 export const ACTIVITY_CATEGORIES = [

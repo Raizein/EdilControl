@@ -2,12 +2,13 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ClipboardPlus, MapPin, MoreHorizontal, PackageMinus, PackagePlus, Pencil, RefreshCw, TriangleAlert } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { ClipboardPlus, MapPin, PackageMinus, PackagePlus, Pencil, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
+import { MoreActions } from "@/components/shared/more-actions";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
@@ -23,7 +24,6 @@ export function SiteDetail({ id }: { id: string }) {
   const db = useDb();
   const user = useCurrentUser();
   const can = usePermission();
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const now = useMemo(() => new Date(), []);
@@ -50,11 +50,21 @@ export function SiteDetail({ id }: { id: string }) {
     if (v === "panoramica") next.delete("tab");
     else next.set("tab", v);
     const qs = next.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // History API nativa: Next aggiorna useSearchParams senza passare dal router (cambio scheda immediato).
+    window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
   };
 
   const late = isSiteLate(site, now);
   const operational = site.status !== "completato" && site.status !== "archiviato";
+
+  // Azioni: "Rapportino" resta visibile (anche su smartphone); il resto nel menu ⋯.
+  const canReport = operational && can("reports.create");
+  const manage = { status: can("sites.status"), edit: can("sites.edit") };
+  const field = operational
+    ? { request: can("requests.create"), unload: can("inventory.unload"), issue: can("issues.create") }
+    : { request: false, unload: false, issue: false };
+  const hasManage = manage.status || manage.edit;
+  const hasField = field.request || field.unload || field.issue;
 
   return (
     <>
@@ -65,63 +75,86 @@ export function SiteDetail({ id }: { id: string }) {
           <>
             <Mono>{site.code}</Mono>
             <StatusBadge def={late && site.status === "attivo" ? SITE_STATUS.in_ritardo : SITE_STATUS[site.status]} />
-            <span className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3" />{site.address}, {site.city}</span>
+            <span className="flex min-w-0 basis-full items-start gap-1 text-[0.8125rem] text-muted-foreground sm:basis-auto">
+              <MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0">
+                {site.address}, {site.city}
+              </span>
+            </span>
           </>
         }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {operational && can("reports.create") && (
-              <Button asChild className="hidden sm:inline-flex">
-                <Link href={`/rapportini/nuovo?cantiere=${site.id}`}><ClipboardPlus /> Rapportino</Link>
-              </Button>
-            )}
-            {can("sites.status") && (
-              <SiteStatusDialog site={site} trigger={<Button variant="outline"><RefreshCw /> Aggiorna stato</Button>} />
-            )}
-            {can("sites.edit") && (
-              <Button asChild variant="outline">
-                <Link href={`/cantieri/${site.id}/modifica`}><Pencil /> Modifica</Link>
-              </Button>
-            )}
-            {operational && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" aria-label="Altre azioni"><MoreHorizontal /></Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  {can("reports.create") && (
-                    <DropdownMenuItem asChild><Link href={`/rapportini/nuovo?cantiere=${site.id}`}><ClipboardPlus /> Nuovo rapportino</Link></DropdownMenuItem>
+          (canReport || hasManage || hasField) && (
+            <>
+              {canReport && (
+                <Button asChild>
+                  <Link href={`/rapportini/nuovo?cantiere=${site.id}`}>
+                    <ClipboardPlus /> Nuovo rapportino
+                  </Link>
+                </Button>
+              )}
+              {(hasManage || hasField) && (
+                <MoreActions showLabel>
+                  {manage.status && (
+                    <SiteStatusDialog
+                      site={site}
+                      trigger={
+                        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                          <RefreshCw /> Aggiorna stato
+                        </DropdownMenuItem>
+                      }
+                    />
                   )}
-                  {can("requests.create") && (
-                    <DropdownMenuItem asChild><Link href={`/richieste/nuova?cantiere=${site.id}`}><PackagePlus /> Richiedi materiali</Link></DropdownMenuItem>
+                  {manage.edit && (
+                    <DropdownMenuItem asChild>
+                      <Link href={`/cantieri/${site.id}/modifica`}>
+                        <Pencil /> Modifica cantiere
+                      </Link>
+                    </DropdownMenuItem>
                   )}
-                  {can("inventory.consume") && (
+                  {hasManage && hasField && <DropdownMenuSeparator />}
+                  {field.request && (
+                    <DropdownMenuItem asChild>
+                      <Link href={`/richieste/nuova?cantiere=${site.id}`}>
+                        <PackagePlus /> Richiedi materiali
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  {field.unload && (
                     <ConsumptionDialog
                       defaultSiteId={site.id}
-                      trigger={<DropdownMenuItem onSelect={(e) => e.preventDefault()}><PackageMinus /> Registra consumo</DropdownMenuItem>}
+                      trigger={
+                        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                          <PackageMinus /> Registra consumo
+                        </DropdownMenuItem>
+                      }
                     />
                   )}
-                  {can("issues.create") && (
+                  {field.issue && (
                     <IssueDialog
                       defaultSiteId={site.id}
-                      trigger={<DropdownMenuItem onSelect={(e) => e.preventDefault()}><TriangleAlert /> Segnala un problema</DropdownMenuItem>}
+                      trigger={
+                        <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                          <TriangleAlert /> Segnala un problema
+                        </DropdownMenuItem>
+                      }
                     />
                   )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
+                </MoreActions>
+              )}
+            </>
+          )
         }
       />
 
-      <Tabs value={tab} onValueChange={setTab} className="gap-4">
-        <div className="scrollbar-thin -mx-3 overflow-x-auto px-3 md:mx-0 md:px-0">
-          <TabsList className="w-max">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.key} value={t.key} className="px-3">{t.label}</TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+      <Tabs value={tab} onValueChange={setTab} className="gap-4 md:gap-5">
+        <TabsList aria-label="Sezioni del cantiere">
+          {tabs.map((t) => (
+            <TabsTrigger key={t.key} value={t.key}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
         <TabsContent value="panoramica"><OverviewPanel site={site} now={now} /></TabsContent>
         <TabsContent value="attivita"><ActivitiesPanel site={site} now={now} /></TabsContent>
         <TabsContent value="rapportini"><ReportsPanel site={site} /></TabsContent>

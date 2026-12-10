@@ -32,6 +32,8 @@ export function EquipmentDetail({ id }: { id: string }) {
   const history = db.equipmentAssignments.filter((a) => a.equipmentId === eq.id).sort((a, b) => b.startDate.localeCompare(a.startDate));
   const log = db.auditLogs.filter((l) => l.entityType === "equipment" && l.entityId === eq.id).sort((a, b) => b.at.localeCompare(a.at));
 
+  const linkClass = "text-navy underline-offset-4 hover:underline";
+
   return (
     <>
       <PageHeader
@@ -41,38 +43,68 @@ export function EquipmentDetail({ id }: { id: string }) {
           <>
             <Mono>{eq.code}</Mono>
             <StatusBadge def={EQUIPMENT_STATUS[eq.status]} />
-            <span className="text-xs text-muted-foreground">{EQUIPMENT_CATEGORY[eq.category]}</span>
+            <span className="text-muted-foreground">{EQUIPMENT_CATEGORY[eq.category]}</span>
           </>
         }
         actions={
           manage && (
-            <div className="flex flex-wrap gap-2">
-              <EquipmentAssignDialog equipment={eq} trigger={<Button variant="outline"><ArrowRightLeft /> Assegna / trasferisci</Button>} />
-              <EquipmentFormDialog equipment={eq} trigger={<Button variant="outline"><Pencil /> Modifica</Button>} />
-            </div>
+            <>
+              <EquipmentFormDialog
+                equipment={eq}
+                trigger={
+                  <Button variant="outline">
+                    <Pencil /> Modifica
+                  </Button>
+                }
+              />
+              <EquipmentAssignDialog
+                equipment={eq}
+                trigger={
+                  <Button>
+                    <ArrowRightLeft />
+                    <span className="sm:hidden">Assegna</span>
+                    <span className="hidden sm:inline">Assegna / trasferisci</span>
+                  </Button>
+                }
+              />
+            </>
           )
         }
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="grid grid-cols-1 min-w-0 content-start gap-4 xl:col-span-2">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-4 xl:col-span-2">
           <SectionCard title="Dati principali">
-            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
               <InfoItem label="Ubicazione">
-                {site ? <Link href={`/cantieri/${site.id}`} className="text-info hover:underline">{site.name}</Link> : "Deposito"}
+                {site ? (
+                  <Link href={`/cantieri/${site.id}`} className={linkClass}>
+                    {site.name}
+                  </Link>
+                ) : (
+                  "Deposito"
+                )}
               </InfoItem>
               <InfoItem label="Responsabile">{employeeName(db, eq.responsibleId)}</InfoItem>
-              <InfoItem label="Data di acquisto">{formatDate(eq.purchaseDate)}</InfoItem>
-              <InfoItem label="Prossima manutenzione"><MaintenanceDate value={eq.nextMaintenance} now={now} /></InfoItem>
+              <InfoItem label="Data di acquisto">
+                <span className="tabular">{formatDate(eq.purchaseDate)}</span>
+              </InfoItem>
+              <InfoItem label="Prossima manutenzione">
+                <MaintenanceDate value={eq.nextMaintenance} now={now} stacked />
+              </InfoItem>
               {can("costs.view") && (
                 <InfoItem label="Costo giornaliero indicativo">
-                  {formatCurrency(eq.dailyCost)}
-                  <span className="block text-[0.7rem] font-normal text-muted-foreground">Stima interna per il controllo costi</span>
+                  <span className="tabular">{formatCurrency(eq.dailyCost)}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">Stima interna per il controllo costi</span>
+                </InfoItem>
+              )}
+              {eq.notes && (
+                <InfoItem label="Note" className="col-span-2 md:col-span-3">
+                  <span className="font-normal">{eq.notes}</span>
                 </InfoItem>
               )}
             </dl>
-            {eq.notes && <p className="mt-4 border-t pt-3 text-sm text-foreground/90">{eq.notes}</p>}
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="mt-5 border-t pt-3 text-xs text-muted-foreground">
               Le scadenze di manutenzione sono promemoria interni della demo e non attestano verifiche o controlli obbligatori.
             </p>
           </SectionCard>
@@ -86,22 +118,29 @@ export function EquipmentDetail({ id }: { id: string }) {
                   const s = h.siteId ? db.sites.find((x) => x.id === h.siteId) : null;
                   const days = daysBetween(h.startDate, h.endDate ?? now) + 1;
                   return (
-                    <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">
-                          {s ? <Link href={`/cantieri/${s.id}`} className="hover:underline">{s.name}</Link> : "Deposito"}
+                    <li key={h.id} className="px-4 py-3 md:px-5">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 text-sm font-medium text-foreground">
+                          {s ? (
+                            <Link href={`/cantieri/${s.id}`} className={linkClass}>
+                              {s.name}
+                            </Link>
+                          ) : (
+                            "Deposito"
+                          )}
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          Responsabile: {employeeName(db, h.responsibleId)}{h.note ? ` · ${h.note}` : ""} · registrato da {userName(db, h.createdBy)}
+                        <p className="shrink-0 text-xs text-muted-foreground-strong tabular">
+                          {formatDate(h.startDate)} → {h.endDate ? formatDate(h.endDate) : "oggi"}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <p className="text-xs tabular">{formatDate(h.startDate)} → {h.endDate ? formatDate(h.endDate) : "oggi"}</p>
-                        <p className="text-[0.7rem] text-muted-foreground">
-                          {days} {days === 1 ? "giorno" : "giorni"}
-                          {can("costs.view") ? ` · stima ${formatCurrency(days * eq.dailyCost)}` : ""}
-                        </p>
-                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Responsabile: {employeeName(db, h.responsibleId)}
+                        {h.note ? ` · ${h.note}` : ""} · registrato da {userName(db, h.createdBy)}
+                      </p>
+                      <p className="text-xs text-muted-foreground tabular">
+                        {days} {days === 1 ? "giorno" : "giorni"}
+                        {can("costs.view") ? ` · stima ${formatCurrency(days * eq.dailyCost)}` : ""}
+                      </p>
                     </li>
                   );
                 })}
@@ -110,16 +149,18 @@ export function EquipmentDetail({ id }: { id: string }) {
           </SectionCard>
         </div>
 
-        <div className="grid grid-cols-1 min-w-0 content-start gap-4">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-4">
           <SectionCard title="Registro operazioni" contentClassName="p-0">
             {log.length === 0 ? (
               <EmptyState compact title="Nessuna operazione registrata" />
             ) : (
               <ol className="divide-y">
                 {log.map((l) => (
-                  <li key={l.id} className="px-4 py-2">
-                    <p className="text-sm">{l.summary}</p>
-                    <p className="text-xs text-muted-foreground">{formatDateTime(l.at)} · {userName(db, l.userId)}</p>
+                  <li key={l.id} className="px-4 py-3 md:px-5">
+                    <p className="text-sm text-foreground">{l.summary}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      <span className="tabular">{formatDateTime(l.at)}</span> · {userName(db, l.userId)}
+                    </p>
                   </li>
                 ))}
               </ol>

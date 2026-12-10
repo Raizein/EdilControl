@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Building, Check, Database, Download, HardDrive, Mail, MessageSquare, PlugZap, RotateCcw, Sparkles, UserCog } from "lucide-react";
+import Link from "next/link";
+import { Building, Check, Database, Download, HardDrive, KeyRound, LogOut, Mail, MessageSquare, PlugZap, RotateCcw, Sparkles, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
@@ -13,7 +14,9 @@ import { appStore } from "@/store/app-store";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { visibleSiteIds } from "@/lib/permissions";
-import { env, isSupabaseConfigured } from "@/config/env";
+import { env, isAuthEnabled, isSupabaseConfigured } from "@/config/env";
+import { signOut } from "@/lib/auth/actions";
+import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { ROLE_LABELS, type Tone } from "@/config/labels";
 import { downloadBlob } from "@/lib/utils/csv";
 import { formatBytes, formatDateTime, initials } from "@/lib/utils/format";
@@ -25,7 +28,7 @@ const ROLE_TONE: Record<AppRole, Tone> = { admin: "navy", capocantiere: "info", 
 const ROLE_SCOPE: Record<AppRole, string> = {
   admin: "Tutti i cantieri, costi, magazzino, approvazioni e impostazioni.",
   capocantiere: "Solo i cantieri assegnati: rapportini, attività, consumi, richieste materiali.",
-  operaio: "Il proprio cantiere: attività assegnate, consumo materiali, segnalazioni.",
+  operaio: "Il proprio cantiere: attività assegnate, lavori registrati con i materiali usati, segnalazioni.",
 };
 /** Quota indicativa di localStorage nei browser più diffusi. */
 const LOCAL_STORAGE_QUOTA = 5 * 1024 * 1024;
@@ -52,6 +55,8 @@ export function SettingsView() {
   const user = useCurrentUser();
   const can = usePermission();
   const canManage = can("settings.manage");
+  /** Modalità Supabase: dati dal database, sola lettura, nulla nel browser. */
+  const remote = appStore.isRemote;
   const [blobStats, setBlobStats] = useState<{ count: number; bytes: number } | null>(null);
   const [refresh, setRefresh] = useState(0);
 
@@ -75,39 +80,81 @@ export function SettingsView() {
 
   const switchUser = (id: string) => {
     if (id === user.id) return;
-    appStore.setCurrentUser(id);
     const next = db.users.find((u) => u.id === id);
-    if (next) toast.success(`Ora stai simulando: ${next.fullName} (${ROLE_LABELS[next.role]})`);
+    if (!next || !appStore.setCurrentUser(id)) {
+      toast.error("Impossibile cambiare profilo: verifica che il browser consenta l'archiviazione locale.");
+      return;
+    }
+    toast.success(`Ora stai simulando: ${next.fullName} (${ROLE_LABELS[next.role]})`);
   };
 
   const exportJson = () => {
-    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: "Backup dati dimostrativi EDILCONTROL. Le foto e i file (IndexedDB) non sono inclusi.", data: db }, null, 2);
-    downloadBlob(`edilcontrol-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
-    toast.success("Backup JSON scaricato");
+    try {
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: remote ? "Copia dei dati EDILCONTROL letti dal database (quelli visibili al tuo ruolo). Le foto e i file non sono inclusi." : "Backup dati dimostrativi EDILCONTROL. Le foto e i file caricati non sono inclusi.", data: db }, null, 2);
+      downloadBlob(`edilcontrol-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
+      toast.success("Copia di backup scaricata");
+    } catch {
+      toast.error("Esportazione non riuscita: il backup non è stato scaricato.");
+    }
   };
 
   const reset = async () => {
-    await appStore.resetDemo();
+    try {
+      await appStore.resetDemo();
+    } catch {
+      toast.error("Ripristino non riuscito: i dati non sono stati modificati.");
+      return;
+    }
     setRefresh((r) => r + 1);
-    toast.success("Dati demo ripristinati: profilo attivo Titolare");
+    toast.success(isAuthEnabled ? "Dati di prova ripristinati" : "Dati demo ripristinati: profilo attivo Titolare");
   };
 
   const org = db.organization;
 
   return (
     <>
-      <PageHeader title="Impostazioni" description="Simulazione dei ruoli, gestione dei dati dimostrativi e stato delle integrazioni." />
+      <PageHeader
+        title="Impostazioni"
+        description={isAuthEnabled ? "Il tuo account, i dati di prova locali e lo stato delle integrazioni." : "Simulazione dei ruoli, gestione dei dati dimostrativi e stato delle integrazioni."}
+      />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        {isAuthEnabled ? (
+          <SectionCard
+            className="min-w-0 xl:col-span-2"
+            title={<span className="flex items-center gap-2"><UserCog className="size-4" /> Il tuo account</span>}
+            description="Nome e ruolo sono quelli del tuo profilo aziendale: può modificarli solo il titolare."
+          >
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <span className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-navy text-sm font-semibold text-white sm:flex">{initials(user.fullName)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">{user.fullName}</p>
+                  <StatusBadge label={ROLE_LABELS[user.role]} tone={ROLE_TONE[user.role]} />
+                </div>
+                <p className="truncate text-xs text-muted-foreground">{user.email}{user.title ? ` · ${user.title}` : ""}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{ROLE_SCOPE[user.role]}</p>
+              </div>
+              <div className="flex flex-col gap-2 sm:w-44">
+                <Button asChild variant="outline">
+                  <Link href={UPDATE_PASSWORD_PATH}><KeyRound /> Cambia password</Link>
+                </Button>
+                <form action={signOut}>
+                  <Button type="submit" variant="outline" className="w-full"><LogOut /> Esci</Button>
+                </form>
+              </div>
+            </div>
+          </SectionCard>
+        ) : (
         <SectionCard
           className="min-w-0 xl:col-span-2"
           title={<span className="flex items-center gap-2"><UserCog className="size-4" /> Simulazione ruolo</span>}
           description="Cambia profilo per provare le schermate di titolare, capocantiere e operaio."
           contentClassName="p-0"
         >
-          <div className="border-b bg-amber-soft/60 px-4 py-2.5 text-xs text-[#7a4f0e]">
-            Simulazione: nella versione reale l&apos;accesso avverrà con Supabase Auth e i permessi saranno verificati lato server e con policy RLS.
-            Il ruolo scelto qui è salvato solo in questo browser e non è una garanzia di sicurezza.
+          <div className="border-b bg-amber-soft/60 px-4 py-2.5 text-xs text-amber-ink">
+            Simulazione: il ruolo scelto qui serve solo a provare le schermate ed è salvato solo in questo browser.
+            Non protegge l&apos;accesso ai dati.
           </div>
           <ul className="divide-y">
             {db.users.map((u) => {
@@ -136,6 +183,7 @@ export function SettingsView() {
             })}
           </ul>
         </SectionCard>
+        )}
 
         <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><Building className="size-4" /> Azienda</span>}>
           <dl className="grid grid-cols-1 gap-3">
@@ -151,19 +199,27 @@ export function SettingsView() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SectionCard id="dati-demo" className="min-w-0 scroll-mt-24" title={<span className="flex items-center gap-2"><Database className="size-4" /> Dati dimostrativi</span>} description="I dati sono salvati solo in questo browser (localStorage); foto e documenti in IndexedDB.">
+        <SectionCard
+          id="dati-demo"
+          className="min-w-0 scroll-mt-24"
+          title={<span className="flex items-center gap-2"><Database className="size-4" /> {remote ? "Dati" : "Dati dimostrativi"}</span>}
+          description={remote ? "I dati arrivano dal database aziendale e non vengono salvati in questo browser." : "I dati, le foto e i documenti sono salvati solo in questo browser."}
+        >
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <InfoItem label="Modalità">{env.demoMode ? "Demo — dati dimostrativi" : "Demo (variabile NEXT_PUBLIC_DEMO_MODE disattivata, adapter reale non presente)"}</InfoItem>
-            <InfoItem label="Versione schema dati">v{db.schemaVersion}</InfoItem>
-            <InfoItem label="Dati generati il">{formatDateTime(db.seededAt)}</InfoItem>
-            <InfoItem label="Record principali">
-              {db.sites.length} cantieri · {db.dailyReports.length} rapportini · {db.movements.length} movimenti
-            </InfoItem>
+            <InfoItem label="Modalità">{remote ? "Database aziendale (sola lettura)" : env.demoMode ? "Demo: dati di esempio" : "Accesso con account personale: i dati sono ancora salvati in questo browser"}</InfoItem>
+            <InfoItem label="Versione dei dati">v{db.schemaVersion}</InfoItem>
+            <InfoItem label={remote ? "Letti dal database il" : "Dati generati il"}>{formatDateTime(db.seededAt)}</InfoItem>
+            {/* Conteggi aziendali (tutti i cantieri): solo per chi gestisce le impostazioni. */}
+            {canManage && (
+              <InfoItem label="Dati principali">
+                {db.sites.length} cantieri · {db.dailyReports.length} rapportini · {db.movements.length} movimenti
+              </InfoItem>
+            )}
           </dl>
-          <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3">
+          {!remote && <div className="mt-4 grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3">
             <div>
               <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-muted-foreground"><HardDrive className="size-3.5" /> Database (localStorage)</span>
+                <span className="flex items-center gap-1.5 text-muted-foreground"><HardDrive className="size-3.5" /> Dati salvati nel browser</span>
                 <span className="font-medium tabular">{usage !== null ? `${formatBytes(usage)} di circa ${formatBytes(LOCAL_STORAGE_QUOTA)}` : "Non disponibile"}</span>
               </div>
               {usagePct !== null && (
@@ -173,40 +229,52 @@ export function SettingsView() {
               )}
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Foto e documenti (IndexedDB)</span>
+              <span className="text-muted-foreground">Foto e documenti salvati nel browser</span>
               <span className="font-medium tabular">{blobStats ? `${blobStats.count} file · ${formatBytes(blobStats.bytes)}` : "Non disponibile"}</span>
             </div>
-          </div>
+          </div>}
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-            <Button variant="outline" onClick={exportJson} disabled={!canManage}><Download /> Esporta backup JSON</Button>
-            <ConfirmDialog
+            <Button variant="outline" onClick={exportJson} disabled={!canManage}><Download /> Scarica copia di backup (JSON)</Button>
+            {!remote && <ConfirmDialog
               trigger={<Button variant="destructive" disabled={!canManage}><RotateCcw /> Ripristina dati demo</Button>}
               title="Ripristinare i dati dimostrativi?"
-              description="Tutte le modifiche fatte in questo browser (cantieri, rapportini, movimenti, foto e documenti caricati) verranno eliminate e sostituite dai dati iniziali. L'operazione non è reversibile: esporta prima un backup se ti serve."
+              description="Tutte le modifiche fatte in questo browser (cantieri, rapportini, movimenti, foto e documenti caricati) verranno eliminate e sostituite dai dati iniziali. L'operazione non è reversibile: scarica prima una copia di backup se ti serve."
               confirmLabel="Ripristina"
               destructive
               onConfirm={reset}
-            />
+            />}
           </div>
-          {!canManage && <p className="mt-2 text-xs text-muted-foreground">Backup e ripristino sono riservati al titolare: passa al profilo Titolare per usarli.</p>}
+          {!canManage && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {remote ? "La copia dei dati è riservata al titolare." : isAuthEnabled ? "Backup e ripristino sono riservati al titolare." : "Backup e ripristino sono riservati al titolare: passa al profilo Titolare per usarli."}
+            </p>
+          )}
         </SectionCard>
 
-        <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><PlugZap className="size-4" /> Integrazioni</span>} description="Nessun servizio esterno è attivo nella demo." contentClassName="p-0">
+        <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><PlugZap className="size-4" /> Integrazioni</span>} description="Stato dei servizi esterni collegati al gestionale." contentClassName="p-0">
           <ul className="divide-y">
             <IntegrationRow
               icon={Database}
-              name="Supabase (database, autenticazione, storage)"
-              status={isSupabaseConfigured ? "Variabili presenti — adapter non attivo nella demo" : "Non configurato"}
+              name="Database e accesso (Supabase)"
+              status={
+                remote && isSupabaseConfigured
+                  ? "Database collegato in sola lettura"
+                  : isSupabaseConfigured
+                    ? "Configurato — non ancora attivo"
+                    : "Non configurato"
+              }
               tone={isSupabaseConfigured ? "warning" : "neutral"}
               detail={
-                isSupabaseConfigured
-                  ? "URL e chiave pubblica sono impostati, ma la demo continua a usare i dati locali. L'attivazione richiede migrazioni, policy RLS e l'adapter Supabase (vedi README)."
-                  : "Imposta NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY e completa la configurazione descritta nel README. La chiave service role non va mai usata nel browser."
+                remote && isSupabaseConfigured
+                  ? "Accesso, ruolo e dati arrivano dal database aziendale, filtrati per ruolo. Le modifiche (e il caricamento di foto e documenti) saranno disponibili a breve."
+                  : isSupabaseConfigured
+                  ? "Il collegamento è impostato, ma la demo usa ancora i dati salvati in questo browser. Per attivarlo serve completare la configurazione tecnica del database."
+                  : "Database non collegato: i dati restano in questo browser. Il collegamento richiede una configurazione tecnica."
               }
             />
-            <IntegrationRow icon={Mail} name="Email (invio ordini e notifiche)" status="Non configurato" tone="neutral" detail="Gli ordini “inviati” sono solo un cambio di stato: nessuna email parte verso i fornitori." />
+            <IntegrationRow icon={Mail} name="Email (invio ordini e notifiche)" status="Non configurato" tone="neutral" detail="Gli ordini «Inviati» sono solo un cambio di stato: nessuna email parte verso i fornitori." />
             <IntegrationRow icon={MessageSquare} name="SMS / messaggistica" status="Non configurato" tone="neutral" detail="Nessun messaggio viene inviato al personale." />
-            <IntegrationRow icon={Sparkles} name="Assistente aziendale (AI)" status="Non collegato" tone="neutral" detail="Funzione pianificata: nessuna intelligenza artificiale è collegata ai dati della demo." />
+            <IntegrationRow icon={Sparkles} name="Assistente digitale" status="Solo consultazione" tone="neutral" detail="Consulta i dati del gestionale e non esegue operazioni. Lo stato di AI Cloud è indicato nella pagina Assistente digitale." />
           </ul>
         </SectionCard>
       </div>

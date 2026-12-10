@@ -18,11 +18,21 @@ const RPC_FUNCTIONS = [
   "stock_levels",
   "register_stock_movement",
   "submit_daily_report",
+  "reopen_daily_report",
   "review_daily_report",
   "update_site_status",
   "update_activity_progress",
   "deliver_material_request",
   "receive_purchase_order",
+  "register_stock_operation",
+  "create_warehouse",
+  "close_warehouse",
+  "set_warehouse_responsible",
+  "create_location",
+  "set_product_location",
+  "product_costs",
+  "movement_costs",
+  "employee_costs",
 ];
 
 function tsType(udt: string): string {

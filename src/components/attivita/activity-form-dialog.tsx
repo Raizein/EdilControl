@@ -19,6 +19,19 @@ import type { Activity, ActivityStatus, Priority } from "@/types/domain";
 
 const NONE = "__none__";
 
+/** Gruppo di campi del modulo: titoletto sobrio e griglia a due colonne da 640px. */
+function FieldGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">{title}</legend>
+      <p className="mb-3 border-b pb-2 text-xs font-semibold text-muted-foreground-strong" aria-hidden>
+        {title}
+      </p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{children}</div>
+    </fieldset>
+  );
+}
+
 function toInput(a: Activity | undefined, defaultSiteId: string | null | undefined): ActivityInput {
   if (a) {
     return {
@@ -94,13 +107,13 @@ export function ActivityFormDialog({
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{activity ? "Modifica attività" : "Nuova attività"}</DialogTitle>
-          <DialogDescription>Ogni attività è legata a un cantiere e, se possibile, a un responsabile.</DialogDescription>
+          <DialogDescription>Collega l&apos;attività a un cantiere e, se possibile, a un responsabile.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4" id="activity-form">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-6" id="activity-form">
+          <FieldGroup title="Attività">
             <Field label="Titolo" required error={e.title?.message} htmlFor="act-title" className="sm:col-span-2">
               <Input id="act-title" {...register("title")} aria-invalid={Boolean(e.title)} placeholder="Es. Posa massetto primo piano" />
             </Field>
@@ -165,6 +178,8 @@ export function ActivityFormDialog({
                 )}
               />
             </Field>
+          </FieldGroup>
+          <FieldGroup title="Tempi e avanzamento">
             <Field label="Data inizio" required error={e.startDate?.message} htmlFor="act-start">
               <Input id="act-start" type="date" {...register("startDate")} aria-invalid={Boolean(e.startDate)} />
             </Field>
@@ -185,29 +200,31 @@ export function ActivityFormDialog({
                 )}
               />
             </Field>
-            <Field label="Completamento (%)" error={e.progress?.message} htmlFor="act-progress">
+            <Field label="Avanzamento (%)" error={e.progress?.message} htmlFor="act-progress">
               <Input id="act-progress" type="number" min={0} max={100} {...register("progress", { valueAsNumber: true })} aria-invalid={Boolean(e.progress)} />
             </Field>
             <Field label="Ore previste" required error={e.plannedHours?.message} htmlFor="act-ph">
               <Input id="act-ph" type="number" min={0} step="0.5" inputMode="decimal" {...register("plannedHours", { valueAsNumber: true })} aria-invalid={Boolean(e.plannedHours)} />
             </Field>
-            <Field label="Ore effettive" error={e.actualHours?.message} htmlFor="act-ah">
+            <Field label="Ore lavorate" error={e.actualHours?.message} htmlFor="act-ah">
               <Input id="act-ah" type="number" min={0} step="0.5" inputMode="decimal" {...register("actualHours", { valueAsNumber: true })} aria-invalid={Boolean(e.actualHours)} />
             </Field>
-          </div>
-          <Field label="Descrizione" htmlFor="act-desc">
-            <Textarea id="act-desc" rows={2} {...register("description")} />
-          </Field>
-          <Field label="Note" htmlFor="act-notes">
-            <Textarea id="act-notes" rows={2} {...register("notes")} />
-          </Field>
+          </FieldGroup>
+          <FieldGroup title="Dettagli">
+            <Field label="Descrizione" htmlFor="act-desc" className="sm:col-span-2">
+              <Textarea id="act-desc" rows={2} {...register("description")} />
+            </Field>
+            <Field label="Note" htmlFor="act-notes" className="sm:col-span-2">
+              <Textarea id="act-notes" rows={2} {...register("notes")} />
+            </Field>
+          </FieldGroup>
         </form>
         <DialogFooter>
           {activity && (
             <ConfirmDialog
               trigger={<Button variant="ghost" type="button" className="text-danger hover:text-danger sm:mr-auto">Elimina</Button>}
               title="Eliminare l'attività?"
-              description="Se l'attività è citata in un rapportino non può essere eliminata: impostala come completata."
+              description="L'attività verrà eliminata. Se compare in un rapportino non si può eliminare: impostala come completata."
               confirmLabel="Elimina"
               destructive
               onConfirm={() => {
@@ -218,7 +235,7 @@ export function ActivityFormDialog({
             />
           )}
           <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="activity-form">{activity ? "Salva" : "Crea attività"}</Button>
+          <Button type="submit" form="activity-form">{activity ? "Salva modifiche" : "Crea attività"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

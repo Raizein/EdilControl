@@ -80,7 +80,7 @@ export function SiteStatusDialog({ site, trigger }: { site: Site; trigger: React
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button onClick={save}>Salva</Button>
+          <Button onClick={save}>Salva modifiche</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

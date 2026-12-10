@@ -21,6 +21,7 @@ export const TABLE = {
   assignments: 0x10,
   equipmentAssignments: 0x11,
   organization: 0x12,
+  locations: 0x13,
   auto: 0xff,
 } as const;
 
@@ -59,7 +60,12 @@ export const SITE = {
 export const WH = {
   central: demoId(TABLE.warehouses, 1),
   bergamo: demoId(TABLE.warehouses, 2),
+  /** Furgone FUR-01 come magazzino temporaneo (dalla versione 3). */
+  furgone: demoId(TABLE.warehouses, 3),
 } as const;
+
+/** Mezzo FUR-01 in Mezzi e attrezzature (quarto della lista). */
+export const EQ_FURGONE = demoId(TABLE.equipment, 4);
 
 export const SUP = {
   edil: demoId(TABLE.suppliers, 1),

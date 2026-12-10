@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addDays } from "date-fns";
-import { Check, ShoppingCart, Truck, X } from "lucide-react";
+import { Check, ShoppingCart, TriangleAlert, Truck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,26 +11,41 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { approveRequest, createOrderFromRequest, deliverRequest, rejectRequest } from "@/features/procurement/requests";
-import { buildStockIndex, stockFromIndex } from "@/lib/domain/inventory";
+import { defaultWarehouse, requestItemResidual, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { roundQty } from "@/lib/domain/core";
+import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
+import { otherUnloadsSince } from "@/features/reports/direct-unload-check";
 import { useActions, useDb } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
-import { formatQty } from "@/lib/utils/format";
+import { formatDate, formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import type { MaterialRequest } from "@/types/domain";
 
 /** Approvazione con quantità per riga. NON genera movimenti di magazzino. */
-export function ApproveRequestDialog({ request }: { request: MaterialRequest }) {
+export function ApproveRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const initial = () => Object.fromEntries(request.items.map((it) => [it.id, String(it.quantityRequested)]));
   const [qty, setQty] = useState<Record<string, string>>(initial);
 
+  const parse = (v: string | undefined) => (v === undefined || v.trim() === "" ? Number.NaN : Number(v.replace(",", ".")));
+  // Stessa regola del servizio: zero ammesso (riga non approvata), mai oltre il richiesto, decimali secondo l'unità.
+  const errorOf = (itemId: string): string | null => {
+    const it = request.items.find((x) => x.id === itemId)!;
+    const p = db.products.find((x) => x.id === it.productId);
+    const q = parse(qty[itemId]);
+    const err = p ? quantityError(q, p.unit, { allowZero: true, what: "La quantità approvata" }) : null;
+    if (err) return err;
+    return roundQty(q) > it.quantityRequested ? "Non può superare la quantità richiesta." : null;
+  };
+  const invalid = request.items.some((it) => errorOf(it.id) !== null);
+
   const save = () => {
-    const quantities = Object.fromEntries(Object.entries(qty).map(([k, v]) => [k, v.trim() === "" ? Number.NaN : Number(v.replace(",", "."))]));
+    if (invalid) return;
+    const quantities = Object.fromEntries(Object.entries(qty).map(([k, v]) => [k, parse(v)]));
     const res = run(approveRequest, { id: request.id, quantities }, { success: `Richiesta ${request.number} approvata. Nessun materiale è stato ancora scaricato.` });
     if (res.ok) setOpen(false);
   };
@@ -38,7 +53,7 @@ export function ApproveRequestDialog({ request }: { request: MaterialRequest }) 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (o) setQty(initial()); setOpen(o); }}>
       <DialogTrigger asChild>
-        <Button><Check /> Approva</Button>
+        {trigger ?? <Button><Check /> Approva</Button>}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -50,36 +65,48 @@ export function ApproveRequestDialog({ request }: { request: MaterialRequest }) 
         <ul className="grid grid-cols-1 gap-2">
           {request.items.map((it) => {
             const p = db.products.find((x) => x.id === it.productId);
+            const error = errorOf(it.id);
+            const msgId = `approve-${it.id}-msg`;
             return (
-              <li key={it.id} className="grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border p-2.5">
+              <li key={it.id} className="grid grid-cols-[1fr_7rem] items-center gap-x-3 gap-y-1 rounded-md border p-2.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{p?.name}</p>
                   <p className="text-xs text-muted-foreground">Richiesti {p ? formatQty(it.quantityRequested, p.unit) : it.quantityRequested}</p>
                 </div>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={it.quantityRequested}
-                  step="any"
-                  value={qty[it.id] ?? ""}
-                  onChange={(e) => setQty((q) => ({ ...q, [it.id]: e.target.value }))}
-                  aria-label={`Quantità approvata per ${p?.name ?? "prodotto"}`}
-                />
+                <div className="relative">
+                  <Input
+                    type="number"
+                    {...quantityInputProps(p?.unit)}
+                    min={0}
+                    max={it.quantityRequested}
+                    value={qty[it.id] ?? ""}
+                    onChange={(e) => setQty((q) => ({ ...q, [it.id]: e.target.value }))}
+                    aria-label={`Quantità approvata per ${p?.name ?? "prodotto"}`}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? msgId : undefined}
+                    className="pr-12"
+                  />
+                  {p && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[p.unit].short}</span>}
+                </div>
+                {error && (
+                  <p id={msgId} role="alert" className="col-span-2 text-xs font-medium text-danger">
+                    {error}
+                  </p>
+                )}
               </li>
             );
           })}
         </ul>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button onClick={save}>Approva richiesta</Button>
+          <Button onClick={save} disabled={invalid}>Approva richiesta</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-export function RejectRequestDialog({ request }: { request: MaterialRequest }) {
+export function RejectRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -90,14 +117,14 @@ export function RejectRequestDialog({ request }: { request: MaterialRequest }) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (o) setReason(""); setOpen(o); }}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="text-danger hover:text-danger"><X /> Rifiuta</Button>
+        {trigger ?? <Button variant="outline" className="text-danger hover:text-danger"><X /> Rifiuta</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Rifiuta richiesta {request.number}</DialogTitle>
           <DialogDescription>Il richiedente riceverà la motivazione.</DialogDescription>
         </DialogHeader>
-        <Field label="Motivazione" required hint="Almeno 5 caratteri.">
+        <Field label="Motivazione" required hint="Scrivi almeno 5 caratteri.">
           <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Es. materiale già presente in cantiere, usare le rimanenze." />
         </Field>
         <DialogFooter>
@@ -110,19 +137,19 @@ export function RejectRequestDialog({ request }: { request: MaterialRequest }) {
 }
 
 /** Registra la consegna effettiva (anche parziale): genera uno scarico verso il cantiere per riga. */
-export function DeliverRequestDialog({ request }: { request: MaterialRequest }) {
+export function DeliverRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const { run } = useActions();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
-  const mainWh = (db.warehouses.find((w) => w.isMain) ?? db.warehouses[0])?.id ?? "";
+  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
+  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
+  const pickable = selectableWarehouses(db);
+  const mainWh = defaultWarehouse(db)?.id ?? "";
   const [warehouseId, setWarehouseId] = useState(mainWh);
   const [note, setNote] = useState("");
-  const residualOf = (itemId: string) => {
-    const it = request.items.find((x) => x.id === itemId)!;
-    return roundQty((it.quantityApproved ?? 0) - it.quantityDelivered);
-  };
+  // Stessa regola del servizio: approvato − consegnato − chiuso.
+  const residualOf = (itemId: string) => requestItemResidual(request.items.find((x) => x.id === itemId)!);
   const initialQty = (wh: string) =>
     Object.fromEntries(
       request.items.map((it) => {
@@ -134,9 +161,13 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
   const [qty, setQty] = useState<Record<string, string>>(() => initialQty(mainWh));
 
   const lines = request.items.map((it) => ({ itemId: it.id, quantity: Number((qty[it.id] ?? "0").replace(",", ".")) || 0 }));
+  const precisionOf = (itemId: string, q: number) => {
+    const p = db.products.find((x) => x.id === request.items.find((it) => it.id === itemId)?.productId);
+    return p ? quantityError(q, p.unit, { allowZero: true, what: "La quantità consegnata" }) : null;
+  };
   const blocked = request.items.some((it) => {
     const q = lines.find((l) => l.itemId === it.id)?.quantity ?? 0;
-    return q > stockFromIndex(index, it.productId, warehouseId) || q > residualOf(it.id);
+    return q > stockFromIndex(index, it.productId, warehouseId) || q > residualOf(it.id) || precisionOf(it.id, q) !== null;
   });
 
   const save = () => {
@@ -163,13 +194,13 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
       }}
     >
       <DialogTrigger asChild>
-        <Button><Truck /> Registra consegna</Button>
+        {trigger ?? <Button><Truck /> Registra consegna</Button>}
       </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Registra consegna al cantiere</DialogTitle>
           <DialogDescription>
-            Per ogni riga con quantità maggiore di zero viene registrato uno “Scarico per cantiere” dal magazzino scelto. Puoi consegnare anche solo una parte.
+            Per ogni riga con quantità maggiore di zero viene registrato uno «Scarico per cantiere» dal magazzino scelto. Puoi consegnare anche solo una parte.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
@@ -177,7 +208,7 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
             <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v); setQty(initialQty(v)); }}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {db.warehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+                {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -189,26 +220,36 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
               const q = lines.find((l) => l.itemId === it.id)?.quantity ?? 0;
               const over = q > available;
               const tooMuch = q > residual;
+              const precision = precisionOf(it.id, q);
+              // Avviso, non blocco: scarichi allo stesso cantiere fuori dalla richiesta, dopo la sua data.
+              const other = residual > 0 ? otherUnloadsSince(db, request.siteId, it.productId, request.requestDate) : null;
               return (
                 <li key={it.id} className={cn("grid grid-cols-[1fr_7rem] items-center gap-3 rounded-md border p-2.5", residual <= 0 && "opacity-60")}>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p?.name}</p>
-                    <p className={cn("text-xs", over || tooMuch ? "font-medium text-danger" : "text-muted-foreground")}>
-                      Residuo {p ? formatQty(residual, p.unit) : residual} · disponibili {p ? formatQty(available, p.unit) : available}
-                      {over ? " — giacenza insufficiente" : tooMuch ? " — supera il residuo approvato" : ""}
+                    <p className={cn("text-xs", over || tooMuch || precision ? "font-medium text-danger" : "text-muted-foreground")} role={precision ? "alert" : undefined}>
+                      Da consegnare {p ? formatQty(residual, p.unit) : residual} · in magazzino {p ? formatQty(available, p.unit) : available}
+                      {precision ? ` — ${precision}` : over ? " — giacenza insufficiente" : tooMuch ? " — supera la quantità ancora da consegnare" : ""}
                     </p>
+                    {other && p && (
+                      <p className="mt-0.5 flex gap-1 text-xs text-foreground" role="status">
+                        <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
+                        <span>
+                          Possibile doppio scarico: dal {formatDate(request.requestDate)} a questo cantiere sono già usciti {formatQty(other.quantity, p.unit)} con scarichi manuali o «Registra consumo». Verifica che non sia lo stesso materiale.
+                        </span>
+                      </p>
+                    )}
                   </div>
                   <div className="relative">
                     <Input
                       type="number"
-                      inputMode="decimal"
+                      {...quantityInputProps(p?.unit)}
                       min={0}
-                      step="any"
                       disabled={residual <= 0}
                       value={qty[it.id] ?? ""}
                       onChange={(e) => setQty((s) => ({ ...s, [it.id]: e.target.value }))}
                       aria-label={`Quantità consegnata per ${p?.name ?? "prodotto"}`}
-                      aria-invalid={over || tooMuch}
+                      aria-invalid={over || tooMuch || Boolean(precision)}
                       className="pr-12"
                     />
                     {p && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[p.unit].short}</span>}
@@ -231,7 +272,7 @@ export function DeliverRequestDialog({ request }: { request: MaterialRequest }) 
 }
 
 /** Crea un ordine al fornitore (bozza) per le quantità approvate e non ancora consegnate. */
-export function OrderFromRequestDialog({ request }: { request: MaterialRequest }) {
+export function OrderFromRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const router = useRouter();
   const { run } = useActions();
@@ -264,7 +305,7 @@ export function OrderFromRequestDialog({ request }: { request: MaterialRequest }
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline"><ShoppingCart /> Crea ordine al fornitore</Button>
+        {trigger ?? <Button variant="outline"><ShoppingCart /> Crea ordine al fornitore</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

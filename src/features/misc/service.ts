@@ -37,6 +37,7 @@ import {
   replaceById,
   userName,
 } from "@/lib/domain/core";
+import { ISSUE_SEVERITY } from "@/config/labels";
 import { parseInput } from "@/lib/domain/parse";
 import { toISODate } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/format";
@@ -134,8 +135,8 @@ export const assignEquipment: Action<{ id: ID; siteId: ID | null; responsibleId:
     const eq = findOrThrow(db.equipment, input.id, "Attrezzatura");
     if (input.siteId) {
       const site = findOrThrow(db.sites, input.siteId, "Cantiere");
-      if (site.status === "archiviato" || site.status === "completato") throw new DomainError("Il cantiere non è operativo.");
-      if (eq.status === "fuori_servizio" || eq.status === "manutenzione") throw new DomainError("L'attrezzatura non è disponibile (manutenzione o fuori servizio).");
+      if (site.status === "archiviato" || site.status === "completato") throw new DomainError("Il cantiere è completato o archiviato: non puoi assegnargli mezzi o attrezzature.");
+      if (eq.status === "fuori_servizio" || eq.status === "manutenzione") throw new DomainError("Il mezzo non è disponibile: è in manutenzione o fuori servizio.");
     }
     const today = toISODate(ctx.now);
     const assignments = db.equipmentAssignments.map((a) => (a.equipmentId === eq.id && a.endDate === null ? { ...a, endDate: today } : a));
@@ -149,7 +150,7 @@ export const assignEquipment: Action<{ id: ID; siteId: ID | null; responsibleId:
       equipment: replaceById(db.equipment, { ...eq, siteId: input.siteId, responsibleId: input.responsibleId, status, updatedAt: iso(ctx.now) }),
     };
     const siteName = db.sites.find((s) => s.id === input.siteId)?.name ?? "magazzino";
-    next = addAudit(next, ctx, { action: "attrezzatura.assegnata", entityType: "equipment", entityId: eq.id, summary: `${eq.code} trasferita a ${siteName}` });
+    next = addAudit(next, ctx, { action: "attrezzatura.assegnata", entityType: "equipment", entityId: eq.id, summary: `Trasferimento: ${eq.code} → ${siteName}` });
     return ok(next, undefined);
   });
 
@@ -182,7 +183,7 @@ export const createDocument: Action<{ values: DocumentInput; file: { id: ID; fil
       deletedAt: null,
     };
     let next = { ...db, documents: [...db.documents, doc] };
-    next = addAudit(next, ctx, { action: "documento.caricato", entityType: "document", entityId: doc.id, summary: `Caricato il documento "${v.name}"` });
+    next = addAudit(next, ctx, { action: "documento.caricato", entityType: "document", entityId: doc.id, summary: `Caricato il documento «${v.name}»` });
     return ok(next, doc.id);
   });
 
@@ -194,7 +195,7 @@ export const updateDocument: Action<{ id: ID; values: DocumentInput }> = (db, { 
     if (current.deletedAt) throw new DomainError("Il documento è stato eliminato.");
     if (v.siteId) findOrThrow(db.sites, v.siteId, "Cantiere");
     let next = { ...db, documents: replaceById(db.documents, { ...current, ...v, updatedAt: iso(ctx.now) }) };
-    next = addAudit(next, ctx, { action: "documento.modificato", entityType: "document", entityId: id, summary: `Aggiornato il documento "${v.name}"` });
+    next = addAudit(next, ctx, { action: "documento.modificato", entityType: "document", entityId: id, summary: `Aggiornato il documento «${v.name}»` });
     return ok(next, undefined);
   });
 
@@ -205,7 +206,7 @@ export const deleteDocument: Action<{ id: ID }> = (db, { id }, ctx) =>
     const current = findOrThrow(db.documents, id, "Documento");
     if (current.deletedAt) throw new DomainError("Il documento è già stato eliminato.");
     let next = { ...db, documents: replaceById(db.documents, { ...current, deletedAt: iso(ctx.now), updatedAt: iso(ctx.now) }) };
-    next = addAudit(next, ctx, { action: "documento.eliminato", entityType: "document", entityId: id, summary: `Eliminato il documento "${current.name}"` });
+    next = addAudit(next, ctx, { action: "documento.eliminato", entityType: "document", entityId: id, summary: `Eliminato il documento «${current.name}»` });
     return ok(next, undefined);
   });
 
@@ -220,7 +221,7 @@ export const createExpense: Action<ExpenseInput, ID> = (db, input, ctx) =>
     findOrThrow(db.sites, v.siteId, "Cantiere");
     const expense: Expense = { id: ctx.newId(), ...v, createdBy: ctx.user.id, createdAt: iso(ctx.now) };
     let next = { ...db, expenses: [...db.expenses, expense] };
-    next = addAudit(next, ctx, { action: "costo.registrato", entityType: "expense", entityId: expense.id, summary: `Registrato costo "${v.description}" (${formatCurrency(v.amount)})` });
+    next = addAudit(next, ctx, { action: "costo.registrato", entityType: "expense", entityId: expense.id, summary: `Registrato il costo «${v.description}» (${formatCurrency(v.amount)})` });
     return ok(next, expense.id);
   });
 
@@ -229,7 +230,7 @@ export const deleteExpense: Action<{ id: ID }> = (db, { id }, ctx) =>
     assertCan(ctx.user, "costs.manage");
     const current = findOrThrow(db.expenses, id, "Costo");
     let next = { ...db, expenses: db.expenses.filter((x) => x.id !== id) };
-    next = addAudit(next, ctx, { action: "costo.eliminato", entityType: "expense", entityId: id, summary: `Eliminato costo "${current.description}"` });
+    next = addAudit(next, ctx, { action: "costo.eliminato", entityType: "expense", entityId: id, summary: `Eliminato il costo «${current.description}»` });
     return ok(next, undefined);
   });
 
@@ -243,7 +244,7 @@ export const createIssue: Action<{ values: IssueInput; photos: PhotoMeta[] }, ID
     const v = parseInput(issueSchema, values);
     assertSiteAccess(db, ctx.user, v.siteId);
     const site = findOrThrow(db.sites, v.siteId, "Cantiere");
-    if (photos.length && !["admin", "capocantiere", "operaio"].includes(ctx.user.role)) throw new DomainError("Caricamento foto non autorizzato.");
+    if (photos.length && !["admin", "capocantiere", "operaio"].includes(ctx.user.role)) throw new DomainError("Il tuo ruolo non può aggiungere foto.");
     const issue: SiteIssue = {
       id: ctx.newId(),
       siteId: v.siteId,
@@ -278,7 +279,7 @@ export const createIssue: Action<{ values: IssueInput; photos: PhotoMeta[] }, ID
     next = addNotification(next, ctx, {
       type: "segnalazione",
       title: `Segnalazione: ${v.title}`,
-      message: `${site.name} · severità ${v.severity} · da ${userName(db, ctx.user.id)}`,
+      message: `${site.name} · gravità ${ISSUE_SEVERITY[v.severity].label.toLowerCase()} · da ${userName(db, ctx.user.id)}`,
       href: `/cantieri/${site.id}?tab=panoramica`,
       audience: ["admin", "capocantiere"],
       siteId: site.id,

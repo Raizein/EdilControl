@@ -1,90 +1,118 @@
 "use client";
 
-import { useMemo } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeftRight, PackageMinus, PackagePlus, Plus } from "lucide-react";
+import { useEffect } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeftRight, ClipboardPlus, PackageMinus, PackagePlus, Plus, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/shared/page-header";
+import { MoreActions } from "@/components/shared/more-actions";
 import { AccessDenied } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { useDb, usePermission } from "@/store/hooks";
-import { buildStockIndex, inventoryValue, lowStockProducts } from "@/lib/domain/inventory";
-import { inPeriod } from "@/lib/utils/dates";
-import { formatCurrency } from "@/lib/utils/format";
+import { selectableWarehouses } from "@/lib/domain/inventory";
 import { ProductDialog } from "./product-dialog";
 import { MovementDialog } from "./movement-dialog";
 import { ProductsTab } from "./products-tab";
 import { MovementsTab } from "./movements-tab";
+import { WarehouseOverview } from "./warehouse-overview";
+import { rememberWarehouseList, replaceQuery } from "./use-query-state";
 
-function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-lg border bg-card px-3 py-2.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`mt-0.5 text-lg font-semibold text-navy tabular ${tone ?? ""}`}>{value}</p>
-    </div>
-  );
+/** Voce del menu ⋯ che apre un dialog (il menu resta montato finché il dialog è aperto). */
+const keepMenu = (e: Event) => e.preventDefault();
+
+type Tab = "panoramica" | "giacenze" | "movimenti";
+
+/**
+ * Scheda attiva dall'URL, compatibile con i collegamenti esistenti:
+ * `?tab=movimenti`; `?tab=prodotti` (vecchio nome) e `?scorta=bassa` senza scheda aprono le giacenze.
+ */
+function tabFrom(params: URLSearchParams): Tab {
+  const t = params.get("tab");
+  if (t === "movimenti") return "movimenti";
+  if (t === "giacenze" || t === "prodotti") return "giacenze";
+  if (t === "panoramica") return "panoramica";
+  return params.get("scorta") === "bassa" ? "giacenze" : "panoramica";
 }
 
 export function InventoryPage() {
   const db = useDb();
   const can = usePermission();
-  const router = useRouter();
-  const pathname = usePathname();
   const params = useSearchParams();
-  const index = useMemo(() => buildStockIndex(db.movements), [db.movements]);
 
-  if (!can("inventory.view")) return <AccessDenied message="Il magazzino è consultabile da titolare e capocantiere." />;
+  // Ricorda scheda e filtri: la scheda articolo li ripropone con «Magazzino».
+  const query = params.toString();
+  useEffect(() => {
+    rememberWarehouseList();
+  }, [query]);
 
-  const tab = params.get("tab") === "movimenti" ? "movimenti" : "prodotti";
-  const setTab = (v: string) => {
-    const next = new URLSearchParams(params.toString());
-    next.delete("scorta");
-    if (v === "prodotti") next.delete("tab");
-    else next.set("tab", v);
-    const qs = next.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
+  if (!can("inventory.view")) return <AccessDenied message="Il magazzino è consultabile da titolare e capocantiere. I materiali usati si indicano in «Registra lavoro»." />;
 
-  const low = lowStockProducts(db, index).length;
-  const recent = db.movements.filter((m) => inPeriod(m.occurredAt, "30g")).length;
+  const tab = tabFrom(params);
+  const setTab = (v: string) =>
+    replaceQuery((next) => {
+      if (v === "panoramica") next.delete("tab");
+      else next.set("tab", v);
+    });
+
   const manage = can("inventory.manage");
+  const unload = can("inventory.unload");
+  const request = can("requests.create");
+  // Il trasferimento è tra magazzini fissi: si propone solo se ce n'è più d'uno aperto.
+  const warehouses = selectableWarehouses(db).length;
 
   return (
     <>
       <PageHeader
         title="Magazzino"
-        description={manage ? "Giacenze calcolate dai movimenti: ogni carico, scarico o rettifica resta tracciato." : "Consultazione giacenze. Puoi registrare il materiale utilizzato nei tuoi cantieri."}
+        description={
+          manage
+            ? "Articoli, giacenze per magazzino e movimenti. La giacenza è calcolata dai movimenti: ogni carico, scarico o rettifica resta tracciato."
+            : "Giacenze aziendali e movimenti dei tuoi cantieri. Registra il materiale usato o chiedi quello che manca."
+        }
         actions={
-          <div className="flex flex-wrap gap-2">
-            {can("inventory.consume") && (
-              <ConsumptionDialog trigger={<Button variant="outline"><PackageMinus /> Registra consumo</Button>} />
-            )}
-            {manage && (
-              <>
-                <MovementDialog trigger={<Button variant="outline"><ArrowLeftRight /> Registra movimento</Button>} />
-                <MovementDialog defaultType="acquisto" trigger={<Button variant="outline" className="hidden xl:inline-flex"><PackagePlus /> Carico merce</Button>} />
-                <ProductDialog trigger={<Button><Plus /> Nuovo prodotto</Button>} />
-              </>
-            )}
-          </div>
+          manage ? (
+            <>
+              <MovementDialog trigger={<Button><ArrowLeftRight /> Registra movimento</Button>} />
+              <MoreActions showLabel label="Altre azioni di magazzino">
+                <MovementDialog defaultType="acquisto" title="Carico merce" trigger={<DropdownMenuItem onSelect={keepMenu}><PackagePlus /> Carico merce</DropdownMenuItem>} />
+                {warehouses > 1 && (
+                  <MovementDialog defaultType="trasferimento" title="Trasferimento tra magazzini" trigger={<DropdownMenuItem onSelect={keepMenu}><ArrowLeftRight /> Trasferimento tra magazzini</DropdownMenuItem>} />
+                )}
+                <MovementDialog defaultType="rettifica" title="Rettifica inventario" trigger={<DropdownMenuItem onSelect={keepMenu}><Scale /> Rettifica inventario</DropdownMenuItem>} />
+                {unload && <ConsumptionDialog trigger={<DropdownMenuItem onSelect={keepMenu}><PackageMinus /> Registra consumo</DropdownMenuItem>} />}
+                <DropdownMenuSeparator />
+                <ProductDialog trigger={<DropdownMenuItem onSelect={keepMenu}><Plus /> Nuovo articolo</DropdownMenuItem>} />
+              </MoreActions>
+            </>
+          ) : unload || request ? (
+            // Capocantiere: registrare il materiale usato e chiedere quello che manca sono i suoi comandi.
+            <>
+              {unload && <ConsumptionDialog trigger={<Button><PackageMinus /> Registra consumo</Button>} />}
+              {request && (
+                <Button asChild variant="outline">
+                  <Link href="/richieste/nuova"><ClipboardPlus /> Richiedi materiale</Link>
+                </Button>
+              )}
+            </>
+          ) : undefined
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Stat label="Prodotti attivi" value={db.products.filter((p) => p.active).length} />
-        <Stat label="Sotto scorta minima" value={low} tone={low ? "text-danger" : undefined} />
-        <Stat label="Movimenti ultimi 30 giorni" value={recent} />
-        {can("costs.view") ? <Stat label="Valore giacenze (a costo)" value={formatCurrency(inventoryValue(db, index), { compact: true })} /> : <Stat label="Magazzini" value={db.warehouses.length} />}
-      </div>
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList>
-          <TabsTrigger value="prodotti" className="px-3">Prodotti e giacenze</TabsTrigger>
-          <TabsTrigger value="movimenti" className="px-3">Movimenti</TabsTrigger>
+          <TabsTrigger value="panoramica">Panoramica</TabsTrigger>
+          <TabsTrigger value="giacenze">Giacenze</TabsTrigger>
+          <TabsTrigger value="movimenti">Movimenti</TabsTrigger>
         </TabsList>
-        <TabsContent value="prodotti" className="min-w-0">
-          <ProductsTab initialLowOnly={params.get("scorta") === "bassa"} />
+        <TabsContent value="panoramica">
+          <WarehouseOverview />
         </TabsContent>
-        <TabsContent value="movimenti" className="min-w-0">
+        <TabsContent value="giacenze">
+          <ProductsTab />
+        </TabsContent>
+        <TabsContent value="movimenti">
           <MovementsTab />
         </TabsContent>
       </Tabs>

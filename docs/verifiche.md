@@ -51,9 +51,84 @@ Altre verifiche nel browser:
 - Documento del seed da 18,4 MB oltre il limite di 10 MB del bucket: ridotto.
 - Numerazione richieste/ordini in SQL non allineata alle chiavi dell'app: corretta.
 
+## Migrazione 0004 (messa in sicurezza)
+
+`npm run db:verify` (privilegi predefiniti di Supabase simulati prima delle migrazioni):
+**90 controlli superati, 0 falliti**. Oltre ai controlli precedenti dimostra che:
+
+- `anon` non legge tabelle né esegue funzioni; `authenticated` non esegue funzioni interne,
+  non legge `document_counters`, non scrive l'audit; le RPC di revisione e consegna rifiutano
+  chi non è titolare;
+- l'operaio non modifica quantità approvate/consegnate né aggiunge righe; il capocantiere
+  non approva quantità, non registra consegne, non tocca richieste altrui o di cantieri non
+  assegnati, non cambia cantiere/richiedente/ordine collegato né approva da sé;
+- il capocantiere non risolve né sposta segnalazioni di altri cantieri; chi risolve è
+  registrato dal sistema;
+- l'autore non approva, non si assegna la revisione, non cambia numero; un rapportino
+  respinto si riapre solo dall'autore e il nuovo invio non duplica gli scarichi;
+- un'impresa non collega dipendenti, prodotti o notifiche di un'altra (anche senza RLS);
+- la cancellazione di un'organizzazione senza consenso è rifiutata; con consenso l'intera
+  impresa demo viene eliminata senza errori (verificato in una transazione annullata);
+- restano operativi: richieste e consegne, ricevimento merce, stato cantiere, avanzamento
+  attività dell'operaio, rapportini e consumi.
+
+## Autenticazione (Supabase Auth)
+
+Build di produzione con `NEXT_PUBLIC_DEMO_MODE=false` contro un **finto** server Supabase
+locale (Auth + `profiles`), nel browser:
+
+- senza sessione ogni pagina porta a `/login?next=…`; dopo l'accesso si torna alla pagina
+  richiesta (anche con parametri); `/login` da autenticato porta alla dashboard;
+- password errata → "Email o password non corretti."; account senza profilo → rifiutato,
+  nessun cookie residuo; Supabase spento → "Servizio di accesso non raggiungibile";
+- titolare e operaio vedono le rispettive dashboard; uscita e nuovo accesso con un altro
+  utente nella stessa scheda aggiornano utente e permessi; "Esci" cancella il cookie;
+- cambio password (conferma diversa → errore; valida → dashboard); recupero password con
+  link verso `/auth/confirm?next=/aggiorna-password`; link email non valido → messaggio;
+  `next` esterni (`//host`, `https://…`) ignorati;
+- modalità demo invariata (selettore di ruolo, `/login` → dashboard, pagine statiche).
+
+## Pacchetto 2 — magazzino v3 e blindatura del registro (10 dicembre 2026)
+
+| Comando | Esito |
+|---|---|
+| `npm run typecheck` | 0 errori |
+| `npm run lint` | 0 errori, 0 avvisi |
+| `npm test` | 205 test superati su 205 (15 file) |
+| `npm run db:verify` | **167 controlli superati, 0 falliti** (migrazioni 0001–0007 + seed in PGlite) |
+
+Le nuove sezioni di `db:verify` coprono: operazioni a più righe (atomicità, reinvio identico, chiavi),
+chiavi non dirottabili (formato UUID, `%` rifiutato, nessun `LIKE` nelle funzioni, stessa chiave con
+contenuto diverso → `EC_CHIAVE`), lock dei movimenti come prima istruzione delle RPC che scrivono e `seq`
+crescente, permessi per ruolo e tipo, magazzini temporanei (affidamento, rientro, chiusura con giacenza →
+`EC_STATO`, principale non chiudibile, magazzino di cantiere creato dal server), visibilità per titolare,
+capocantiere e operaio, ubicazioni, costi (colonne negate, funzioni solo titolare), immutabilità del registro
+anche come proprietario e `service_role` (UPDATE, DELETE, TRUNCATE, TRUNCATE CASCADE), FK senza `SET NULL`,
+anagrafiche non cancellabili, audit `{old, new}`, bozza di rapportino con movimenti, numerazione 999 → 1000 →
+1001, Storage e funzioni eseguibili da `anon` (nessuna).
+
+### Concorrenza su PostgreSQL 16 reale
+
+PGlite ha una sola connessione, quindi la concorrenza è stata provata su un cluster PostgreSQL 16 locale
+temporaneo con le stesse migrazioni, gli stub di `auth`/`storage` e il seed:
+
+- due sessioni che registrano movimenti nella stessa organizzazione: la seconda (avviata 0,5 s dopo) attende
+  il commit della prima; `seq` della prima < `seq` della seconda;
+- la stessa chiave inviata da due sessioni insieme: una `duplicate = false`, l'altra `duplicate = true`;
+  un solo movimento e una sola operazione registrati;
+- come superutente: UPDATE, DELETE, TRUNCATE e TRUNCATE CASCADE sulle tabelle del registro falliscono
+  (`EC_STATO`); come `service_role` la DELETE fallisce;
+- nessuna funzione di `public` eseguibile da `anon`;
+- cancellazione di un'organizzazione con il flag (in una transazione annullata): zero righe residue.
+
 ## Non verificato
 
-- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite.
+- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite
+  (e la concorrenza su un PostgreSQL 16 locale). Da provare sul progetto reale: grant per colonna con
+  PostgREST e supabase-js (nessun `select *` sulle tabelle con costi), policy di Storage, claim JWT di Auth,
+  prestazioni delle funzioni usate dalle policy e del lock dei movimenti, tipi generati dal progetto remoto;
+  il login è stato provato solo contro un server Supabase simulato (email reali di invito e
+  recupero non provate).
 - Nessun deploy su Vercel è stato eseguito.
 - Caricamento e download di **documenti** (IndexedDB) non provati nel browser; le foto sì.
 - Fotocamera reale di uno smartphone (`capture`) non provata.
