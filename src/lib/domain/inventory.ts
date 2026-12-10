@@ -552,15 +552,49 @@ export function movementEffects(
  */
 export interface MovementScope {
   all: boolean;
-  canSee: (m: Pick<StockMovement, "siteId">) => boolean;
+  canSee: (m: Pick<StockMovement, "siteId" | "fromWarehouseId" | "toWarehouseId">) => boolean;
 }
 
+/**
+ * Un utente può usare un magazzino temporaneo se ne è il responsabile oppure se il magazzino serve un cantiere
+ * che l'utente vede (capocantiere: i suoi cantieri; operaio: il suo cantiere). Il titolare li usa tutti.
+ * Stessa regola di `can_access_warehouse` (SQL).
+ */
+export function canUseTemporaryWarehouse(db: DemoDatabase, user: DemoUser, w: Warehouse): boolean {
+  if (user.role === "admin") return true;
+  if (user.employeeId && w.responsibleEmployeeId === user.employeeId) return true;
+  if (!w.siteId) return false;
+  const visible = visibleSiteIds(db, user);
+  return visible === null || visible.has(w.siteId);
+}
+
+/**
+ * Regola di visibilità di un movimento, identica alla funzione SQL `can_see_movement`:
+ * - cantiere nullo oppure tra quelli visibili, E
+ * - ogni magazzino indicato è fisso (principale, deposito) oppure un temporaneo che l'utente può usare, E
+ * - se non riguarda un cantiere: l'utente consulta il magazzino (`inventory.view`) oppure il movimento tocca un suo
+ *   magazzino temporaneo (l'operaio vede l'affidamento al proprio furgone, non i carichi interni).
+ */
 export function movementScope(db: DemoDatabase, user: DemoUser): MovementScope {
   const visible = visibleSiteIds(db, user);
   const internal = can(user.role, "inventory.view");
+  const byId = new Map(db.warehouses.map((w) => [w.id, w]));
+  const all = visible === null && internal;
   return {
-    all: visible === null && internal,
-    canSee: (m) => (m.siteId ? visible === null || visible.has(m.siteId) : internal),
+    all,
+    canSee: (m) => {
+      if (all) return true;
+      if (m.siteId && visible !== null && !visible.has(m.siteId)) return false;
+      let touchesTemporary = false;
+      for (const id of [m.fromWarehouseId, m.toWarehouseId]) {
+        if (!id) continue;
+        const w = byId.get(id);
+        if (!w || isPermanentWarehouse(w)) continue;
+        if (!canUseTemporaryWarehouse(db, user, w)) return false;
+        touchesTemporary = true;
+      }
+      return m.siteId ? true : internal || touchesTemporary;
+    },
   };
 }
 

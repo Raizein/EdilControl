@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { DemoDatabase, DemoUser, StockOperationKind } from "@/types/domain";
 import type { Action, ActionContext } from "@/lib/domain/core";
 import { createDemoDatabase } from "@/lib/seed/demo-seed";
-import { applyMovements, getStock, selectableWarehouses } from "@/lib/domain/inventory";
+import { applyMovements, getStock, movementScope, selectableWarehouses } from "@/lib/domain/inventory";
 import { validateDatabaseIntegrity } from "@/lib/domain/integrity";
 import { registerStockOperation } from "@/features/inventory/operations";
 import { closeWarehouse, createLocation, createWarehouse, setProductLocation, setWarehouseResponsible } from "@/features/inventory/warehouses";
@@ -267,7 +267,10 @@ describe("Operazioni di magazzino", () => {
       expect(h.db.movements).toHaveLength(movements);
       expect(h.db.stockOperations).toHaveLength(1);
       expect(getStock(h.db, cement, WH.furgone)).toBe(4);
-      expect(h.db.movements.filter((m) => m.operationKey.startsWith("operazione:same:")).map((m) => m.operationKey).sort()).toEqual([`operazione:same:${cement}`, `operazione:same:${gloves}`].sort());
+      // Chiavi come sul server: testata op:{chiave}, righe ordinate per articolo op:{chiave}:line:{n}.
+      expect(h.db.stockOperations[0].operationKey).toBe("op:same");
+      const sorted = [cement, gloves].sort();
+      expect(h.db.movements.filter((m) => m.operationKey.startsWith("op:same:")).map((m) => [m.operationKey, m.productId]).sort()).toEqual(sorted.map((id, i) => [`op:same:line:${i + 1}`, id]));
     });
     it("stessa chiave con contenuto diverso: errore, nulla cambia", () => {
       h.op("affidamento", { fromWarehouseId: WH.central, toWarehouseId: WH.furgone, lines: [{ productId: cement, quantity: 4 }] }, USER.admin, "k");
@@ -381,6 +384,34 @@ describe("Magazzini e ubicazioni", () => {
       expect(h.db.productLocations.some((pl) => pl.productId === cement && pl.warehouseId === WH.central)).toBe(false);
       expect(h.run(setProductLocation, { productId: cement, warehouseId: WH.central, locationId: a2.id }, USER.luca).ok).toBe(false);
       expect(validateDatabaseIntegrity(h.db)).toEqual([]);
+    });
+  });
+
+  describe("Visibilità dei movimenti (stessa regola di can_see_movement)", () => {
+    const user = (id: string) => h.db.users.find((u) => u.id === id) as DemoUser;
+    const visible = (userId: string, operationId: string) => {
+      const scope = movementScope(h.db, user(userId));
+      return h.db.movements.filter((m) => m.operationId === operationId).every((m) => scope.canSee(m));
+    };
+    const opId = (res: ReturnType<typeof h.op>) => (res.ok ? res.value.operationId : "");
+
+    it("affidamento al furgone: lo vedono il titolare e l'operaio responsabile, non un capocantiere che non lo segue", () => {
+      const aff = opId(h.op("affidamento", { fromWarehouseId: WH.central, toWarehouseId: WH.furgone, lines: [{ productId: cement, quantity: 2 }] }));
+      expect(aff).not.toBe("");
+      expect(visible(USER.admin, aff)).toBe(true);
+      expect(visible(USER.giuseppe, aff)).toBe(true);
+      expect(visible(USER.luca, aff)).toBe(false);
+    });
+    it("movimenti interni tra magazzini fissi: li vede il capocantiere, non l'operaio", () => {
+      const tr = opId(h.op("trasferimento", { fromWarehouseId: WH.central, toWarehouseId: WH.bergamo, lines: [{ productId: cement, quantity: 1 }] }));
+      expect(visible(USER.luca, tr)).toBe(true);
+      expect(visible(USER.giuseppe, tr)).toBe(false);
+    });
+    it("magazzino temporaneo di un cantiere non suo: escluso anche se il movimento non ha cantiere", () => {
+      const squadraCondominio = h.warehouse({ kind: "squadra", code: "SQ-CON", siteId: SITE.condominio, responsibleEmployeeId: EMP.paolo });
+      const aff = opId(h.op("affidamento", { fromWarehouseId: WH.central, toWarehouseId: squadraCondominio, lines: [{ productId: cement, quantity: 1 }] }));
+      expect(visible(USER.luca, aff)).toBe(false);
+      expect(visible(USER.andrea, aff)).toBe(true);
     });
   });
 });

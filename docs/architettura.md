@@ -47,9 +47,14 @@ La giacenza **non è un campo**: è la somma dei movimenti per prodotto e magazz
 - Nessun movimento può portare una giacenza sotto zero (controllo prima della scrittura).
 - **Idempotenza**: ogni movimento generato da un processo ha una `operationKey` univoca;
   ripetere l'operazione non crea un secondo movimento.
+  - movimento manuale: `manual:{uuid}`; consumo diretto: `consumo:{uuid}`;
+  - operazione: testata `op:{uuid}`, righe ordinate per articolo `op:{uuid}:line:{n}`;
   - riga di rapportino: `report:{id}:line:{lineId}` (scritta all'invio del rapportino);
-  - consegna richiesta: `request:{id}:delivery:{op}:{itemId}`;
-  - ricevimento ordine: `order:{id}:delivery:{op}:{itemId}`.
+  - consegna richiesta: `request:{id}:delivery:{uuid}:{itemId}`;
+  - ricevimento ordine: `order:{id}:delivery:{uuid}:{itemId}`.
+
+  Il client genera solo l'UUID (`useOperationKey`); prefisso e parti fisse li aggiunge il server, che rifiuta
+  qualunque chiave non UUID (`EC_CHIAVE`) e confronta le chiavi solo per uguaglianza.
 - **Approvare** una richiesta materiali non muove la merce; solo la **consegna** (anche
   parziale) crea lo scarico. Il **ricevimento** di un ordine crea il carico `acquisto`.
 - I materiali "già in cantiere" in un rapportino sono registrati ma non toccano il magazzino.
@@ -57,9 +62,10 @@ La giacenza **non è un campo**: è la somma dei movimenti per prodotto e magazz
   magazzini sono diversi, `applyMovements` rifiuta l'intera scrittura: un movimento registrato non viene mai
   sostituito né modificato.
 
-### Modello v3 (solo dominio locale, schema demo versione 3)
+### Modello v3 (schema demo versione 3 e migrazioni 0005–0007)
 
-Niente di questa sezione è ancora nello schema SQL né ha schermate dedicate.
+Dominio locale e schema SQL applicano le stesse regole (migrazioni `20261210000005`–`…07`, vedi § 4 e § 5).
+Non ci sono ancora schermate dedicate.
 
 - **Magazzini con tipo** (`Warehouse.kind`): permanenti `principale` e `deposito`; temporanei `furgone`,
   `squadra`, `cantiere`. I temporanei hanno sempre un responsabile; il furgone può avere targa (maiuscolo, senza
@@ -70,7 +76,7 @@ Niente di questa sezione è ancora nello schema SQL né ha schermate dedicate.
   fratelli senza distinzione di maiuscole. `ProductLocation` dice dove si trova un articolo in un magazzino (una
   riga per coppia): la giacenza resta per magazzino. `Product.location` resta come «Nota ubicazione (vecchia)».
 - **Operazioni** (`StockOperation`, numerate `MOV-AAAA-NNN`): testata con più righe; ogni riga è un movimento con
-  `operationId`, chiave `operazione:{chiave operazione}:{prodotto}`. Atomiche, idempotenti, articoli duplicati
+  `operationId`; chiavi `op:{uuid}` e `op:{uuid}:line:{n}` (righe ordinate per articolo), come sul server. Atomiche, idempotenti, articoli duplicati
   rifiutati (`src/features/inventory/operations.ts`).
 
   | Operazione | Movimento | Da → A | Obbligatorio |
@@ -102,6 +108,9 @@ Migrazioni in `supabase/migrations/`, da applicare in ordine:
 2. `…0002_security.sql` — funzioni di supporto, RLS su ogni tabella, bucket e policy Storage.
 3. `…0003_functions.sql` — trigger (`updated_at`, audit, numerazione), funzioni RPC.
 4. `…0004_security_hardening.sql` — messa in sicurezza (vedi § 5, "Migrazione 0004").
+5. `20261210000005_magazzino_v3.sql` — tipi di magazzino, ubicazioni, operazioni, nuove colonne dei movimenti.
+6. `20261210000006_integrita_registro.sql` — registro immutabile, chiavi, costi riservati, visibilità (§ 5).
+7. `20261210000007_operazioni_magazzino.sql` — RPC delle operazioni e dell'anagrafica dei magazzini.
 
 Tabelle principali (tutte con `organization_id`): `organizations`, `profiles`,
 `employees`, `sites`, `site_assignments`, `site_issues`, `activities`, `warehouses`,
@@ -117,9 +126,20 @@ Scelte rilevanti:
   un login. Le colonne "autore" puntano a `profiles(id)`.
 - Gli **infortuni** sono in una tabella separata (`daily_report_incidents`) con policy
   dedicate: li vedono solo l'autore del rapportino e il titolare.
-- `stock_movements` ha `unique (organization_id, operation_key)` e `quantity > 0`.
-- Numerazione progressiva per anno (`RAP-2026-001`, `RIC-…`, `ORD-…`) assegnata da
-  trigger con un upsert atomico su `document_counters`: nessun doppione in concorrenza.
+- `stock_movements` ha `unique (organization_id, operation_key)` e `quantity > 0`; dalla 0005 anche
+  `operation_id`, `employee_id`, `client_recorded_at` (ora del dispositivo, solo informativa) e
+  `seq bigint generated always as identity`: l'ordine di registrazione, crescente nell'ordine di commit grazie al
+  lock dei movimenti (§ 5). L'API legge "dopo l'ultimo `seq`".
+- **Magazzino v3**: `warehouses.kind` ∈ `principale | deposito | furgone | squadra | cantiere` (stessi valori di
+  `WarehouseKind` in TS) con `active`, `closed_at`, `responsible_employee_id`, `plate`, `site_id`, `equipment_id`
+  e i vincoli del dominio (responsabile dei temporanei aperti, targa solo furgoni, un principale aperto, un
+  magazzino di cantiere aperto per cantiere, mezzo della categoria veicoli). `warehouse_locations` (due livelli,
+  padre nello stesso magazzino garantito da FK sulla terna organizzazione‑magazzino‑id, nome unico tra fratelli)
+  e `product_locations` (una per articolo e magazzino, ubicazione dello stesso magazzino). `stock_operations` è
+  la testata delle operazioni (`unique (organization_id, number)` e `(organization_id, operation_key)`).
+- Numerazione progressiva per anno (`RAP-2026-001`, `RIC-…`, `ORD-…`, `MOV-…`) assegnata da
+  trigger o RPC con un upsert atomico su `document_counters`: nessun doppione in concorrenza.
+  Tre cifre fino a 999, poi il numero intero (`…-1000`, nessun troncamento); anno di `Europe/Rome`.
 - Tipi TypeScript generati in `src/types/database.ts` (`npm run db:types`).
 
 ## 5. Sicurezza
@@ -154,10 +174,16 @@ Nella versione reale:
   | `update_activity_progress(...)` | stato, avanzamento e ore di un'attività |
   | `deliver_material_request(...)` | consegna (anche parziale), un movimento per riga |
   | `receive_purchase_order(...)` | ricevimento merce con DDT, carico `acquisto` |
-  | `stock_levels()` | giacenze visibili all'utente |
+  | `stock_levels()` | giacenze dei magazzini visibili all'utente |
+  | `register_stock_operation(p_operation)` | operazione a più righe (carico, scarico, trasferimento, affidamento, rientro, consumo, reso, rettifica, storno) |
+  | `create_warehouse(p_warehouse)` / `close_warehouse(p_warehouse)` | crea un magazzino; chiude un magazzino a giacenza zero |
+  | `set_warehouse_responsible(p_warehouse, p_employee)` | cambia il responsabile di un temporaneo |
+  | `create_location(...)` / `set_product_location(...)` | ubicazioni (due livelli) e ubicazione di un articolo |
+  | `product_costs()` / `movement_costs(p_after_seq)` / `employee_costs()` | costi, solo titolare |
 
-  Il controllo di giacenza avviene dentro la transazione con lock `FOR UPDATE` sulla
-  riga del prodotto, così due consumi simultanei non possono mandare sotto zero.
+  Il controllo di giacenza avviene dentro la transazione, dopo il lock dei movimenti
+  dell'organizzazione e il lock `FOR UPDATE` sulle righe dei prodotti, così due consumi
+  simultanei non possono mandare sotto zero.
 - **Audit log** via trigger sulle tabelle rilevanti e dentro le RPC (`write_audit`).
 - **Storage**: bucket privati `site-photos` (5 MB) e `documents` (10 MB); percorso
   `{organization_id}/{site_id|generale}/…` verificato dalle policy. Download con URL
@@ -193,13 +219,77 @@ Nella versione reale:
   I privilegi predefiniti per oggetti futuri sono revocati: **ogni nuova migrazione deve
   concedere esplicitamente** i privilegi alle tabelle e funzioni che crea.
 
+### Migrazioni 0005–0007 — magazzino v3 e blindatura del registro
+
+Regola assoluta: nessun movimento può essere perso, modificato o cancellato; i dati riservati non arrivano a chi
+non li deve vedere.
+
+- **Registro immutabile.** Trigger `BEFORE UPDATE OR DELETE` (per riga) e `BEFORE TRUNCATE` (per istruzione) su
+  `stock_movements`, `stock_operations` e `audit_logs` sollevano **sempre** un errore, anche per `service_role` e
+  per il proprietario nel SQL Editor. Unica eccezione: la `DELETE` a cascata di un'organizzazione già eliminata
+  con `edilcontrol.allow_org_delete = 'on'`. Le correzioni si fanno con nuovi movimenti (storno, rettifica).
+  **Limite**: il proprietario del database può ancora disattivare i trigger (`ALTER TABLE … DISABLE TRIGGER`,
+  `session_replication_role = replica`) o ripristinare un backup. Per questo serve anche il **backup esterno**
+  del registro (pacchetto 10): i trigger proteggono dagli errori e dai client, non da chi possiede il database.
+- **FK del registro in NO ACTION.** `stock_movements.user_id`, `supplier_id` e `audit_logs.profile_id` erano
+  `ON DELETE SET NULL` (la cancellazione di un profilo avrebbe riscritto il registro). Resta solo la cascata
+  dall'organizzazione. Profili, dipendenti, fornitori, magazzini e articoli **non si cancellano**: nessun
+  privilegio né policy di `DELETE` (le policy "for all" sono diventate `insert` + `update`); si disattivano
+  (`active = false`, stato `non_attivo`, `close_warehouse`). L'interfaccia non offriva già "Elimina" per queste
+  anagrafiche (fornitori: "Disattiva fornitore"; articoli e dipendenti: stato attivo/non attivo).
+- **Rapportini**: una bozza con movimenti collegati (riaperta dopo un rifiuto) non si cancella.
+- **Audit**: `audit_row` salva `details = {old, new}`; inserimenti in `stock_movements`, `stock_operations`,
+  `warehouses`, `warehouse_locations` e `product_locations` sono registrati.
+- **Ordine dei movimenti.** Ogni RPC che scrive movimenti esegue come prima istruzione
+  `pg_advisory_xact_lock(hashtext('mov:' || org))`, poi blocca gli articoli `FOR UPDATE` in ordine di id: i
+  movimenti di un'organizzazione si registrano uno alla volta e `seq` cresce nell'ordine di commit.
+- **Chiavi non dirottabili.** Il client invia solo un UUID; il server verifica il formato e aggiunge il prefisso.
+  Confronti esatti (le consegne e i ricevimenti usavano `LIKE`). In `_post_movement` una chiave esistente con
+  articolo, quantità, tipo o magazzini diversi è `EC_CHIAVE`; identica restituisce il movimento esistente. Un
+  `23505` sulla chiave da una transazione concorrente diventa "duplicato".
+- **Il server decide**: `unit_cost` (dall'articolo o dalla riga d'ordine), `user_id` (`auth_profile_id()`),
+  `occurred_at` (`now()`). Dal client conta solo `client_recorded_at`, informativo.
+- **Permessi uguali al TS** (`stockOperationPermission`): `register_stock_movement` solo per i tipi storici
+  (titolare tutti; capocantiere consumo e reso dei propri cantieri); **l'operaio non scarica via RPC** (dichiara i
+  materiali; consuma solo con `register_stock_operation` dai propri temporanei). Il reso da cantiere è limitato
+  al netto consegnato a quel cantiere ovunque (`_post_movement`). Le regole sui tipi di magazzino sono quelle di
+  `validateDraftStructure`.
+- **Codici d'errore stabili**: `EC_GIACENZA`, `EC_PERMESSO`, `EC_DATI`, `EC_CHIAVE`, `EC_STATO`, all'inizio del
+  messaggio (`raise exception using errcode = 'P0001'`). Il client li legge con `parseServerError`.
+- **Visibilità.** `can_access_warehouse(w)`: titolare tutto; capocantiere i permanenti più i temporanei dei suoi
+  cantieri o di cui è responsabile; operaio solo i temporanei di cui è responsabile o del suo cantiere. Un
+  movimento (o un'operazione) è visibile se il cantiere è nullo o accessibile **e** ogni magazzino indicato è
+  permanente o un temporaneo accessibile **e**, se non riguarda un cantiere, l'utente consulta il magazzino
+  (titolare, capocantiere) oppure il movimento tocca un suo temporaneo (`can_see_movement`; stessa regola in
+  `movementScope`). L'ultima condizione conserva la regola esistente per l'operaio, che non vede i movimenti
+  interni tra magazzini fissi. `stock_levels()` restituisce totali completi solo per i magazzini visibili
+  (filtrare i movimenti darebbe giacenze sbagliate).
+- **Costi riservati.** `products.unit_cost`, `stock_movements.unit_cost` ed `employees.hourly_cost` non sono
+  leggibili da `authenticated` (SELECT concesso colonna per colonna, senza i costi). Il titolare li legge con
+  `product_costs()`, `movement_costs(p_after_seq)` ed `employee_costs()` (`SECURITY DEFINER`, solo `admin`).
+  **Pacchetto 3**: le letture usano elenchi espliciti di colonne, mai `select *` (rifiutato su queste tabelle);
+  le colonne aggiunte in futuro vanno concesse esplicitamente.
+- **Magazzini e ubicazioni solo via RPC**: `create_warehouse`, `close_warehouse` (solo a giacenza zero, sotto lo
+  stesso lock dei movimenti; il principale non si chiude), `set_warehouse_responsible` (in audit),
+  `create_location`, `set_product_location`. Via API il titolare modifica solo nome, codice, indirizzo e targa.
+- **`register_stock_operation`**: testata e righe in una transazione, righe ordinate per articolo, articoli
+  duplicati rifiutati, reinvio identico → `duplicate: true`. Per affidamento o consumo verso un cantiere senza
+  magazzino di cantiere aperto (`site_id` senza magazzino), il server lo crea con responsabile il capocantiere
+  del cantiere. Restituisce `{ id, number, duplicate, movements }`.
+- **Storage**: un file collegato a una riga di `documents` (o di `photos`) non si cancella finché la riga
+  esiste. La cancellazione logica di un documento lascia quindi il file al suo posto.
+- **Funzioni**: tutte quelle di `public` revocate a `PUBLIC` e `anon` (nessuna eseguibile da anon); ad
+  `authenticated` solo RPC e funzioni usate dalle policy.
+
 ### Verifica senza progetto Supabase
 
 `npm run db:verify` applica i privilegi predefiniti di Supabase, poi le migrazioni e il seed in **PGlite** (PostgreSQL in
 WebAssembly) con schemi `auth`/`storage` simulati, poi impersona utenti diversi e
 controlla RLS e RPC. Esito: [verifiche.md](verifiche.md). **PGlite non è Supabase**:
 PostgREST, Auth e Storage reali non sono coinvolti, quindi un collaudo sul progetto
-reale resta necessario.
+reale resta necessario. Lo stub include `service_role` con `BYPASSRLS`, come in Supabase.
+PGlite ha una sola connessione: la concorrenza vera (lock e `seq`) è stata provata a parte su un
+PostgreSQL 16 locale (vedi verifiche.md).
 
 ## 6. Codice Supabase nell'app
 

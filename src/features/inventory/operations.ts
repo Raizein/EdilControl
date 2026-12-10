@@ -1,9 +1,9 @@
 import type { DemoDatabase, DemoUser, Employee, ID, StockOperation, StockOperationKind, Warehouse } from "@/types/domain";
 import { stockOperationSchema, type StockOperationInput } from "@/lib/validation/schemas";
 import { type Action, DomainError, addAudit, assertCan, guard, iso, nextNumber, ok, roundQty } from "@/lib/domain/core";
-import { applyMovements, isPermanentWarehouse, isTemporaryWarehouse, siteReturnError, type MovementDraft } from "@/lib/domain/inventory";
+import { applyMovements, canUseTemporaryWarehouse, isPermanentWarehouse, isTemporaryWarehouse, siteReturnError, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
-import { canAccessSite, stockOperationPermission, visibleSiteIds } from "@/lib/permissions";
+import { canAccessSite, stockOperationPermission } from "@/lib/permissions";
 import { STOCK_OPERATION_KIND } from "@/config/labels";
 
 /**
@@ -32,9 +32,15 @@ export interface StockOperationResult {
   duplicate: boolean;
 }
 
-/** Chiave di riga derivata dalla chiave dell'operazione: un articolo compare una sola volta per operazione. */
-export function operationLineKey(operationKey: string, productId: ID): string {
-  return `operazione:${operationKey}:${productId}`;
+/**
+ * Chiavi dell'operazione, identiche a quelle del server (register_stock_operation): il client genera solo un UUID,
+ * la testata è `op:{uuid}` e le righe, ordinate per articolo, `op:{uuid}:line:{n}` (n da 1).
+ */
+export function operationHeaderKey(operationKey: string): string {
+  return `op:${operationKey}`;
+}
+export function operationLineKey(operationKey: string, lineNumber: number): string {
+  return `${operationHeaderKey(operationKey)}:line:${lineNumber}`;
 }
 
 interface ResolvedHeader {
@@ -82,17 +88,7 @@ function activeEmployee(db: DemoDatabase, id: ID): Employee {
   return e;
 }
 
-/**
- * Un utente può usare un magazzino temporaneo se ne è il responsabile oppure se il magazzino serve un cantiere
- * che l'utente vede (capocantiere: i suoi cantieri; operaio: il suo cantiere). Il titolare li usa tutti.
- */
-export function canUseTemporaryWarehouse(db: DemoDatabase, user: DemoUser, w: Warehouse): boolean {
-  if (user.role === "admin") return true;
-  if (user.employeeId && w.responsibleEmployeeId === user.employeeId) return true;
-  if (!w.siteId) return false;
-  const visible = visibleSiteIds(db, user);
-  return visible === null || visible.has(w.siteId);
-}
+export { canUseTemporaryWarehouse };
 
 /** Controlli sui magazzini e sui cantieri dell'utente, dopo il permesso per tipo. */
 function assertOperationScope(db: DemoDatabase, user: DemoUser, kind: StockOperationKind, from: Warehouse | null, to: Warehouse | null, siteId: ID | null) {
@@ -131,8 +127,9 @@ export const registerStockOperation: Action<{ values: StockOperationInput; opera
     const label = STOCK_OPERATION_KIND[v.kind].label;
     const header = resolveWarehouses(v);
 
-    // Idempotenza a livello di operazione.
-    const existing = db.stockOperations.find((o) => o.operationKey === operationKey);
+    // Idempotenza a livello di operazione (stessa chiave della testata sul server: op:{uuid}).
+    const headerKey = operationHeaderKey(operationKey);
+    const existing = db.stockOperations.find((o) => o.operationKey === headerKey);
     if (existing) {
       if (!sameOperation(db, existing, v, header)) {
         throw new DomainError("Questa operazione risulta già registrata con dati diversi: nulla è stato modificato. Ricarica la pagina e controlla i movimenti prima di ripetere.");
@@ -264,12 +261,14 @@ export const registerStockOperation: Action<{ values: StockOperationInput; opera
       reason: v.reason.trim(),
       documentRef: v.documentRef.trim(),
       userId: ctx.user.id,
-      operationKey,
+      operationKey: headerKey,
       occurredAt: iso(ctx.now),
       createdAt: iso(ctx.now),
     };
     const movementType = STOCK_OPERATION_KIND[v.kind].movement;
-    const drafts: MovementDraft[] = v.lines.map((l) => ({
+    // Righe ordinate per articolo, numerate da 1: stesso ordine e stesse chiavi del server.
+    const sortedLines = [...v.lines].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
+    const drafts: MovementDraft[] = sortedLines.map((l, i) => ({
       productId: l.productId,
       quantity: l.quantity,
       type: movementType,
@@ -283,7 +282,7 @@ export const registerStockOperation: Action<{ values: StockOperationInput; opera
       sourceType: "operazione",
       sourceId: operationId,
       operationId,
-      operationKey: operationLineKey(operationKey, l.productId),
+      operationKey: operationLineKey(operationKey, i + 1),
       occurredAt: op.occurredAt,
     }));
 

@@ -14,7 +14,6 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDemoDatabase } from "../src/lib/seed/demo-seed";
-import { isPermanentWarehouse } from "../src/lib/domain/inventory";
 import type { DemoDatabase } from "../src/types/domain";
 
 type Row = Record<string, unknown>;
@@ -91,13 +90,22 @@ select set_config('edilcontrol.seeding', 'on', true);
     id: a.id, organization_id: org, employee_id: a.employeeId, site_id: a.siteId, start_date: a.startDate, end_date: a.endDate, note: a.note, created_by: actor(a.createdBy),
   }))));
 
-  // Lo schema SQL non conosce ancora i magazzini temporanei (modello demo v3): si esportano solo quelli fissi.
-  // Nel seed i temporanei non hanno movimenti, quindi le giacenze esportate non cambiano.
-  const temporary = new Set(db.warehouses.filter((w) => !isPermanentWarehouse(w)).map((w) => w.id));
-  if (db.movements.some((m) => temporary.has(m.fromWarehouseId ?? "") || temporary.has(m.toWarehouseId ?? ""))) {
-    throw new Error("Il seed ha movimenti su magazzini temporanei: lo schema SQL non li supporta ancora.");
-  }
-  add(insert("warehouses", db.warehouses.filter(isPermanentWarehouse).map((w) => ({ id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain }))));
+  // Mezzi prima dei magazzini: un furgone è collegato al suo veicolo.
+  add(insert("equipment", db.equipment.map((e) => ({
+    id: e.id, organization_id: org, code: e.code, name: e.name, category: e.category, status: e.status, site_id: e.siteId, responsible_id: e.responsibleId,
+    purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
+  }))));
+
+  // Magazzini v3: permanenti e temporanei (furgone FUR-01 con targa, responsabile e mezzo).
+  add(insert("warehouses", db.warehouses.map((w) => ({
+    id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain, kind: w.kind, active: w.active,
+    closed_at: w.closedAt, created_at: w.createdAt, responsible_employee_id: w.responsibleEmployeeId, plate: w.plate, site_id: w.siteId,
+    equipment_id: w.equipmentId,
+  }))));
+  // Ubicazioni: prima quelle di primo livello, poi le figlie.
+  add(insert("warehouse_locations", [...db.locations].sort((a, b) => Number(a.parentId !== null) - Number(b.parentId !== null)).map((l) => ({
+    id: l.id, organization_id: org, warehouse_id: l.warehouseId, parent_id: l.parentId, name: l.name, active: l.active, created_at: l.createdAt,
+  }))));
 
   add(insert("suppliers", db.suppliers.map((s) => ({
     id: s.id, organization_id: org, name: s.name, contact_name: s.contactName, phone: s.phone, email: s.email, address: s.address, city: s.city,
@@ -107,6 +115,16 @@ select set_config('edilcontrol.seeding', 'on', true);
   add(insert("products", db.products.map((p) => ({
     id: p.id, organization_id: org, sku: p.sku, name: p.name, category: p.category, description: p.description, unit: p.unit, min_stock: p.minStock,
     unit_cost: p.unitCost, supplier_id: p.supplierId, location: p.location, active: p.active, created_at: p.createdAt, updated_at: p.updatedAt,
+  }))));
+
+  add(insert("product_locations", db.productLocations.map((pl) => ({
+    organization_id: org, product_id: pl.productId, warehouse_id: pl.warehouseId, location_id: pl.locationId,
+  }))));
+
+  add(insert("stock_operations", db.stockOperations.map((o) => ({
+    id: o.id, organization_id: org, number: o.number, kind: o.kind, from_warehouse_id: o.fromWarehouseId, to_warehouse_id: o.toWarehouseId,
+    site_id: o.siteId, supplier_id: o.supplierId, employee_id: o.employeeId, plate_snapshot: o.plateSnapshot, note: o.note, reason: o.reason,
+    document_ref: o.documentRef, user_id: actor(o.userId), operation_key: o.operationKey, occurred_at: o.occurredAt, created_at: o.createdAt,
   }))));
 
   add(insert("activities", db.activities.map((a) => ({
@@ -119,6 +137,7 @@ select set_config('edilcontrol.seeding', 'on', true);
     id: m.id, organization_id: org, product_id: m.productId, quantity: m.quantity, type: m.type, occurred_at: m.occurredAt, user_id: actor(m.userId),
     from_warehouse_id: m.fromWarehouseId, to_warehouse_id: m.toWarehouseId, site_id: m.siteId, supplier_id: m.supplierId, reason: m.reason,
     document_ref: m.documentRef, unit_cost: m.unitCost, source_type: m.sourceType, source_id: actor(m.sourceId), operation_key: m.operationKey, created_at: m.createdAt,
+    operation_id: m.operationId ?? null, employee_id: m.employeeId ?? null,
   }))));
 
   add(insert("daily_reports", db.dailyReports.map((r) => ({
@@ -184,10 +203,6 @@ select set_config('edilcontrol.seeding', 'on', true);
     ...db.purchaseOrders.flatMap((o) => o.history.map((h) => ({ organization_id: org, request_id: null, order_id: o.id, at: h.at, user_id: actor(h.userId), label: h.label }))),
   ]));
 
-  add(insert("equipment", db.equipment.map((e) => ({
-    id: e.id, organization_id: org, code: e.code, name: e.name, category: e.category, status: e.status, site_id: e.siteId, responsible_id: e.responsibleId,
-    purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
-  }))));
   add(insert("equipment_assignments", db.equipmentAssignments.map((a) => ({
     id: a.id, organization_id: org, equipment_id: a.equipmentId, site_id: a.siteId, responsible_id: a.responsibleId, start_date: a.startDate, end_date: a.endDate,
     note: a.note, created_by: actor(a.createdBy),

@@ -57,14 +57,61 @@ export class SupabaseDataRepository implements DataRepository {
 }
 
 /**
+ * Codici d'errore stabili delle RPC (migrazione 20261210000006): il messaggio del
+ * server inizia con il codice, seguito da una spiegazione in italiano.
+ */
+export type ServerErrorCode = "EC_GIACENZA" | "EC_PERMESSO" | "EC_DATI" | "EC_CHIAVE" | "EC_STATO";
+
+export interface ServerError {
+  code: ServerErrorCode | null;
+  /** Testo da mostrare all'utente, senza il codice. */
+  message: string;
+}
+
+export function parseServerError(error: { message?: string } | null | undefined): ServerError | null {
+  if (!error) return null;
+  const raw = error.message ?? "";
+  const match = /^(EC_GIACENZA|EC_PERMESSO|EC_DATI|EC_CHIAVE|EC_STATO):\s*([\s\S]*)$/.exec(raw);
+  if (!match) return { code: null, message: "Operazione non riuscita. Riprova; se il problema continua, contatta l'assistenza." };
+  const text = match[2];
+  return { code: match[1] as ServerErrorCode, message: text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".") };
+}
+
+/**
  * Comandi transazionali lato server. Firme tipizzate da `src/types/database.ts`
  * (generato dalle migrazioni). Ogni RPC solleva un errore se l'utente non ha i
- * permessi o se la giacenza andrebbe sotto zero.
+ * permessi o se la giacenza andrebbe sotto zero (vedi `parseServerError`).
+ *
+ * Chiavi di idempotenza: si invia SOLO l'UUID di `useOperationKey`; il prefisso
+ * (manual:, consumo:, op:, request:, order:) lo aggiunge il server. Costo
+ * unitario, autore e data del movimento li decide il server: dal client conta
+ * solo `client_recorded_at` (informativo).
+ *
+ * Costi: `products.unit_cost`, `stock_movements.unit_cost` ed
+ * `employees.hourly_cost` non sono leggibili dalle tabelle; il titolare li legge
+ * con `productCosts`, `movementCosts` ed `employeeCosts`. Le letture usano
+ * elenchi espliciti di colonne, mai `select *`.
  */
 export function supabaseCommands(client: Client) {
   return {
+    /** Movimento manuale (titolare) o consumo diretto (`mode: "consumo"`); affidamento e rientro: `registerStockOperation`. */
     registerStockMovement: (movement: Json) =>
       client.rpc("register_stock_movement", { p_movement: movement }),
+    /** Operazione con più righe: tutte o nessuna; un reinvio identico restituisce `duplicate: true`. */
+    registerStockOperation: (operation: Json) =>
+      client.rpc("register_stock_operation", { p_operation: operation }),
+    createWarehouse: (warehouse: Json) => client.rpc("create_warehouse", { p_warehouse: warehouse }),
+    closeWarehouse: (warehouseId: string) => client.rpc("close_warehouse", { p_warehouse: warehouseId }),
+    setWarehouseResponsible: (warehouseId: string, employeeId: string | null) =>
+      client.rpc("set_warehouse_responsible", { p_warehouse: warehouseId, p_employee: employeeId as string }),
+    createLocation: (warehouseId: string, parentId: string | null, name: string) =>
+      client.rpc("create_location", { p_warehouse: warehouseId, p_parent: parentId as string, p_name: name }),
+    setProductLocation: (productId: string, warehouseId: string, locationId: string | null) =>
+      client.rpc("set_product_location", { p_product: productId, p_warehouse: warehouseId, p_location: locationId as string }),
+    productCosts: () => client.rpc("product_costs"),
+    /** Costi dei movimenti con `seq` maggiore di `afterSeq` (lettura incrementale). */
+    movementCosts: (afterSeq = 0) => client.rpc("movement_costs", { p_after_seq: afterSeq }),
+    employeeCosts: () => client.rpc("employee_costs"),
     submitDailyReport: (reportId: string) =>
       client.rpc("submit_daily_report", { p_report: reportId }),
     reviewDailyReport: (reportId: string, decision: "revisione" | "approva" | "respingi", reason = "") =>

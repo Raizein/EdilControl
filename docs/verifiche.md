@@ -88,9 +88,45 @@ locale (Auth + `profiles`), nel browser:
   `next` esterni (`//host`, `https://…`) ignorati;
 - modalità demo invariata (selettore di ruolo, `/login` → dashboard, pagine statiche).
 
+## Pacchetto 2 — magazzino v3 e blindatura del registro (10 dicembre 2026)
+
+| Comando | Esito |
+|---|---|
+| `npm run typecheck` | 0 errori |
+| `npm run lint` | 0 errori, 0 avvisi |
+| `npm test` | 205 test superati su 205 (15 file) |
+| `npm run db:verify` | **167 controlli superati, 0 falliti** (migrazioni 0001–0007 + seed in PGlite) |
+
+Le nuove sezioni di `db:verify` coprono: operazioni a più righe (atomicità, reinvio identico, chiavi),
+chiavi non dirottabili (formato UUID, `%` rifiutato, nessun `LIKE` nelle funzioni, stessa chiave con
+contenuto diverso → `EC_CHIAVE`), lock dei movimenti come prima istruzione delle RPC che scrivono e `seq`
+crescente, permessi per ruolo e tipo, magazzini temporanei (affidamento, rientro, chiusura con giacenza →
+`EC_STATO`, principale non chiudibile, magazzino di cantiere creato dal server), visibilità per titolare,
+capocantiere e operaio, ubicazioni, costi (colonne negate, funzioni solo titolare), immutabilità del registro
+anche come proprietario e `service_role` (UPDATE, DELETE, TRUNCATE, TRUNCATE CASCADE), FK senza `SET NULL`,
+anagrafiche non cancellabili, audit `{old, new}`, bozza di rapportino con movimenti, numerazione 999 → 1000 →
+1001, Storage e funzioni eseguibili da `anon` (nessuna).
+
+### Concorrenza su PostgreSQL 16 reale
+
+PGlite ha una sola connessione, quindi la concorrenza è stata provata su un cluster PostgreSQL 16 locale
+temporaneo con le stesse migrazioni, gli stub di `auth`/`storage` e il seed:
+
+- due sessioni che registrano movimenti nella stessa organizzazione: la seconda (avviata 0,5 s dopo) attende
+  il commit della prima; `seq` della prima < `seq` della seconda;
+- la stessa chiave inviata da due sessioni insieme: una `duplicate = false`, l'altra `duplicate = true`;
+  un solo movimento e una sola operazione registrati;
+- come superutente: UPDATE, DELETE, TRUNCATE e TRUNCATE CASCADE sulle tabelle del registro falliscono
+  (`EC_STATO`); come `service_role` la DELETE fallisce;
+- nessuna funzione di `public` eseguibile da `anon`;
+- cancellazione di un'organizzazione con il flag (in una transazione annullata): zero righe residue.
+
 ## Non verificato
 
-- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite;
+- Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite
+  (e la concorrenza su un PostgreSQL 16 locale). Da provare sul progetto reale: grant per colonna con
+  PostgREST e supabase-js (nessun `select *` sulle tabelle con costi), policy di Storage, claim JWT di Auth,
+  prestazioni delle funzioni usate dalle policy e del lock dei movimenti, tipi generati dal progetto remoto;
   il login è stato provato solo contro un server Supabase simulato (email reali di invito e
   recupero non provate).
 - Nessun deploy su Vercel è stato eseguito.
