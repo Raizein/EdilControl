@@ -48,7 +48,7 @@ function fakeServer(opts: { rpc?: (name: string, args: Record<string, unknown>) 
 }
 
 async function readyStore(repo: RemoteRepository) {
-  const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => null, autoRefresh: false });
+  const store = new AppStore({ mode: "supabase", createRemote: () => repo, storage: () => null, autoRefresh: false, createOutbox: null });
   await store.init(admin);
   expect(store.getState().status).toBe("ready");
   return store;

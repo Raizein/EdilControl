@@ -16,6 +16,7 @@ import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { visibleSiteIds } from "@/lib/permissions";
 import { env, isAuthEnabled, isSupabaseConfigured } from "@/config/env";
 import { signOut } from "@/lib/auth/actions";
+import { useSignOutGuard } from "@/components/auth/sign-out-guard";
 import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { ROLE_LABELS, type Tone } from "@/config/labels";
 import { downloadBlob } from "@/lib/utils/csv";
@@ -54,6 +55,7 @@ export function SettingsView() {
   const db = useDb();
   const user = useCurrentUser();
   const can = usePermission();
+  const signOutGuard = useSignOutGuard();
   const canManage = can("settings.manage");
   /** Modalità Supabase: dati dal database, nulla nel browser; si scrivono solo magazzino e rapportini. */
   const remote = appStore.isRemote;
@@ -139,9 +141,10 @@ export function SettingsView() {
                 <Button asChild variant="outline">
                   <Link href={UPDATE_PASSWORD_PATH}><KeyRound /> Cambia password</Link>
                 </Button>
-                <form action={signOut}>
+                <form action={signOut} onSubmit={signOutGuard.onSubmit}>
                   <Button type="submit" variant="outline" className="w-full"><LogOut /> Esci</Button>
                 </form>
+                {signOutGuard.dialog}
               </div>
             </div>
           </SectionCard>

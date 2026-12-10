@@ -21,6 +21,8 @@ import { NEW_SEGMENT_LABELS, SEGMENT_LABELS, SEGMENT_LABELS_BY_ROLE } from "@/co
 import { NOTIFICATION_TYPE, ROLE_LABELS } from "@/config/labels";
 import { isAuthEnabled } from "@/config/env";
 import { signOut } from "@/lib/auth/actions";
+import { useSignOutGuard } from "@/components/auth/sign-out-guard";
+import { OutboxIndicator } from "@/components/outbox/outbox-indicator";
 import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { appStore } from "@/store/app-store";
 import { useActions, useAppState, useCurrentUser, useDb, useVisibleSiteIds } from "@/store/hooks";
@@ -209,7 +211,10 @@ function UserAvatarButton({ label, subtitle, ...props }: React.ComponentProps<ty
 /** Menu dell'utente autenticato (Supabase Auth): nessun cambio di ruolo dal browser. */
 function UserMenu() {
   const user = useCurrentUser();
+  const guard = useSignOutGuard();
   return (
+    <>
+    {guard.dialog}
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <UserAvatarButton label="Menu utente" subtitle={ROLE_LABELS[user.role]} />
@@ -236,7 +241,7 @@ function UserMenu() {
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <form action={signOut}>
+        <form action={signOut} onSubmit={guard.onSubmit}>
           <DropdownMenuItem asChild>
             <button type="submit" className="w-full gap-2">
               <LogOut className="size-4" /> Esci
@@ -245,6 +250,7 @@ function UserMenu() {
         </form>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
 
@@ -373,6 +379,7 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
       </nav>
       <div className="min-w-0 flex-1 md:hidden" />
       <div className="flex items-center gap-1 md:gap-1.5">
+        {isAuthEnabled && <OutboxIndicator />}
         <GlobalSearch />
         <NotificationBell />
         <span className="mx-1 hidden h-6 w-px bg-border md:block" aria-hidden />

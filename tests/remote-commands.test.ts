@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDemoDatabase } from "@/lib/seed/demo-seed";
 import { defaultWarehouse } from "@/lib/domain/inventory";
+import { QUEUED_COMMANDS } from "@/store/outbox/commands";
 import { REMOTE_COMMANDS, dailyReportPayload, manualMovementCall, productRow, remoteCommandFor, stockOperationPayload } from "@/store/remote-commands";
 import { createProduct, registerConsumption, registerManualMovement, updateProduct } from "@/features/inventory/service";
 import { saveReportDraft, submitReport } from "@/features/reports/service";
@@ -118,5 +119,41 @@ describe("saveReportDraft con id generato dal modulo", () => {
     if (!again.ok) return;
     expect(again.db.dailyReports.filter((r) => r.id === draftId)).toHaveLength(1);
     expect(again.db.dailyReports.find((r) => r.id === draftId)?.notes).toBe("Seconda volta");
+  });
+});
+
+describe("Comandi della coda offline", () => {
+  const qAdmin = db.users.find((u) => u.role === "admin")!;
+  const ctxFor = <I, T>(action: Action<I, T>, input: I) => {
+    const local = action(db, input, { user: qAdmin, now: new Date(), newId: () => crypto.randomUUID() });
+    if (!local.ok) throw new Error(local.error);
+    return { input, local: { db: local.db, value: local.value }, before: db, user: qAdmin };
+  };
+
+  it("in coda: consumo, movimento manuale, operazione, salvataggio e invio del rapportino; il resto solo online", () => {
+    const queued = [...REMOTE_COMMANDS.values()].filter((c) => c.queue).map((c) => c.name).sort();
+    expect(queued).toEqual(["reports.save", "reports.submit", "stock.consumption", "stock.manual", "stock.operation"]);
+    expect(Object.keys(QUEUED_COMMANDS).sort()).toEqual(["register_stock_movement", "register_stock_operation", "save_daily_report", "submit_daily_report"]);
+  });
+
+  it("consumo: register_stock_movement con la stessa chiave e l'ora di registrazione del telefono, senza costi né autore", () => {
+    const key = "3c0f4c1e-2b7a-4b8e-9f00-0a1b2c3d4e5f";
+    const input = { values: { siteId: site.id, warehouseId: mainWh.id, productId: product.id, quantity: 1, note: "" }, operationKey: key };
+    const cmd = remoteCommandFor(registerConsumption)!;
+    const ctx = ctxFor(registerConsumption, input);
+    const call = cmd.queue!.build({ ...ctx, operationKey: key, clientRecordedAt: "2026-12-10T06:45:00.000Z" });
+    expect(call.command).toBe("register_stock_movement");
+    expect(call.payload).toMatchObject({ mode: "consumo", operation_key: key, client_recorded_at: "2026-12-10T06:45:00.000Z" });
+    for (const k of ["unit_cost", "user_id", "occurred_at"]) expect(call.payload).not.toHaveProperty(k);
+    expect(call.summary).toMatch(new RegExp(`Consumo · .*${product.name}.*${site.name}`));
+    expect(call.group).toBeNull();
+  });
+
+  it("invio del rapportino: submit_daily_report con chiave propria e gruppo = rapportino", () => {
+    const draft = db.dailyReports.find((r) => r.status === "bozza");
+    if (!draft) return;
+    const cmd = remoteCommandFor(submitReport)!;
+    const call = cmd.queue!.build({ input: { id: draft.id }, local: { db: db, value: { movements: 0, corrections: 0 } }, before: db, user: qAdmin, operationKey: "k-1", clientRecordedAt: "2026-12-10T06:45:00.000Z" });
+    expect(call).toMatchObject({ command: "submit_daily_report", payload: { report_id: draft.id, operation_key: "k-1" }, group: draft.id, area: "rapportini" });
   });
 });

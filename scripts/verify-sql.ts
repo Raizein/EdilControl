@@ -237,6 +237,7 @@ async function main() {
   await economicChecks({ db, one, as, fails });
   await privacyChecks({ db, one, as, fails });
   await employeeChecks({ db, one, as, fails });
+  await submitOnceChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -1561,3 +1562,83 @@ main().catch((e) => {
   console.error("\nVerifica interrotta:", e instanceof Error ? e.message : e);
   process.exit(1);
 });
+
+// =============================================================================
+// Pacchetto 4b (migrazione 0012): invio del rapportino idempotente per la coda offline
+// =============================================================================
+async function submitOnceChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nInvio del rapportino idempotente (submit_daily_report_once)");
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params))!.n;
+  const submit = async (report: string, key: string) =>
+    (await one<{ r: { movements: number; duplicate: boolean } }>("select public.submit_daily_report_once($1, $2) as r", [report, key]))!.r;
+
+  await db.exec("reset role");
+  const productCem = (await one<{ id: string }>("select id from products where sku = 'CEM-001'"))!.id;
+  const lucaEmp = (await one<{ id: string }>("select employee_id as id from profiles where id = $1", [USERS.luca.profile]))!.id;
+  const lucaSite = (await one<{ id: string }>("select id from sites where foreman_id = $1 and deleted_at is null order by id limit 1", [lucaEmp]))!.id;
+  const draft = (id: string) => ({
+    id, site_id: lucaSite, date: "2026-12-02", weather: "sereno", temperature: "6", problems: "", delays: "", notes: "Verifica 0012",
+    incident: { occurred: false, description: "" },
+    workers: [{ employee_id: EMP_GIUSEPPE, hours: "8" }],
+    works: [{ id: randomUUID(), description: "Massetto", activity_id: null, quantity: "1", unit: "m²" }],
+    materials: [{ id: randomUUID(), product_id: productCem, quantity: "1", source: "magazzino", warehouse_id: WH_CENTRAL }],
+  });
+  const reportA = randomUUID();
+  const reportB = randomUUID();
+  const key = randomUUID();
+
+  await as("luca");
+  await one("select public.save_daily_report($1::jsonb)", [JSON.stringify(draft(reportA))]);
+  await one("select public.save_daily_report($1::jsonb)", [JSON.stringify(draft(reportB))]);
+  await db.exec("reset role");
+  const movBefore = await count("select 1 from stock_movements");
+  await as("luca");
+  const first = await submit(reportA, key);
+  const second = await submit(reportA, key);
+  await db.exec("reset role");
+  const movAfter = await count("select 1 from stock_movements");
+  const receipts = await count("select 1 from report_submissions where report_id = $1", [reportA]);
+  const status = (await one<{ status: string }>("select status from daily_reports where id = $1", [reportA]))!.status;
+  check("stessa chiave due volte: un solo invio, un solo scarico, il secondo è «duplicato»",
+    !first.duplicate && first.movements === 1 && second.duplicate && second.movements === 1 && movAfter - movBefore === 1 && receipts === 1 && status === "inviato",
+    JSON.stringify({ first, second, mov: movAfter - movBefore, receipts, status }));
+
+  await as("luca");
+  check("stessa chiave su un altro rapportino: EC_CHIAVE", code(await fails("select public.submit_daily_report_once($1, $2)", [reportB, key])) === "EC_CHIAVE");
+  check("chiave nuova su un rapportino già inviato: EC_STATO (come submit_daily_report)",
+    code(await fails("select public.submit_daily_report_once($1, $2)", [reportA, randomUUID()])) === "EC_STATO");
+  check("chiave non valida: EC_CHIAVE", code(await fails("select public.submit_daily_report_once($1, 'non-uuid')", [reportB])) === "EC_CHIAVE");
+  await as("giuseppe");
+  check("operaio: non invia il rapportino altrui", (await fails("select public.submit_daily_report_once($1, $2)", [reportB, randomUUID()])) !== null);
+  await as("luca");
+  check("authenticated: report_submissions non leggibile né scrivibile dalle API",
+    (await fails("select 1 from report_submissions")) !== null
+    && (await fails("insert into report_submissions (organization_id, operation_key, report_id) values ($1, 'submit:x', $2)", [ORG, reportB])) !== null);
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: non esegue submit_daily_report_once", (await fails("select public.submit_daily_report_once($1, $2)", [reportB, randomUUID()])) !== null);
+
+  // Registro immutabile, come stock_movements (0006): anche per il proprietario e service_role.
+  for (const who of ["postgres", "service_role"] as const) {
+    await db.exec("reset role");
+    if (who === "service_role") await db.exec("set role service_role");
+    const upd = await fails("update report_submissions set movements = 99 where report_id = $1", [reportA]);
+    const del = await fails("delete from report_submissions where report_id = $1", [reportA]);
+    await db.exec("begin");
+    const trunc = await fails("truncate report_submissions");
+    await db.exec("rollback");
+    if (who === "service_role") await db.exec("set role service_role");
+    const left = await count("select 1 from report_submissions where report_id = $1 and movements = 1", [reportA]);
+    check(`${who}: UPDATE, DELETE e TRUNCATE su report_submissions falliscono (EC_STATO)`,
+      [upd, del, trunc].every((e) => code(e) === "EC_STATO") && left === 1, `${code(upd)} / ${code(del)} / ${code(trunc)}`);
+  }
+  await db.exec("reset role");
+  await db.exec("begin");
+  await db.exec("select set_config('edilcontrol.allow_org_delete', 'on', true)");
+  const delOrg = await fails("delete from organizations where id = $1", [ORG]);
+  const leftRows = delOrg ? -1 : await count("select 1 from report_submissions where organization_id = $1", [ORG]);
+  await db.exec("rollback");
+  check("cancellazione dell'organizzazione con consenso: le ricevute se ne vanno con la cascata", delOrg === null && leftRows === 0, delOrg ?? String(leftRows));
+  check("rollback: ricevuta intatta", (await count("select 1 from report_submissions where report_id = $1", [reportA])) === 1);
+}

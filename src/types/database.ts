@@ -2191,6 +2191,55 @@ export type Database = {
           },
         ];
       };
+      report_submissions: {
+        Row: {
+          organization_id: string;
+          operation_key: string;
+          report_id: string;
+          movements: number;
+          submitted_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          operation_key: string;
+          report_id: string;
+          movements?: number;
+          submitted_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          operation_key?: string;
+          report_id?: string;
+          movements?: number;
+          submitted_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "report_submissions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "report_submissions_report_id_fkey";
+            columns: ["report_id"];
+            isOneToOne: false;
+            referencedRelation: "daily_reports";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "report_submissions_submitted_by_fkey";
+            columns: ["submitted_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       site_assignments: {
         Row: {
           id: string;
@@ -3045,6 +3094,10 @@ export type Database = {
       submit_daily_report: {
         Args: { p_report: string };
         Returns: number;
+      };
+      submit_daily_report_once: {
+        Args: { p_report: string; p_operation_key: string };
+        Returns: Json;
       };
       update_activity_progress: {
         Args: { p_activity: string; p_status: string; p_progress: number; p_add_hours?: number };

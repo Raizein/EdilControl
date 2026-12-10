@@ -84,21 +84,30 @@ export function MovementDialog({
   defaultProductId = null,
   defaultType = "acquisto",
   title,
+  correction,
+  open: controlledOpen,
+  onOpenChange,
 }: {
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
   defaultProductId?: string | null;
   defaultType?: MovementType;
   title?: string;
+  /** «Correggi e rinvia» di un movimento rifiutato: stessi dati e stessa chiave della voce in coda. */
+  correction?: { values: ManualMovementInput; operationKey: string };
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const db = useDb();
   const can = usePermission();
   const { runAsync, pending } = useActions();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (o: boolean) => (onOpenChange ?? setInternalOpen)(o);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [summaryErrors, setSummaryErrors] = useState<string[]>([]);
   const summaryRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
-  const [opKey, renewKey] = useOperationKey();
+  const [opKey, renewKey, reuseKey] = useOperationKey();
   // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
   const pickable = selectableWarehouses(db);
   const mainWh = defaultWarehouse(db)?.id ?? null;
@@ -139,6 +148,13 @@ export function MovementDialog({
   const savedProduct = saved ? db.products.find((p) => p.id === saved.productId) : undefined;
 
   const startNew = (keepType: boolean) => {
+    if (correction) {
+      reset(correction.values);
+      reuseKey(correction.operationKey);
+      setSavedKey(null);
+      setSummaryErrors([]);
+      return;
+    }
     reset(defaults(defaultProductId, keepType ? type : defaultType, mainWh, otherWh));
     renewKey();
     setSavedKey(null);
@@ -193,7 +209,11 @@ export function MovementDialog({
       success: () => `Movimento registrato: ${MOVEMENT_TYPE[type].label}, ${formatQty(v.quantity, product!.unit)} di ${product!.name}`,
     });
     // Solo un salvataggio riuscito (anche se già registrato) mostra il riepilogo; un errore lascia il modulo com'è.
-    if (res.ok) {
+    // In coda (senza campo): non è registrato; il movimento compare «In attesa di invio».
+    if (res.ok && res.queued) {
+      renewKey();
+      setOpen(false);
+    } else if (res.ok) {
       setSavedKey(opKey);
     }
   };
@@ -222,6 +242,14 @@ export function MovementDialog({
     />
   );
 
+  // Apertura comandata dall'esterno (correzione dalla coda): si caricano i dati della voce.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (controlledOpen && !wasOpen.current) startNew(false);
+    wasOpen.current = Boolean(controlledOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura
+  }, [controlledOpen]);
+
   return (
     <Dialog
       open={open}
@@ -230,7 +258,7 @@ export function MovementDialog({
         setOpen(o);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && controlledOpen === undefined && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         {saved && savedProduct ? (
           <>

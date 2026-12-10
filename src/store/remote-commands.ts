@@ -12,6 +12,7 @@
  * Tutto ciò che non è qui resta «Disponibile a breve» in modalità Supabase: nessun salvataggio locale silenzioso.
  */
 import type { DemoDatabase, DemoUser, ID } from "@/types/domain";
+import type { StockOperationResult as StockOperationResultT } from "@/features/inventory/operations";
 import type { Action } from "@/lib/domain/core";
 import type { ReadTable } from "@/repositories/supabase/mappers";
 import type { ManualMovementInput, StockOperationInput } from "@/lib/validation/schemas";
@@ -21,6 +22,11 @@ import { registerStockOperation } from "@/features/inventory/operations";
 import { receiveOrder } from "@/features/procurement/orders";
 import { deliverRequest } from "@/features/procurement/requests";
 import { saveReportDraft, submitReport } from "@/features/reports/service";
+import { MOVEMENT_TYPE, STOCK_OPERATION_KIND } from "@/config/labels";
+import { formatDate, formatQty } from "@/lib/utils/format";
+import { QUEUED_COMMANDS, type QueuedCommandName, type QueuedSendResult } from "@/store/outbox/commands";
+import type { OutboxArea } from "@/store/outbox/types";
+import { uuid } from "@/lib/utils/id";
 
 /** Tabelle scritte direttamente (insert/update consentiti dalle policy RLS); tutto il resto passa dalle RPC. */
 export type WritableTable = "products";
@@ -47,8 +53,30 @@ export interface RemoteSendResult<T> {
   duplicate?: boolean;
 }
 
+/** Operazione pronta per la coda offline: comando del registro, payload e testo per le liste. */
+export interface QueuedCall {
+  command: QueuedCommandName;
+  payload: Record<string, unknown>;
+  summary: string;
+  area: OutboxArea;
+  /** Voci collegate (id del rapportino). */
+  group: string | null;
+}
+
+/**
+ * Comando che passa dalla coda offline (pacchetto 4b). Il payload si costruisce alla registrazione, dal
+ * risultato dell'azione locale: dopo una chiusura della pagina lo stato simulato non esiste più.
+ */
+export interface QueueSpec<I, T> {
+  /** Chiave di idempotenza dell'input (moduli con `useOperationKey`); assente = generata dalla coda. */
+  key(input: I): string | undefined;
+  build(ctx: RemoteSendContext<I, T> & { operationKey: string; clientRecordedAt: string }): QueuedCall;
+  /** Valore per il modulo: dalla risposta del server, o (`null`) dall'azione locale se l'invio è rimasto in coda. */
+  value(ctx: RemoteSendContext<I, T>, result: QueuedSendResult | null): T;
+}
+
 export interface RemoteCommand<I, T> {
-  /** Nome per i log e per la chiave di «una scrittura alla volta». */
+  /** Nome per i log, per la chiave di «una scrittura alla volta» e per le voci della coda. */
   name: string;
   send(writer: RemoteWriter, ctx: RemoteSendContext<I, T>): Promise<RemoteSendResult<T>>;
   /**
@@ -56,6 +84,8 @@ export interface RemoteCommand<I, T> {
    * (aggiornamento rapido): qui solo le altre.
    */
   reload: readonly ReadTable[];
+  /** Presente se il comando passa dalla coda offline. */
+  queue?: QueueSpec<I, T>;
 }
 
 // ---------------------------------------------------------------------------
@@ -241,50 +271,96 @@ const productLocationSet: CommandFor<typeof setProductLocation> = {
   },
 };
 
-const stockOperation: CommandFor<typeof registerStockOperation> = {
-  name: "stock.operation",
-  reload: ["stock_operations"],
-  async send(w, { input }) {
-    const res = (await w.rpc("register_stock_operation", { p_operation: stockOperationPayload(input.values, input.operationKey) })) as {
-      id: string;
-      number: string;
-      duplicate: boolean;
-    };
-    return { value: { operationId: res.id, number: res.number, duplicate: res.duplicate }, duplicate: res.duplicate };
-  },
-};
+/**
+ * Comando dalla coda offline: `send` (usato solo se l'archivio della coda non è disponibile) passa dallo stesso
+ * registro `QUEUED_COMMANDS` con lo stesso payload.
+ */
+function queued<I, T>(name: string, reload: readonly ReadTable[], spec: QueueSpec<I, T>): RemoteCommand<I, T> {
+  return {
+    name,
+    reload,
+    queue: spec,
+    async send(w, ctx) {
+      const operationKey = spec.key(ctx.input) ?? uuid();
+      const call = spec.build({ ...ctx, operationKey, clientRecordedAt: new Date().toISOString() });
+      const result = await QUEUED_COMMANDS[call.command](w, call.payload);
+      return { value: spec.value(ctx, result), duplicate: result.duplicate };
+    },
+  };
+}
 
-const manualMovement: CommandFor<typeof registerManualMovement> = {
-  name: "stock.manual",
-  reload: ["stock_operations"],
-  async send(w, { input }) {
-    const call = manualMovementCall(input.values, input.operationKey);
-    const res = await w.rpc(call.rpc, call.args);
-    const duplicate = call.rpc === "register_stock_operation" && Boolean((res as { duplicate?: boolean } | null)?.duplicate);
-    return { value: { duplicate }, duplicate };
-  },
+const productName = (db: DemoDatabase, id: ID) => db.products.find((p) => p.id === id)?.name ?? "Articolo";
+const qtyOf = (db: DemoDatabase, id: ID, q: number) => {
+  const p = db.products.find((x) => x.id === id);
+  return p ? formatQty(q, p.unit) : String(q);
 };
+const siteName = (db: DemoDatabase, id: ID | null | undefined) => (id ? (db.sites.find((s) => s.id === id)?.name ?? "Cantiere") : "");
+const withRecordedAt = (payload: Record<string, unknown>, at: string) => ({ ...payload, client_recorded_at: at });
 
-const consumption: CommandFor<typeof registerConsumption> = {
-  name: "stock.consumption",
-  reload: [],
-  async send(w, { input }) {
+const stockOperation = queued<{ values: StockOperationInput; operationKey: string }, StockOperationResultT>("stock.operation", ["stock_operations"], {
+  key: (input) => input.operationKey,
+  build: ({ input, before, clientRecordedAt }) => {
     const v = input.values;
-    await w.rpc("register_stock_movement", {
-      p_movement: {
-        mode: "consumo",
-        type: "scarico_cantiere",
-        product_id: v.productId,
-        quantity: v.quantity,
-        from_warehouse_id: v.warehouseId,
-        site_id: v.siteId,
-        reason: v.note.trim() || "Materiale utilizzato in cantiere",
-        operation_key: input.operationKey,
-      },
-    });
-    return { value: { duplicate: false } };
+    const lines = v.lines.length === 1 ? `${qtyOf(before, v.lines[0].productId, v.lines[0].quantity)} ${productName(before, v.lines[0].productId)}` : `${v.lines.length} articoli`;
+    return {
+      command: "register_stock_operation",
+      payload: withRecordedAt(stockOperationPayload(v, input.operationKey), clientRecordedAt),
+      summary: `${STOCK_OPERATION_KIND[v.kind].label} · ${lines}${v.siteId ? ` → ${siteName(before, v.siteId)}` : ""}`,
+      area: "magazzino",
+      group: null,
+    };
   },
-};
+  value: ({ local }, res) => {
+    const data = (res?.data ?? null) as { id?: string; number?: string; duplicate?: boolean } | null;
+    return data?.id ? { operationId: data.id, number: data.number ?? local.value.number, duplicate: data.duplicate === true } : { ...local.value, duplicate: false };
+  },
+});
+
+const manualMovement = queued<{ values: ManualMovementInput; operationKey: string }, { duplicate: boolean }>("stock.manual", ["stock_operations"], {
+  key: (input) => input.operationKey,
+  build: ({ input, before, clientRecordedAt }) => {
+    const v = input.values;
+    const call = manualMovementCall(v, input.operationKey);
+    const payload = call.rpc === "register_stock_movement" ? call.args.p_movement : call.args.p_operation;
+    return {
+      command: call.rpc,
+      payload: withRecordedAt(payload, clientRecordedAt),
+      summary: `${MOVEMENT_TYPE[v.type].label} · ${qtyOf(before, v.productId, v.quantity)} ${productName(before, v.productId)}${v.siteId ? ` → ${siteName(before, v.siteId)}` : ""}`,
+      area: "magazzino",
+      group: null,
+    };
+  },
+  value: (_ctx, res) => ({ duplicate: res?.duplicate ?? false }),
+});
+
+/** Consumo in cantiere: payload di `register_stock_movement` (modalità `consumo`). */
+export function consumptionPayload(v: { productId: ID; quantity: number; warehouseId: ID; siteId: ID; note: string }, operationKey: string): Record<string, unknown> {
+  return {
+    mode: "consumo",
+    type: "scarico_cantiere",
+    product_id: v.productId,
+    quantity: v.quantity,
+    from_warehouse_id: v.warehouseId,
+    site_id: v.siteId,
+    reason: v.note.trim() || "Materiale utilizzato in cantiere",
+    operation_key: operationKey,
+  };
+}
+
+const consumption = queued<{ values: Parameters<typeof consumptionPayload>[0]; operationKey: string }, { duplicate: boolean }>("stock.consumption", [], {
+  key: (input) => input.operationKey,
+  build: ({ input, before, clientRecordedAt }) => {
+    const v = input.values;
+    return {
+      command: "register_stock_movement",
+      payload: withRecordedAt(consumptionPayload(v, input.operationKey), clientRecordedAt),
+      summary: `Consumo · ${qtyOf(before, v.productId, v.quantity)} ${productName(before, v.productId)} → ${siteName(before, v.siteId)}`,
+      area: "magazzino",
+      group: null,
+    };
+  },
+  value: (_ctx, res) => ({ duplicate: res?.duplicate ?? false }),
+});
 
 const orderReceive: CommandFor<typeof receiveOrder> = {
   name: "orders.receive",
@@ -317,26 +393,43 @@ const requestDeliver: CommandFor<typeof deliverRequest> = {
   },
 };
 
-const reportSave: CommandFor<typeof saveReportDraft> = {
-  name: "reports.save",
-  reload: REPORT_TABLES,
-  async send(w, { local }) {
-    await w.rpc("save_daily_report", { p: dailyReportPayload(local.db, local.value.id) });
-    // Le foto non passano da qui (archivio non ancora disponibile con il database): nulla da rimuovere.
-    return { value: { id: local.value.id, removedPhotoIds: [] } };
-  },
+type SaveInput = Parameters<typeof saveReportDraft>[1];
+type SubmitInput = Parameters<typeof submitReport>[1];
+
+const reportLabel = (db: DemoDatabase, id: ID) => {
+  const r = db.dailyReports.find((x) => x.id === id);
+  return r ? `${siteName(db, r.siteId)} del ${formatDate(r.date)}` : "";
 };
 
-const reportSubmit: CommandFor<typeof submitReport> = {
-  name: "reports.submit",
-  reload: REPORT_TABLES,
-  async send(w, { input }) {
-    // Il server scarica le righe «magazzino» non ancora movimentate; le righe già scaricate non cambiano
-    // (save_daily_report le blocca), quindi non esistono rettifiche dei consumi.
-    const n = await w.rpc("submit_daily_report", { p_report: input.id });
-    return { value: { movements: Number(n) || 0, corrections: 0 } };
+const reportSave = queued<SaveInput, { id: ID; removedPhotoIds: ID[] }>("reports.save", REPORT_TABLES, {
+  key: () => undefined,
+  build: ({ local }) => ({
+    command: "save_daily_report",
+    payload: dailyReportPayload(local.db, local.value.id),
+    summary: `Rapportino ${reportLabel(local.db, local.value.id)} · bozza`,
+    area: "rapportini",
+    group: local.value.id,
+  }),
+  // Le foto non passano da qui (archivio non ancora disponibile con il database): nulla da rimuovere.
+  value: ({ local }) => ({ id: local.value.id, removedPhotoIds: [] }),
+});
+
+const reportSubmit = queued<SubmitInput, { movements: number; corrections: number }>("reports.submit", REPORT_TABLES, {
+  key: () => undefined,
+  // Il server scarica le righe «magazzino» non ancora movimentate; le righe già scaricate non cambiano
+  // (save_daily_report le blocca), quindi non esistono rettifiche dei consumi.
+  build: ({ input, local, operationKey }) => ({
+    command: "submit_daily_report",
+    payload: { report_id: input.id, operation_key: operationKey },
+    summary: `Invio rapportino ${reportLabel(local.db, input.id)}`,
+    area: "rapportini",
+    group: input.id,
+  }),
+  value: ({ local }, res) => {
+    const data = (res?.data ?? null) as { movements?: number } | null;
+    return { movements: res ? Number(data?.movements) || 0 : local.value.movements, corrections: 0 };
   },
-};
+});
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyAction = Action<any, any>;
@@ -360,4 +453,10 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
 
 export function remoteCommandFor<I, T>(action: Action<I, T>): RemoteCommand<I, T> | null {
   return (REMOTE_COMMANDS.get(action as AnyAction) as RemoteCommand<I, T> | undefined) ?? null;
+}
+
+/** Comando di dominio dal nome (voci della coda): azione per la validazione delle voci successive e comando. */
+export function remoteCommandByName(name: string): { action: AnyAction; command: AnyCommand } | null {
+  for (const [action, command] of REMOTE_COMMANDS) if (command.name === name) return { action, command };
+  return null;
 }

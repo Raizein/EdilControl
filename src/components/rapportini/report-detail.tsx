@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CircleX, ClipboardCheck, Eye, Lock, Pencil, Send, ShieldAlert, Trash2, X } from "lucide-react";
+import { Check, CircleX, ClipboardCheck, CloudUpload, Eye, Lock, Pencil, Send, ShieldAlert, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -23,7 +23,8 @@ import { PhotoGallery } from "@/components/shared/photos";
 import { approveReport, canSeeIncident, deleteReportDraft, rejectReport, submitReport, takeReportInReview, submittedMessage } from "@/features/reports/service";
 import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
-import { useActions, useCurrentUser, useDb, usePermission } from "@/store/hooks";
+import { useActions, useCurrentUser, useDb, useOutbox, usePermission } from "@/store/hooks";
+import { useOperationKey } from "@/hooks/use-operation-key";
 import { canAccessSite } from "@/lib/permissions";
 import { reportHours } from "@/lib/domain/metrics";
 import { employeeName, userName } from "@/lib/domain/core";
@@ -85,6 +86,10 @@ export function ReportDetail({ id }: { id: string }) {
   const can = usePermission();
   const router = useRouter();
   const { run, runAsync } = useActions();
+  const outbox = useOutbox();
+  // Chiave dell'invio: la stessa per ogni reinvio dalla coda (il server non invia due volte).
+  const [submitKey, renewSubmitKey] = useOperationKey();
+  const queuedHere = outbox.entries.filter((e) => e.group === id);
 
   const report = db.dailyReports.find((r) => r.id === id);
   if (!report) return <NotFoundState what="Rapportino" backHref="/rapportini" backLabel="Torna ai rapportini" />;
@@ -106,8 +111,10 @@ export function ReportDetail({ id }: { id: string }) {
   const onSubmit = async () => {
     const res = await runAsync(submitReport, { id: report.id }, {
       success: submittedMessage,
+      operationKey: submitKey,
     });
-    if (res.ok) markDemoStep(DEMO_STEP_REPORT_SENT);
+    if (res.ok) renewSubmitKey();
+    if (res.ok && !res.queued) markDemoStep(DEMO_STEP_REPORT_SENT);
     return res.ok;
   };
 
@@ -215,6 +222,20 @@ export function ReportDetail({ id }: { id: string }) {
       />
 
       <div className={cn("space-y-4 md:space-y-6", hasPrimary && "pb-20 lg:pb-0")}>
+        {queuedHere.length > 0 && (
+          <InlineNote
+            tone={queuedHere.some((e) => e.status !== "in_attesa") ? "danger" : "amber"}
+            icon={CloudUpload}
+            title={queuedHere.some((e) => e.status !== "in_attesa") ? "Operazione rifiutata su questo rapportino" : "In attesa di invio"}
+            action={
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/invii-in-attesa">Dettagli</Link>
+              </Button>
+            }
+          >
+            {queuedHere.map((e) => e.summary).join(" · ")}. Finché il server non conferma, qui vedi l&apos;ultima versione registrata.
+          </InlineNote>
+        )}
         {report.status === "respinto" && report.rejectionReason && (
           <InlineNote tone="danger" icon={CircleX} title={`Respinto da ${report.reviewedBy ? userName(db, report.reviewedBy) : "titolare"} il ${formatDateTime(report.reviewedAt)}`}>
             {report.rejectionReason}

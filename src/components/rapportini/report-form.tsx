@@ -37,6 +37,7 @@ import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
 import { todayISO } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
+import { useOperationKey } from "@/hooks/use-operation-key";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { DailyReport, Weather, WorkEntry } from "@/types/domain";
@@ -82,7 +83,26 @@ function initialValues(report: DailyReport | undefined, siteId: string | null): 
  * "Salva bozza" accetta dati incompleti; "Invia" applica la validazione completa
  * e, nella stessa operazione, scarica dal magazzino i materiali "da magazzino".
  */
-export function ReportForm({ report, defaultSiteId, importIds }: { report?: DailyReport; defaultSiteId?: string | null; importIds?: string[] }) {
+/** «Correggi e rinvia» di un salvataggio rifiutato nella coda: dati, rapportino e chiave della voce. */
+export interface ReportCorrection {
+  values: ReportInput;
+  reportId: string;
+  /** Il rapportino esiste già sul server (modifica di una bozza): altrimenti è nuovo con questo id. */
+  existing: boolean;
+  operationKey: string;
+}
+
+export function ReportForm({
+  report,
+  defaultSiteId,
+  importIds,
+  correction,
+}: {
+  report?: DailyReport;
+  defaultSiteId?: string | null;
+  importIds?: string[];
+  correction?: ReportCorrection;
+}) {
   const db = useDb();
   // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
   const pickable = selectableWarehouses(db);
@@ -96,9 +116,12 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
   );
   const initialSite = report?.siteId ?? (defaultSiteId && sites.some((s) => s.id === defaultSiteId) ? defaultSiteId : sites[0]?.id ?? null);
 
-  const [reportId, setReportId] = useState<string | undefined>(report?.id);
+  const [reportId, setReportId] = useState<string | undefined>(correction?.existing ? correction.reportId : report?.id);
   // Id del nuovo rapportino, generato all'apertura del modulo: i reinvii usano sempre lo stesso.
-  const [draftId] = useState(() => uuid());
+  const [draftId] = useState(() => (correction && !correction.existing ? correction.reportId : uuid()));
+  // Chiavi della coda offline: la stessa per ogni reinvio del salvataggio e dell'invio.
+  const [saveKey, renewSaveKey] = useOperationKey(correction?.operationKey);
+  const [submitKey, renewSubmitKey] = useOperationKey();
   const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
     (report?.photoIds ?? []).flatMap((pid) => {
       const p = db.photos.find((x) => x.id === pid);
@@ -108,7 +131,7 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
     }),
   );
   const [busy, setBusy] = useState(false);
-  const [defaults] = useState(() => initialValues(report, initialSite));
+  const [defaults] = useState(() => correction?.values ?? initialValues(report, initialSite));
   /** Registrazioni degli operai usate per compilare il rapportino (salvate con il rapportino). */
   const [linkedIds, setLinkedIds] = useState<string[]>(() => [...(report?.workEntryIds ?? [])]);
   const [imported, setImported] = useState<Record<string, ImportedLines>>({});
@@ -260,7 +283,8 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
     if (missing.length) clearErrors("workers");
   };
 
-  const persist = async (values: ReportInput): Promise<string | null> => {
+  /** Salva la bozza. `queued`: salvata solo sul dispositivo (senza campo), non ancora sul server. */
+  const persist = async (values: ReportInput): Promise<{ id: string; queued: boolean } | null> => {
     const links = linkedOnSite(values.siteId);
     const res = await runAsync(
       saveReportDraft,
@@ -271,9 +295,15 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
         photos,
         workEntryIds: links.length || report?.workEntryIds?.length ? links : undefined,
       },
-      { silent: true },
+      { silent: true, operationKey: saveKey },
     );
     if (!res.ok) return null;
+    renewSaveKey();
+    if (res.queued) {
+      // Non è sul server: la pagina del rapportino non esiste ancora. Le modifiche successive restano sulla stessa bozza.
+      if (!reportId) setReportId(res.value.id);
+      return { id: res.value.id, queued: true };
+    }
     await Promise.all(res.value.removedPhotoIds.map((pid) => blobRepository.delete(pid).catch(() => undefined)));
     setPhotos((prev) => prev.map((p) => ({ ...p, isNew: false })));
     if (!reportId) {
@@ -281,17 +311,19 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
       // Da qui in poi le modifiche aggiornano la stessa bozza (niente duplicati)
       window.history.replaceState(null, "", `/rapportini/${res.value.id}/modifica`);
     }
-    return res.value.id;
+    return { id: res.value.id, queued: false };
   };
 
   const onSaveDraft = handleSubmit(async (values) => {
     if (busy) return;
     setBusy(true);
-    const id = await persist(values);
+    const saved = await persist(values);
     setBusy(false);
-    if (id) {
+    if (saved?.queued) {
+      router.push("/rapportini");
+    } else if (saved) {
       toast.success("Bozza salvata");
-      router.push(`/rapportini/${id}`);
+      router.push(`/rapportini/${saved.id}`);
     }
   });
 
@@ -307,16 +339,24 @@ export function ReportForm({ report, defaultSiteId, importIds }: { report?: Dail
     }
     if (busy) return;
     setBusy(true);
-    const id = await persist(values);
-    if (!id) {
+    const saved = await persist(values);
+    if (!saved) {
       setBusy(false);
       return;
     }
+    const id = saved.id;
     const res = await runAsync(submitReport, { id }, {
       success: submittedMessage,
+      operationKey: submitKey,
     });
     setBusy(false);
     if (!res.ok) return; // invio non riuscito: il passo del percorso demo resta da completare
+    renewSubmitKey();
+    if (saved.queued || res.queued) {
+      // Salvataggio e invio restano in coda, nell'ordine: il rapportino compare «In attesa di invio» nell'elenco.
+      router.push("/rapportini");
+      return;
+    }
     markDemoStep(DEMO_STEP_REPORT_SENT);
     router.push(`/rapportini/${id}`);
   });

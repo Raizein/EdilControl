@@ -19,7 +19,7 @@ export interface ActionContext {
 }
 
 export type ActionResult<T = undefined> =
-  | { ok: true; db: DemoDatabase; value: T; duplicate?: boolean; message?: string }
+  | { ok: true; db: DemoDatabase; value: T; duplicate?: boolean; message?: string; queued?: boolean }
   | { ok: false; error: string };
 
 /**

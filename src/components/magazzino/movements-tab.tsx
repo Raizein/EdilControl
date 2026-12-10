@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingOperations } from "@/components/outbox/pending-operations";
 import { useMemo } from "react";
 import { Download, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -152,6 +153,7 @@ export function MovementsTab() {
 
   return (
     <>
+      <PendingOperations area="magazzino" className="mb-4" />
       <FilterBar
         search={<SearchInput value={q} onChange={setQ} placeholder="Cerca articolo, causale, documento…" />}
         activeCount={activeCount}
