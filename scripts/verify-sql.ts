@@ -238,6 +238,9 @@ async function main() {
   await privacyChecks({ db, one, as, fails });
   await employeeChecks({ db, one, as, fails });
   await submitOnceChecks({ db, one, as, fails });
+  await categoryChecks({ db, one, as, fails });
+  await lowStockChecks({ db, one, as, fails });
+  await importChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -1641,4 +1644,154 @@ async function submitOnceChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" |
   await db.exec("rollback");
   check("cancellazione dell'organizzazione con consenso: le ricevute se ne vanno con la cascata", delOrg === null && leftRows === 0, delOrg ?? String(leftRows));
   check("rollback: ricevuta intatta", (await count("select 1 from report_submissions where report_id = $1", [reportA])) === 1);
+}
+
+const errCode = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+
+async function categoryChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nCategorie e sottocategorie (0014)");
+  const create = async (parent: string | null, name: string) =>
+    (await one<{ id: string }>("select public.create_product_category($1, $2) as id", [parent, name]))!.id;
+  await as("admin");
+  const comp = await create(null, "COMPONENTI TEST");
+  const att = await create(null, "ATTREZZATURA TEST");
+  const valv = await create(comp, "VALVOLE");
+  const again = await create(null, "componenti test");
+  check("nome duplicato con maiuscole diverse: stesso id", again === comp);
+  const passanti = await create(comp, "PASSANTI a SIGILLO");
+  const stored = (await one<{ name: string }>("select name from product_categories where id = $1", [passanti]))!.name;
+  check("il nome si salva com'è scritto", stored === "PASSANTI a SIGILLO", stored);
+  check("terzo livello rifiutato", errCode(await fails("select public.create_product_category($1, 'TROPPO')", [valv])) === "EC_DATI");
+  const prod = (await one<{ id: string }>("select id from products where sku = 'CEM-001'"))!.id;
+  await db.query("update products set category_id = $1, subcategory_id = $2 where id = $3", [comp, valv, prod]);
+  const p = await one<{ c: string; s: string }>("select category_id c, subcategory_id s from products where id = $1", [prod]);
+  check("articolo con categoria e sottocategoria (aggiornamento del titolare)", p!.c === comp && p!.s === valv);
+  check("sottocategoria di un'altra categoria rifiutata",
+    errCode(await fails("update products set category_id = $1, subcategory_id = $2 where id = $3", [att, valv, prod])) === "EC_DATI");
+  check("sottocategoria come categoria principale rifiutata",
+    errCode(await fails("update products set category_id = $1, subcategory_id = null where id = $2", [valv, prod])) === "EC_DATI");
+  check("sottocategoria senza categoria rifiutata",
+    (await fails("update products set category_id = null, subcategory_id = $1 where id = $2", [valv, prod])) !== null);
+  await db.query("update products set category_id = null, subcategory_id = null where id = $1", [prod]);
+  check("scrittura diretta su product_categories negata",
+    (await fails("insert into product_categories (organization_id, name) values ($1, 'X')", [ORG])) !== null);
+  await as("luca");
+  check("capocantiere: legge le categorie", ((await one<{ n: number }>("select count(*)::int n from product_categories"))!.n) >= 3);
+  check("capocantiere: legge category_id e subcategory_id degli articoli", (await fails("select category_id, subcategory_id from products limit 1")) === null);
+  check("capocantiere: non crea categorie (EC_PERMESSO)", errCode(await fails("select public.create_product_category(null, 'NUOVA')")) === "EC_PERMESSO");
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: non esegue create_product_category", (await fails("select public.create_product_category(null, 'NUOVA')")) !== null);
+  await db.exec("reset role");
+}
+
+async function lowStockChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nScorta bassa sui soli magazzini fissi (0013)");
+  await as("admin");
+  const sku = "SCORTA-" + randomUUID().slice(0, 6).toUpperCase();
+  const pid = (await one<{ id: string }>(
+    "insert into products (organization_id, sku, name, unit, min_stock) values ($1, $2, 'Articolo prova scorta', 'pz', 10) returning id", [ORG, sku]))!.id;
+  const op = (kind: string, from: string | null, to: string | null, qty: number) =>
+    one("select public.register_stock_operation($1::jsonb)", [JSON.stringify({
+      kind, from_warehouse_id: from, to_warehouse_id: to, operation_key: randomUUID(), lines: [{ product_id: pid, quantity: String(qty) }],
+      note: "", reason: "", document_ref: "", site_id: null, supplier_id: null, employee_id: null, adjustment: null })]);
+  await op("carico", null, WH_CENTRAL, 15);
+  await db.exec("reset role");
+  // Furgone di prova aperto (quello del seed è stato chiuso da un controllo precedente).
+  const van = (await one<{ id: string }>(
+    `insert into warehouses (organization_id, name, code, address, is_main, kind, responsible_employee_id)
+     values ($1, 'Squadra prova scorta', 'SQ-SCORTA', '', false, 'squadra', $2) returning id`, [ORG, EMP_GIUSEPPE]))!.id;
+  const alerts = async () => (await one<{ n: number }>("select count(*)::int n from notifications where type = 'scorta_bassa' and href = $1", [`/magazzino/${pid}`]))!.n;
+  check("carico sopra la scorta: nessun avviso", (await alerts()) === 0);
+  await as("admin");
+  await op("affidamento", WH_CENTRAL, van, 8);
+  await db.exec("reset role");
+  const msg = await one<{ message: string }>("select message from notifications where type = 'scorta_bassa' and href = $1", [`/magazzino/${pid}`]);
+  check("affidamento che lascia il fisso sotto la scorta (totale 15 ≥ 10): avviso con giacenza fissa 7",
+    (await alerts()) === 1 && /fissi 7/.test(msg?.message ?? ""), msg?.message ?? "nessun avviso");
+}
+
+async function importChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nInventario iniziale (import_initial_inventory)");
+  await db.exec("reset role");
+  const wh = (await one<{ id: string }>(
+    `insert into warehouses (organization_id, name, code, address, is_main, kind) values ($1, 'Deposito import', 'DIMP', '', false, 'deposito') returning id`, [ORG]))!.id;
+  const key = `import:inventario:${wh}`;
+  const payload = (over: Record<string, unknown> = {}) => JSON.stringify({
+    warehouse_id: wh, operation_key: key,
+    articles: [
+      { sku: "ZZI-001", name: "Valvola prova", unit: "pz", min_stock: 2, unit_cost: 3.5, supplier_id: null,
+        category: "COMPONENTI PROVA", subcategory: "VALVOLE", location: "Scaffale Z", sublocation: "Ripiano 1" },
+      { sku: "ZZI-002", name: "Tubo prova", unit: "m", min_stock: 0, unit_cost: 0, supplier_id: null,
+        category: "", subcategory: "", location: "", sublocation: "" },
+    ],
+    lines: [{ sku: "ZZI-001", quantity: "4" }, { sku: "ZZI-002", quantity: "12.5" }],
+    ...over,
+  });
+  const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params))!.n;
+  const imp = (p: string) => one<{ r: { id: string; number: string; duplicate: boolean; created_products: number } }>("select public.import_initial_inventory($1::jsonb) as r", [p]);
+
+  await as("luca");
+  check("capocantiere: EC_PERMESSO", errCode(await fails("select public.import_initial_inventory($1::jsonb)", [payload()])) === "EC_PERMESSO");
+  await as("admin");
+  // Errore nell'ultima riga: niente viene scritto (né articoli né categorie né ubicazioni).
+  const bad = await fails("select public.import_initial_inventory($1::jsonb)", [payload({ lines: [{ sku: "ZZI-001", quantity: "4" }, { sku: "ZZI-999", quantity: "1" }] })]);
+  await db.exec("reset role");
+  const leftovers = [await count("select 1 from products where sku in ('ZZI-001','ZZI-002')"),
+    await count("select 1 from product_categories where name = 'COMPONENTI PROVA'"),
+    await count("select 1 from warehouse_locations where warehouse_id = $1", [wh])].join(",");
+  check("errore a metà (codice inesistente): nessuna riga scritta", errCode(bad) === "EC_DATI" && leftovers === "0,0,0", `${bad} / ${leftovers}`);
+  await as("admin");
+  check("chiave diversa da import:inventario:{magazzino}: EC_CHIAVE",
+    errCode(await fails("select public.import_initial_inventory($1::jsonb)", [payload({ operation_key: "import:inventario:altro" })])) === "EC_CHIAVE");
+  await db.exec("reset role");
+  const team = (await one<{ id: string }>(
+    `insert into warehouses (organization_id, name, code, address, is_main, kind, responsible_employee_id)
+     values ($1, 'Squadra prova import', 'SQ-IMP', '', false, 'squadra', $2) returning id`, [ORG, EMP_GIUSEPPE]))!.id;
+  await as("admin");
+  const tempErr = await fails("select public.import_initial_inventory($1::jsonb)", [payload({ warehouse_id: team, operation_key: `import:inventario:${team}` })]);
+  check("magazzino temporaneo rifiutato", errCode(tempErr) === "EC_DATI" && /fisso/.test(tempErr ?? ""), tempErr ?? "");
+
+  const first = (await imp(payload()))!.r;
+  await db.exec("reset role");
+  const movs = await one<{ n: number; q: string }>("select count(*)::int n, sum(quantity)::text q from stock_movements where operation_id = $1 and type = 'carico_iniziale' and to_warehouse_id = $2", [first.id, wh]);
+  const op = await one<{ kind: string; key: string; note: string }>("select kind, operation_key as key, note from stock_operations where id = $1", [first.id]);
+  const art = await one<{ c: string; s: string; loc: string }>(
+    `select c.name c, s.name s, l.name || ' › ' || coalesce(sl.name, '') as loc from products p
+       join product_categories c on c.id = p.category_id join product_categories s on s.id = p.subcategory_id
+       join product_locations pl on pl.product_id = p.id and pl.warehouse_id = $1
+       join warehouse_locations sl on sl.id = pl.location_id left join warehouse_locations l on l.id = sl.parent_id
+      where p.sku = 'ZZI-001'`, [wh]);
+  const noCat = await one<{ c: string | null }>("select category_id c from products where sku = 'ZZI-002'");
+  check("import riuscito: un'operazione carico, due movimenti, chiave import:inventario:{magazzino}",
+    !first.duplicate && first.created_products === 2 && movs!.n === 2 && Number(movs!.q) === 16.5 && op!.kind === "carico" && op!.key === key && op!.note === "Inventario iniziale",
+    JSON.stringify({ first, movs, op }));
+  check("categorie, sottocategorie e ubicazioni mancanti create e assegnate",
+    art?.c === "COMPONENTI PROVA" && art?.s === "VALVOLE" && art?.loc === "Scaffale Z › Ripiano 1", JSON.stringify(art));
+  check("articolo senza categoria resta senza", noCat!.c === null);
+
+  await as("admin");
+  const dup = (await imp(payload()))!.r;
+  await db.exec("reset role");
+  check("stessa chiave e stesso contenuto (risposta persa): duplicate, nessun movimento in più",
+    dup.duplicate && dup.id === first.id && (await count("select 1 from stock_movements where to_warehouse_id = $1", [wh])) === 2);
+  await as("admin");
+  check("secondo import sullo stesso magazzino con dati diversi: EC_STATO",
+    errCode(await fails("select public.import_initial_inventory($1::jsonb)", [payload({ lines: [{ sku: "ZZI-001", quantity: "5" }] })])) === "EC_STATO");
+
+  // Magazzino con movimenti precedenti per gli articoli importati: rifiutato.
+  const cem = (await one<{ id: string }>("select id from products where sku = 'CEM-001'"))!.id;
+  void cem;
+  check("magazzino con movimenti già registrati per quegli articoli: EC_STATO",
+    errCode(await fails("select public.import_initial_inventory($1::jsonb)", [JSON.stringify({
+      warehouse_id: WH_CENTRAL, operation_key: `import:inventario:${WH_CENTRAL}`, articles: [], lines: [{ sku: "CEM-001", quantity: "1" }] })])) === "EC_STATO");
+  check("unità non ammessa: EC_DATI e nulla scritto",
+    errCode(await fails("select public.import_initial_inventory($1::jsonb)", [JSON.stringify({
+      warehouse_id: WH_DEPOSITO, operation_key: `import:inventario:${WH_DEPOSITO}`,
+      articles: [{ sku: "ZZI-777", name: "X", unit: "xx" }], lines: [] })])) === "EC_DATI"
+    && (await count("select 1 from products where sku = 'ZZI-777'")) === 0);
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: non esegue import_initial_inventory", (await fails("select public.import_initial_inventory($1::jsonb)", [payload()])) !== null);
+  await db.exec("reset role");
 }

@@ -20,6 +20,7 @@ function normalize(db: DemoDatabase): DemoDatabase {
     // Gli id dell'audit sono assegnati dal database (bigint) nell'ordine di inserimento.
     auditLogs: db.auditLogs.map((a, i) => ({ ...a, id: String(i + 1) })),
     movements: byId(db.movements),
+    productCategories: byId(db.productCategories),
     // 0011: la disponibilità è una colonna generata dal server (attivo / assente / non_attivo).
     employees: db.employees.map((e) => ({ ...e, availability: availabilityFromStatus(e.status!) })),
   };
@@ -30,7 +31,7 @@ describe("Mapper Supabase: righe SQL ↔ dominio", () => {
     const seed = createDemoDatabase(NOW);
     const { rows, costs } = seedToReadRows(seed);
     const back = fromRows(rows, { loadedAt: LOADED_AT, costs });
-    expect({ ...back, movements: byId(back.movements) }).toEqual(normalize(seed));
+    expect({ ...back, movements: byId(back.movements), productCategories: byId(back.productCategories) }).toEqual(normalize(seed));
   });
 
   it("nessuna lettura usa * né le colonne dei costi", () => {

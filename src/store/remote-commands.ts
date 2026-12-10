@@ -19,6 +19,8 @@ import type { ManualMovementInput, StockOperationInput } from "@/lib/validation/
 import { createProduct, updateProduct, registerConsumption, registerManualMovement } from "@/features/inventory/service";
 import { createLocation, setProductLocation } from "@/features/inventory/warehouses";
 import { registerStockOperation } from "@/features/inventory/operations";
+import { createProductCategory } from "@/features/inventory/categories";
+import { importInitialInventory, importPayload, type InitialInventoryResult } from "@/features/inventory/import-csv";
 import { receiveOrder } from "@/features/procurement/orders";
 import { deliverRequest } from "@/features/procurement/requests";
 import { saveReportDraft, submitReport } from "@/features/reports/service";
@@ -102,6 +104,8 @@ export function productRow(db: DemoDatabase, id: ID): Record<string, unknown> {
     sku: p.sku,
     name: p.name,
     category: p.category,
+    category_id: orNull(p.categoryId),
+    subcategory_id: orNull(p.subcategoryId),
     description: p.description,
     unit: p.unit,
     min_stock: p.minStock,
@@ -268,6 +272,33 @@ const productLocationSet: CommandFor<typeof setProductLocation> = {
   async send(w, { input }) {
     await w.rpc("set_product_location", { p_product: input.productId, p_warehouse: input.warehouseId, p_location: orNull(input.locationId) });
     return { value: undefined };
+  },
+};
+
+const categoryCreate: CommandFor<typeof createProductCategory> = {
+  name: "categories.create",
+  reload: ["product_categories"],
+  async send(w, { input, local }) {
+    const id = await w.rpc("create_product_category", { p_parent: orNull(input.parentId), p_name: input.name.trim() });
+    return { value: typeof id === "string" ? id : local.value };
+  },
+};
+
+/** Inventario iniziale: online (operazione del titolare da ufficio), tutto o niente sul server. */
+const inventoryImport: CommandFor<typeof importInitialInventory> = {
+  name: "inventory.import",
+  reload: ["products", "product_categories", "warehouse_locations", "product_locations", "stock_operations"],
+  async send(w, { input }) {
+    const res = (await w.rpc("import_initial_inventory", { p_payload: importPayload(input) })) as
+      | { id: string | null; number: string | null; duplicate: boolean; created_products: number }
+      | null;
+    const value: InitialInventoryResult = {
+      operationId: res?.id ?? null,
+      number: res?.number ?? null,
+      duplicate: Boolean(res?.duplicate),
+      createdProducts: Number(res?.created_products) || 0,
+    };
+    return { value, duplicate: value.duplicate };
   },
 };
 
@@ -442,6 +473,8 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [updateProduct, productUpdate],
   [createLocation, locationCreate],
   [setProductLocation, productLocationSet],
+  [createProductCategory, categoryCreate],
+  [importInitialInventory, inventoryImport],
   [registerStockOperation, stockOperation],
   [registerManualMovement, manualMovement],
   [registerConsumption, consumption],

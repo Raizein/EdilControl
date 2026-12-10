@@ -485,6 +485,57 @@ comunque sul dispositivo. L'apertura offline (PWA con service worker) è un lavo
 utenti, consumo offline con reinvio doppio, «richiede attenzione»), `tests/outbox-classify.test.ts`,
 `tests/dispatch-queue.test.ts`.
 
+## 6sexies. Magazzino: ubicazioni, operazioni a righe, inventario iniziale, categorie
+
+**Operazioni a righe.** Il magazzino registra con `OperationDialog` (`src/components/magazzino/operation-dialog.tsx`):
+- una testata (tipo, da → a, cantiere, fornitore, DDT, motivo) e più righe di articoli;
+- un passo «Controlla» prima della conferma.
+
+Le scelte sono pure e testate in `src/features/inventory/operation-lines.ts`:
+- un articolo ripetuto si unisce alla riga esistente;
+- la disponibilità di ogni riga si calcola nel magazzino di prelievo, al netto delle righe precedenti dello stesso articolo;
+- i magazzini proposti dipendono dal tipo e dal ruolo; quelli non visibili non compaiono.
+
+L'invio passa da `registerStockOperation`. Con Supabase è il comando `stock.operation` della coda offline: una sola `operationKey` per tutta l'operazione.
+- Numero e data del DDT fornitore finiscono in `document_ref`, nel formato «DDT 123 del 05/12/2026».
+- `movement-dialog.tsx` resta solo per «Correggi e rinvia» delle voci `stock.manual` già in coda.
+
+**Movimenti.** La scheda Movimenti raggruppa per operazione: numero MOV, tipo, autore, data, da → a, righe espandibili. I movimenti senza operazione (rapportini, consegne, ordini, storico) restano righe singole.
+
+**Scorta minima.** La scorta minima si confronta con la giacenza dei soli magazzini fissi (`principale`, `deposito`). Il materiale affidato a furgoni e squadre è mostrato a parte («In affidamento») e non copre la scorta.
+- In TypeScript: `permanentStock` e `lowStockProducts`.
+- In SQL: l'avviso di `_post_movement`, migrazione 0013.
+
+**Ubicazioni.** Il ProductDialog ha la sezione «Dove si trova»: per ogni magazzino fisso, un'ubicazione e una sotto-ubicazione, con «+ Nuova» in linea.
+- Scrive con `locations.create` e `locations.product`.
+- I percorsi («Magazzino › Scaffale › Ripiano») vengono da `src/features/inventory/locations.ts`.
+- Il campo di testo storico `location` resta visibile solo se valorizzato.
+
+**Categorie a due livelli (0014).** La tabella `product_categories` contiene la categoria principale (`parent_id` null) e la sottocategoria (`parent_id` = categoria).
+- Gli articoli hanno `category_id` e `subcategory_id`, entrambi facoltativi.
+- Un trigger garantisce che la sottocategoria appartenga alla categoria.
+- I nomi sono unici per livello, senza distinzione tra maiuscole e minuscole.
+- Si creano con l'RPC `create_product_category`, solo titolare e idempotente.
+- La vecchia colonna `category` con i codici fissi resta come «Classificazione precedente».
+- Per una futura API ERP: articoli con i due id più l'anagrafica `product_categories`.
+
+**Inventario iniziale da file (0015, solo titolare).** Pagina `/magazzino/inventario-iniziale`, logica in `src/features/inventory/import-csv.ts`.
+
+Formato dei file:
+- File articoli facoltativo: layout del modello oppure dell'anagrafica ERP («Codice», «Nome prodotto», «UM», «Categoria», «Sottocategoria»), in qualsiasi ordine e con qualsiasi combinazione di maiuscole.
+- File quantità: «codice; magazzino; quantità».
+- Codifica UTF-8 (anche con BOM) o Windows-1252.
+- Virgola decimale; «1.234» senza virgola è ambiguo ed è un errore di riga.
+- Unità dell'ERP: PZ → pezzi, MT → metri; un'unità sconosciuta è un errore di riga.
+
+Regole dell'import:
+- Il codice è la chiave e non viene mai modificato. Un codice non conforme (`^[A-Z0-9-]+$`) è un errore. Gli articoli già in anagrafica non cambiano.
+- Con anche un solo errore non si scrive nulla.
+- La scrittura è online, non va in coda: RPC `import_initial_inventory`, tutto o niente, chiave `import:inventario:{magazzino}`.
+- Crea gli articoli, le categorie e le ubicazioni mancanti, poi un'operazione `carico` con righe `carico_iniziale`.
+- Un secondo import sullo stesso magazzino viene rifiutato, salvo il reinvio identico, che risponde `duplicate`.
+- Viene rifiutato anche l'import di articoli che hanno già movimenti in quel magazzino: per correggere si usa una rettifica.
+
 ## 7. Messa in produzione
 
 ### GitHub

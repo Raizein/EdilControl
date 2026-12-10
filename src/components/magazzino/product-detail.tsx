@@ -17,14 +17,16 @@ import { DataTable, type Column } from "@/components/shared/data-table";
 import { AccessDenied, Mono, NotFoundState, ProgressBar } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import { committedToSites, incomingOrderLines, movementSign, openRequestLines, selectableWarehouses, stockFromIndex, stockLevel, stockIndexOf } from "@/lib/domain/inventory";
+import { committedToSites, incomingOrderLines, movementSign, openRequestLines, isPermanentWarehouse, permanentStock, entrustedStock, selectableWarehouses, stockFromIndex, stockLevel, stockIndexOf } from "@/lib/domain/inventory";
+import { productLocationPaths } from "@/features/inventory/locations";
+import { categoryPath } from "@/features/inventory/categories";
 import { roundQty } from "@/lib/domain/core";
 import { MOVEMENT_TYPE, ORDER_STATUS, PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, REQUEST_STATUS, UNIT } from "@/config/labels";
 import { formatCurrency, formatDate, formatDateTime, formatQty } from "@/lib/utils/format";
 import { downloadCsv } from "@/lib/utils/csv";
 import { todayISO } from "@/lib/utils/dates";
 import { ProductDialog } from "./product-dialog";
-import { MovementDialog } from "./movement-dialog";
+import { OperationDialog } from "./operation-dialog";
 import { SignedQty, StockLevelBadge, movementDirection, reorderAction, suggestedReorder, useMovementView } from "./movement-helpers";
 import { lastWarehouseList } from "./use-query-state";
 import type { StockMovement } from "@/types/domain";
@@ -60,8 +62,11 @@ export function ProductDetail({ id }: { id: string }) {
 
   const showMoney = can("costs.view");
   const showOrders = can("orders.manage");
-  const total = stockFromIndex(index, product.id);
+  // Scorta minima e riordino sulla giacenza dei magazzini fissi (il materiale affidato non è disponibile).
+  const total = permanentStock(db, index, product.id);
   const level = stockLevel(product, total);
+  const locationPaths = productLocationPaths(db, product.id);
+  const classification = categoryPath(db, product);
   const low = product.active && total < product.minStock;
   const supplier = product.supplierId ? db.suppliers.find((s) => s.id === product.supplierId) : null;
   const requestLines = can("requests.view") ? openRequestLines(db, product.id, visible) : [];
@@ -143,7 +148,7 @@ export function ProductDetail({ id }: { id: string }) {
     actions = (
       <>
         <ProductDialog product={product} trigger={<Button variant="outline" className="hidden sm:inline-flex"><Pencil /> Modifica</Button>} />
-        <MovementDialog defaultProductId={product.id} trigger={<Button><ArrowLeftRight /> Registra movimento</Button>} />
+        <OperationDialog defaultProductId={product.id} trigger={<Button><ArrowLeftRight /> Registra operazione</Button>} />
         <MoreActions label="Altre azioni sull'articolo">
           <ProductDialog product={product} trigger={<DropdownMenuItem onSelect={keepMenu} className="sm:hidden"><Pencil /> Modifica articolo</DropdownMenuItem>} />
           {action && (
@@ -152,9 +157,9 @@ export function ProductDetail({ id }: { id: string }) {
             </DropdownMenuItem>
           )}
           {selectableWarehouses(db).length > 1 && (
-            <MovementDialog defaultProductId={product.id} defaultType="trasferimento" title="Trasferimento tra magazzini" trigger={<DropdownMenuItem onSelect={keepMenu}><ArrowLeftRight /> Trasferisci tra magazzini</DropdownMenuItem>} />
+            <OperationDialog defaultProductId={product.id} defaultKind="trasferimento" title="Trasferimento tra magazzini" trigger={<DropdownMenuItem onSelect={keepMenu}><ArrowLeftRight /> Trasferisci tra magazzini</DropdownMenuItem>} />
           )}
-          <MovementDialog defaultProductId={product.id} defaultType="rettifica" title="Rettifica inventario" trigger={<DropdownMenuItem onSelect={keepMenu}><Scale /> Rettifica inventario</DropdownMenuItem>} />
+          <OperationDialog defaultProductId={product.id} defaultKind="rettifica" title="Rettifica inventario" trigger={<DropdownMenuItem onSelect={keepMenu}><Scale /> Rettifica inventario</DropdownMenuItem>} />
           {unload && consumption(<DropdownMenuItem onSelect={keepMenu}><PackageMinus /> Registra consumo</DropdownMenuItem>)}
         </MoreActions>
       </>
@@ -172,7 +177,7 @@ export function ProductDetail({ id }: { id: string }) {
   }
 
   // Giacenza: totale + un indicatore per magazzino + impegni e arrivi (+ valore per chi vede i costi).
-  const stripItems = 1 + db.warehouses.length + (can("requests.view") ? 1 : 0) + (showOrders ? 1 : 0) + (showMoney ? 1 : 0);
+  const stripItems = 1 + db.warehouses.filter((w) => isPermanentWarehouse(w)).length + (db.warehouses.some((w) => !isPermanentWarehouse(w)) ? 1 : 0) + (can("requests.view") ? 1 : 0) + (showOrders ? 1 : 0) + (showMoney ? 1 : 0);
   const stripCols = Math.min(6, Math.max(2, stripItems)) as 2 | 3 | 4 | 5 | 6;
   const shortage = roundQty(Math.max(0, product.minStock - total));
 
@@ -215,15 +220,18 @@ export function ProductDetail({ id }: { id: string }) {
 
       <KpiStrip cols={stripCols} label="Giacenza dell'articolo">
         <KpiStripItem
-          label="Giacenza totale"
+          label="Nei magazzini fissi"
           value={formatQty(total, product.unit)}
           tone={level === "esaurito" ? "danger" : low ? "warning" : undefined}
           hint={`Scorta minima ${formatQty(product.minStock, product.unit)}`}
           emphasis={low}
         />
-        {db.warehouses.map((w) => (
+        {db.warehouses.filter((w) => isPermanentWarehouse(w)).map((w) => (
           <KpiStripItem key={w.id} label={w.name} value={formatQty(stockFromIndex(index, product.id, w.id), product.unit)} hint={w.isMain ? "Magazzino principale" : undefined} />
         ))}
+        {db.warehouses.some((w) => !isPermanentWarehouse(w)) && (
+          <KpiStripItem label="In affidamento" value={formatQty(entrustedStock(db, index, product.id), product.unit)} hint="Furgoni, squadre e magazzini di cantiere" />
+        )}
         {can("requests.view") && (
           // «Libera» (giacenza meno tutto il materiale promesso) solo per chi vede le richieste di tutti i cantieri:
           // con i soli cantieri propri sarebbe sovrastimata, e con tutti rivelerebbe le richieste degli altri.
@@ -243,7 +251,7 @@ export function ProductDetail({ id }: { id: string }) {
           />
         )}
         {showOrders && <KpiStripItem label="In arrivo dagli ordini" value={formatQty(incoming, product.unit)} hint={orderLines.length ? `${orderLines.length} ${orderLines.length === 1 ? "ordine aperto" : "ordini aperti"}` : "Nessun ordine aperto"} />}
-        {showMoney && <KpiStripItem label="Valore giacenza" value={formatCurrency(product.unitCost === null ? null : total * product.unitCost)} hint="A costo unitario" />}
+        {showMoney && <KpiStripItem label="Valore giacenza" value={formatCurrency(product.unitCost === null ? null : stockFromIndex(index, product.id) * product.unitCost)} hint="A costo unitario" />}
       </KpiStrip>
 
       {/* Lo storico movimenti ha molte colonne: affiancato alla scheda solo da 1536px, sotto resta a tutta larghezza. */}
@@ -298,7 +306,15 @@ export function ProductDetail({ id }: { id: string }) {
               <InfoItem label="Unità di misura">{UNIT[product.unit].label}</InfoItem>
               <InfoItem label="Scorta minima">{formatQty(product.minStock, product.unit)}</InfoItem>
               {showMoney && <InfoItem label="Costo unitario">{formatCurrency(product.unitCost)}</InfoItem>}
-              <InfoItem label={PRODUCT_LEGACY_LOCATION_LABEL}>{product.location || "—"}</InfoItem>
+              <InfoItem label="Categoria">{classification || "Senza categoria"}</InfoItem>
+              <InfoItem label="Dove si trova" className="col-span-2 md:col-span-1 lg:col-span-2">
+                {locationPaths.length ? (
+                  <span className="block space-y-0.5">{locationPaths.map((path) => <span key={path} className="block">{path}</span>)}</span>
+                ) : (
+                  "—"
+                )}
+              </InfoItem>
+              {product.location && <InfoItem label={PRODUCT_LEGACY_LOCATION_LABEL}>{product.location}</InfoItem>}
               {/* Il fornitore è un dato degli acquisti: solo per chi gestisce i fornitori. */}
               {can("suppliers.manage") && (
                 <InfoItem label="Fornitore abituale" className="col-span-2 md:col-span-1 lg:col-span-2">

@@ -8,20 +8,30 @@ import { ALL, FilterBar, FilterSelect, FilterToggle, SearchInput } from "@/compo
 import { EmptyState } from "@/components/shared/empty-state";
 import { Mono } from "@/components/shared/misc";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
-import { committedToSites, stockFromIndex, stockLevel, type StockLevel, stockIndexOf } from "@/lib/domain/inventory";
-import { PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
+import { committedToSites, entrustedStock, isPermanentWarehouse, permanentStock, stockFromIndex, stockLevel, type StockLevel, stockIndexOf } from "@/lib/domain/inventory";
+import { categoryLabels, mainCategories, subcategoriesOf } from "@/features/inventory/categories";
+import { productLocationPaths } from "@/features/inventory/locations";
+import { PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
 import { formatCurrency, formatQty } from "@/lib/utils/format";
 import { downloadCsv } from "@/lib/utils/csv";
 import { todayISO } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils";
-import type { Product, ProductCategory } from "@/types/domain";
+import type { Product } from "@/types/domain";
 import { STOCK_LEVEL_LABEL, StockLevelBadge } from "./movement-helpers";
 import { replaceQuery, useQueryParam, useQueryText } from "./use-query-state";
 
 interface Row {
   product: Product;
   byWh: Record<string, number>;
+  /** Somma dei magazzini temporanei visibili (furgoni, squadre, cantieri). */
+  entrusted: number;
+  /** Magazzini fissi + affidamento. */
   total: number;
+  /** Giacenza nei magazzini fissi: è quella che si confronta con la scorta minima. */
+  permanent: number;
+  category: string;
+  subcategory: string;
+  locations: string[];
   /** Sotto la scorta minima (stessa regola di avvisi e dashboard). */
   low: boolean;
   level: StockLevel;
@@ -31,9 +41,13 @@ interface Row {
 
 const LEVEL_ORDER: Record<StockLevel, number> = { esaurito: 0, sotto_scorta: 1, disponibile: 2, non_attivo: 3 };
 
+/** Valore del filtro «Categoria» per gli articoli senza categoria. */
+const NO_CATEGORY = "nessuna";
+
 /**
- * Giacenze per articolo e magazzino. Filtri e ricerca vivono nell'URL (`q`, `categoria`, `magazzino`,
- * `scorta=bassa`, `inattivi=1`): restano scelti tornando dalla scheda di un articolo.
+ * Giacenze per articolo: una colonna per magazzino fisso e «In affidamento» (somma dei temporanei). La scorta
+ * minima si confronta con i soli magazzini fissi. Filtri e ricerca vivono nell'URL (`q`, `categoria`,
+ * `sottocategoria`, `magazzino`, `scorta=bassa`, `inattivi=1`): restano scelti tornando dalla scheda di un articolo.
  */
 export function ProductsTab() {
   const db = useDb();
@@ -41,7 +55,14 @@ export function ProductsTab() {
   const visible = useVisibleSiteIds();
   const showMoney = can("costs.view");
   const [q, setQ] = useQueryText("q");
-  const [category, setCategory] = useQueryParam("categoria", ALL);
+  const [category] = useQueryParam("categoria", ALL);
+  const [subcategory, setSubcategory] = useQueryParam("sottocategoria", ALL);
+  const setCategory = (v: string) =>
+    replaceQuery((next) => {
+      if (v === ALL) next.delete("categoria");
+      else next.set("categoria", v);
+      next.delete("sottocategoria");
+    });
   const [warehouse, setWarehouse] = useQueryParam("magazzino", ALL);
   const [scorta, setScorta] = useQueryParam("scorta", "");
   const [inactive, setInactive] = useQueryParam("inattivi", "");
@@ -50,47 +71,65 @@ export function ProductsTab() {
 
   const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const committed = useMemo(() => committedToSites(db, visible), [db, visible]);
+  // Un magazzino si chiude solo con giacenza zero: le colonne sono quelle dei fissi aperti.
+  const permanentWhs = useMemo(() => db.warehouses.filter((w) => w.active && isPermanentWarehouse(w)), [db.warehouses]);
+  const hasTemporary = db.warehouses.some((w) => !isPermanentWarehouse(w));
   const rows: Row[] = useMemo(
     () =>
       db.products.map((product) => {
-        const byWh = Object.fromEntries(db.warehouses.map((w) => [w.id, stockFromIndex(index, product.id, w.id)]));
-        const total = stockFromIndex(index, product.id);
+        const byWh = Object.fromEntries(permanentWhs.map((w) => [w.id, stockFromIndex(index, product.id, w.id)]));
+        const permanent = permanentStock(db, index, product.id);
+        const entrusted = entrustedStock(db, index, product.id);
+        const total = permanent + entrusted;
+        const labels = categoryLabels(db, product);
         return {
           product,
           byWh,
+          entrusted,
           total,
-          low: product.active && total < product.minStock,
-          level: stockLevel(product, total),
+          permanent,
+          category: labels.category,
+          subcategory: labels.subcategory,
+          locations: productLocationPaths(db, product.id),
+          low: product.active && permanent < product.minStock,
+          level: stockLevel(product, permanent),
           committed: committed.get(product.id) ?? 0,
           value: total * (product.unitCost ?? 0),
         };
       }),
-    [db.products, db.warehouses, index, committed],
+    [db, permanentWhs, index, committed],
   );
 
   const selectedWh = warehouse !== ALL ? db.warehouses.find((w) => w.id === warehouse) ?? null : null;
   const needle = q.trim().toLowerCase();
-  const filtered = rows.filter(({ product, byWh, low }) => {
+  const filtered = rows.filter((r) => {
+    const { product, low } = r;
     if (!showInactive && !product.active) return false;
-    if (category !== ALL && product.category !== category) return false;
-    if (selectedWh && (byWh[selectedWh.id] ?? 0) <= 0) return false;
+    if (category === NO_CATEGORY && product.categoryId) return false;
+    if (category !== ALL && category !== NO_CATEGORY && product.categoryId !== category) return false;
+    if (subcategory !== ALL && product.subcategoryId !== subcategory) return false;
+    if (selectedWh && stockFromIndex(index, product.id, selectedWh.id) <= 0) return false;
     if (lowOnly && !low) return false;
-    if (needle && !`${product.sku} ${product.name} ${product.location} ${PRODUCT_CATEGORY[product.category]}`.toLowerCase().includes(needle)) return false;
+    if (needle && !`${product.sku} ${product.name} ${product.location} ${r.category} ${r.subcategory} ${r.locations.join(" ")}`.toLowerCase().includes(needle)) return false;
     return true;
   });
   const lowCount = rows.filter((r) => r.low).length;
   const totalValue = filtered.reduce((s, r) => s + r.value, 0);
 
-  const activeCount = [category !== ALL, warehouse !== ALL, lowOnly, showInactive].filter(Boolean).length;
+  const activeCount = [category !== ALL, subcategory !== ALL, warehouse !== ALL, lowOnly, showInactive].filter(Boolean).length;
   const resetFilters = () => {
     setQ("");
     replaceQuery((next) => {
-      for (const k of ["categoria", "magazzino", "scorta", "inattivi"]) next.delete(k);
+      for (const k of ["categoria", "sottocategoria", "magazzino", "scorta", "inattivi"]) next.delete(k);
     });
   };
 
   const exportCsv = () => {
-    const headers = ["Codice", "Articolo", "Categoria", "Unità", ...db.warehouses.map((w) => `Giacenza ${w.name}`), "Giacenza totale", "Scorta minima", "Stato", visible ? "Da consegnare ai tuoi cantieri" : "Da consegnare ai cantieri", PRODUCT_LEGACY_LOCATION_LABEL];
+    const headers = [
+      "Codice", "Articolo", "Categoria", "Sottocategoria", "Unità",
+      ...permanentWhs.map((w) => `Giacenza ${w.name}`), ...(hasTemporary ? ["In affidamento"] : []), "Giacenza totale",
+      "Scorta minima", "Stato", visible ? "Da consegnare ai tuoi cantieri" : "Da consegnare ai cantieri", "Ubicazioni", PRODUCT_LEGACY_LOCATION_LABEL,
+    ];
     if (showMoney) headers.push("Costo unitario (€)", "Valore (€)");
     downloadCsv(
       `giacenze-${todayISO()}.csv`,
@@ -98,13 +137,16 @@ export function ProductsTab() {
       filtered.map((r) => [
         r.product.sku,
         r.product.name,
-        PRODUCT_CATEGORY[r.product.category],
+        r.category,
+        r.subcategory,
         UNIT[r.product.unit].short,
-        ...db.warehouses.map((w) => r.byWh[w.id] ?? 0),
+        ...permanentWhs.map((w) => r.byWh[w.id] ?? 0),
+        ...(hasTemporary ? [r.entrusted] : []),
         r.total,
         r.product.minStock,
         STOCK_LEVEL_LABEL[r.level],
         r.committed,
+        r.locations.join(" | "),
         r.product.location,
         ...(showMoney ? [r.product.unitCost, Math.round(r.value * 100) / 100] : []),
       ]),
@@ -121,12 +163,13 @@ export function ProductsTab() {
         <div className="min-w-0">
           <p className={cn("truncate font-medium text-navy", !r.product.active && "text-muted-foreground")}>{r.product.name}</p>
           <p className="truncate text-xs text-muted-foreground">
-            <Mono>{r.product.sku}</Mono> · {PRODUCT_CATEGORY[r.product.category]}
+            <Mono>{r.product.sku}</Mono>
+            {r.category && <> · {[r.category, r.subcategory].filter(Boolean).join(" › ")}</>}
           </p>
         </div>
       ),
     },
-    ...db.warehouses.map<Column<Row>>((w) => ({
+    ...permanentWhs.map<Column<Row>>((w) => ({
       key: `wh:${w.id}`,
       header: w.name,
       align: "right",
@@ -139,16 +182,26 @@ export function ProductsTab() {
         </span>
       ),
     })),
+    ...(hasTemporary
+      ? [
+          {
+            key: "entrusted",
+            header: "In affidamento",
+            align: "right" as const,
+            sortValue: (r: Row) => r.entrusted,
+            cell: (r: Row) => (
+              <span className={cn("whitespace-nowrap", r.entrusted === 0 && "text-muted-foreground")}>{formatQty(r.entrusted, r.product.unit)}</span>
+            ),
+          },
+        ]
+      : []),
     {
       key: "total",
       header: "Totale",
       align: "right",
       sortValue: (r) => r.total,
       cell: (r) => (
-        <span className={cn("font-semibold whitespace-nowrap text-navy", r.low && "text-warning")}>
-          {formatQty(r.total, r.product.unit)}
-          {r.low && <span className="sr-only"> (sotto scorta)</span>}
-        </span>
+        <span className="font-semibold whitespace-nowrap text-navy">{formatQty(r.total, r.product.unit)}</span>
       ),
     },
     {
@@ -156,7 +209,12 @@ export function ProductsTab() {
       header: "Scorta minima",
       align: "right",
       sortValue: (r) => r.product.minStock,
-      cell: (r) => <span className="whitespace-nowrap text-muted-foreground">{formatQty(r.product.minStock, r.product.unit)}</span>,
+      cell: (r) => (
+        <span className={cn("whitespace-nowrap text-muted-foreground", r.low && "font-semibold text-warning")}>
+          {formatQty(r.product.minStock, r.product.unit)}
+          {r.low && <span className="sr-only"> (sotto scorta: nei magazzini fissi {formatQty(r.permanent, r.product.unit)})</span>}
+        </span>
+      ),
     },
     {
       key: "committed",
@@ -216,9 +274,18 @@ export function ProductsTab() {
           label="Categoria"
           value={category}
           onChange={setCategory}
-          options={(Object.keys(PRODUCT_CATEGORY) as ProductCategory[]).map((c) => ({ value: c, label: PRODUCT_CATEGORY[c] }))}
+          options={[...mainCategories(db).map((c) => ({ value: c.id, label: c.name })), { value: NO_CATEGORY, label: "Senza categoria" }]}
           allLabel="Tutte le categorie"
         />
+        {category !== ALL && category !== NO_CATEGORY && subcategoriesOf(db, category).length > 0 && (
+          <FilterSelect
+            label="Sottocategoria"
+            value={subcategory}
+            onChange={setSubcategory}
+            options={subcategoriesOf(db, category).map((c) => ({ value: c.id, label: c.name }))}
+            allLabel="Tutte le sottocategorie"
+          />
+        )}
         <FilterToggle pressed={lowOnly} onPressedChange={(v) => setScorta(v ? "bassa" : "")} label="Sotto scorta" icon={AlertTriangle} count={lowCount} />
         <FilterToggle pressed={showInactive} onPressedChange={(v) => setInactive(v ? "1" : "")} label="Mostra non attivi" />
       </FilterBar>
@@ -240,18 +307,22 @@ export function ProductsTab() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className={cn("line-clamp-2 text-sm font-semibold text-navy", !r.product.active && "text-muted-foreground")}>{r.product.name}</p>
-                <p className="truncate text-xs text-muted-foreground">{PRODUCT_CATEGORY[r.product.category]} · <Mono className="text-xs">{r.product.sku}</Mono></p>
+                <p className="truncate text-xs text-muted-foreground">
+                  <Mono className="text-xs">{r.product.sku}</Mono>
+                  {r.category && <> · {[r.category, r.subcategory].filter(Boolean).join(" › ")}</>}
+                </p>
+                {r.locations.length > 0 && <p className="truncate text-xs text-muted-foreground">{r.locations.join(" · ")}</p>}
               </div>
               <div className="shrink-0 text-right">
-                <p className={cn("text-base font-semibold whitespace-nowrap text-navy tabular", r.low && "text-warning")}>{formatQty(r.total, r.product.unit)}</p>
-                <p className="text-xs whitespace-nowrap text-muted-foreground">min {formatQty(r.product.minStock, r.product.unit)}</p>
+                <p className="text-base font-semibold whitespace-nowrap text-navy tabular">{formatQty(r.total, r.product.unit)}</p>
+                <p className={cn("text-xs whitespace-nowrap text-muted-foreground", r.low && "font-medium text-warning")}>min {formatQty(r.product.minStock, r.product.unit)}</p>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              {db.warehouses.length > 1 && (
+              {(permanentWhs.length > 1 || hasTemporary) && (
                 <p className="min-w-0 text-xs text-muted-foreground tabular">
                   {/* Il separatore resta fuori dal blocco non spezzabile: la riga va a capo tra un magazzino e l'altro. */}
-                  {db.warehouses.map((w, i) => (
+                  {permanentWhs.map((w, i) => (
                     <Fragment key={w.id}>
                       {i > 0 && " · "}
                       <span className={cn("whitespace-nowrap", selectedWh?.id === w.id && "font-semibold text-navy")}>
@@ -259,6 +330,7 @@ export function ProductsTab() {
                       </span>
                     </Fragment>
                   ))}
+                  {hasTemporary && <span className="whitespace-nowrap"> · In affidamento {formatQty(r.entrusted, r.product.unit)}</span>}
                 </p>
               )}
               {r.level !== "disponibile" && <StockLevelBadge level={r.level} />}

@@ -415,12 +415,30 @@ export interface ProductLocation {
   locationId: ID;
 }
 
+/**
+ * Categoria (parentId null) o sottocategoria degli articoli: due livelli, come nell'anagrafica dell'ERP.
+ * Il nome si conserva com'è scritto (es. «PASSANTI a SIGILLO»); unico allo stesso livello senza distinguere
+ * maiuscole e minuscole.
+ */
+export interface ProductCategoryNode {
+  id: ID;
+  parentId: ID | null;
+  name: string;
+  active: boolean;
+  createdAt: ISODateTime;
+}
+
 /** Prodotto a catalogo. La giacenza NON è memorizzata: si deriva dai movimenti. */
 export interface Product {
   id: ID;
   sku: string;
   name: string;
+  /** Classificazione storica a codici fissi (dato precedente: non più modificabile dall'interfaccia). */
   category: ProductCategory;
+  /** Categoria principale (`ProductCategoryNode` senza genitore). */
+  categoryId: ID | null;
+  /** Sottocategoria, figlia di `categoryId`. */
+  subcategoryId: ID | null;
   description: string;
   unit: Unit;
   minStock: number;
@@ -847,6 +865,8 @@ export interface DemoDatabase {
   /** Ubicazione di ogni articolo per magazzino (dalla versione 3). */
   productLocations: ProductLocation[];
   products: Product[];
+  /** Categorie e sottocategorie degli articoli (dalla versione 4). */
+  productCategories: ProductCategoryNode[];
   movements: StockMovement[];
   /** Testate delle operazioni di magazzino (dalla versione 3). */
   stockOperations: StockOperation[];
