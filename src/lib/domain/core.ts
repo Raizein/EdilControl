@@ -130,11 +130,13 @@ export function replaceById<T extends { id: ID }>(list: T[], item: T): T[] {
 export function userName(db: DemoDatabase, userId: ID | null | undefined): string {
   if (!userId) return "—";
   if (userId === "system") return "Sistema";
-  return db.users.find((u) => u.id === userId)?.fullName ?? "Utente sconosciuto";
+  return db.users.find((u) => u.id === userId)?.fullName ?? db.people?.find((p) => p.profileId === userId)?.displayName ?? "Utente sconosciuto";
 }
 
 export function employeeName(db: DemoDatabase, employeeId: ID | null | undefined): string {
   if (!employeeId) return "—";
   const e = db.employees.find((x) => x.id === employeeId);
-  return e ? `${e.firstName} ${e.lastName}` : "—";
+  if (e) return `${e.firstName} ${e.lastName}`;
+  // Modalità Supabase: chi non è titolare non legge tutti i dipendenti, il nome arriva da `people_directory()`.
+  return db.people?.find((p) => p.employeeId === employeeId)?.displayName ?? "—";
 }

@@ -409,6 +409,128 @@ Le scritture vanno sempre con `Prefer: return=minimal`: chiedere la riga indietr
 includerebbe le colonne economiche e fallirebbe con `42501` anche per il titolare. Le stesse verifiche, senza rete,
 sono automatizzate in `npm run db:verify` (sezione «Dati economici di cantieri e mezzi (0009)»).
 
+## 8. Migrazione 0010: privacy per ruolo
+
+Cambia solo **chi legge cosa**; scritture, dati, registro e funzioni esistenti non cambiano.
+
+| | Titolare | Capocantiere | Operaio |
+|---|---|---|---|
+| Attività | tutte | quelle dei cantieri che gestisce (come prima) | **solo quelle assegnate a lui** |
+| Profili (`profiles`) | tutti | **solo il proprio** | **solo il proprio** |
+| Nomi dei colleghi | `people_directory()`: tutta l'organizzazione, solo nome e ruolo | come il titolare | come il titolare |
+| Mezzi | tutti | **quelli dei suoi cantieri e quelli di cui è responsabile** | **nessuno** |
+| Assegnamenti dei mezzi | tutti | **quelli sui suoi cantieri + storico completo dei mezzi di cui è responsabile** | **nessuno** |
+
+`people_directory()` restituisce solo `profile_id`, `employee_id`, `display_name`, `role`, compresi i dipendenti
+senza account (`profile_id` e `role` vuoti). Niente email, telefono, costi, stato o note. `employees` non cambia
+(sarà la 0011).
+
+### Rilascio (progetto di prova)
+
+Applicare la 0010 **prima** di pubblicare l'app di questo branch. L'app è tollerante: se `people_directory()` non
+esiste ancora (errore `PGRST202`) continua a funzionare e scrive in console
+`[EDILCONTROL] people_directory() non disponibile…`. Senza la 0010, però, i nomi dei colleghi restano quelli letti
+dalle tabelle.
+
+1. **Prima**, nel *SQL Editor*:
+
+   ```sql
+   -- 0009 presente, 0010 assente (attese: true, false)
+   select exists (select 1 from pg_proc where proname = 'site_financials')  as economici_0009,
+          exists (select 1 from pg_proc where proname = 'people_directory') as privacy_0010;
+
+   -- Conteggi da confrontare dopo (la 0010 non modifica dati)
+   select (select count(*) from public.activities) as attivita, (select count(*) from public.profiles) as profili,
+          (select count(*) from public.equipment) as mezzi, (select count(*) from public.equipment_assignments) as assegnamenti;
+
+   -- Realtime: nessuna di queste tabelle deve essere pubblicata (atteso: nessuna riga). Se compaiono, NON procedere
+   -- e segnalarlo: Realtime va verificato a parte con i tre utenti.
+   select pubname, tablename from pg_publication_tables
+    where schemaname = 'public'
+      and tablename in ('activities', 'profiles', 'employees', 'equipment', 'equipment_assignments', 'sites');
+
+   -- Mezzi: responsabile e cantiere coerenti con l'assegnazione aperta (atteso: nessuna riga)
+   select e.code from public.equipment e
+     join public.equipment_assignments a on a.equipment_id = e.id and a.end_date is null
+    where a.responsible_id is distinct from e.responsible_id or a.site_id is distinct from e.site_id;
+   ```
+
+2. **Applicare** la 0010: `npx supabase db push` (deve proporre solo `20261210000010_privacy_ruoli`) oppure incollare
+   ed eseguire tutto `supabase/migrations/20261210000010_privacy_ruoli.sql` nel *SQL Editor*. Se policy, funzioni o
+   privilegi non risultano quelli attesi, la migrazione si interrompe con `0010: …` e non lascia nulla a metà. Se è
+   stata incollata a mano e in futuro si userà la CLI: `npx supabase migration repair --status applied 20261210000010`.
+3. **Dopo**: rieseguire i conteggi del punto 1 (identici) e
+
+   ```sql
+   -- Attese: true, false (funzione presente, non eseguibile da anon)
+   select to_regprocedure('public.people_directory()') is not null,
+          has_function_privilege('anon', 'public.people_directory()', 'EXECUTE');
+   ```
+
+4. Unire il branch, pubblicare l'app, eseguire le verifiche curl qui sotto e la prova nel browser:
+   - **operaio**: «Le mie attività» e «Il mio cantiere» mostrano solo le sue attività; i nomi di colleghi e autori
+     nei rapportini e nelle attività compaiono per esteso (non «Utente sconosciuto» né «—»);
+   - **capocantiere**: *Mezzi e attrezzature* mostra solo BET-01, ESC-01 e il furgone FUR-01 (di cui è
+     responsabile); nel registro movimenti e nei rapportini i nomi compaiono per esteso;
+   - **titolare**: nulla cambia.
+
+In caso di problemi: `docs/rollback/0010_privacy_ruoli.sql` (riapre le letture della 0002; nessun dato da
+ripristinare).
+
+### Verifiche via API (curl)
+
+Stesse variabili e funzioni `token` e `api` del §7. Con la RLS le righe non autorizzate **non compaiono**: la risposta
+è HTTP 200 con un elenco più corto (o vuoto), non un errore.
+
+```bash
+EMP_GIUSEPPE=de000000-0002-4000-8000-000000000003
+EMP_LUCA=de000000-0002-4000-8000-000000000001
+```
+
+**Operaio** (`$T_OPERAIO`):
+
+```bash
+api "$T_OPERAIO" GET "/rest/v1/activities?select=id,assignee_id"                         # 200: solo assignee_id = $EMP_GIUSEPPE (3 nel seed)
+api "$T_OPERAIO" GET "/rest/v1/activities?select=id&assignee_id=neq.$EMP_GIUSEPPE"       # 200: []
+api "$T_OPERAIO" GET "/rest/v1/activities?select=id&assignee_id=is.null"                 # 200: []
+api "$T_OPERAIO" GET "/rest/v1/profiles?select=id,full_name,email"                       # 200: una sola riga (il proprio profilo)
+api "$T_OPERAIO" GET "/rest/v1/profiles?select=email&role=eq.admin"                      # 200: []
+api "$T_OPERAIO" GET "/rest/v1/equipment?select=id,code"                                 # 200: []
+api "$T_OPERAIO" GET "/rest/v1/equipment?select=id&responsible_id=eq.$EMP_GIUSEPPE"      # 200: [] (anche se responsabile di BET-01)
+api "$T_OPERAIO" GET "/rest/v1/equipment_assignments?select=id"                          # 200: []
+api "$T_OPERAIO" GET "/rest/v1/sites?select=id,equipment(code),equipment_assignments(id)"  # 200: il suo cantiere, con equipment e equipment_assignments vuoti
+api "$T_OPERAIO" POST "/rest/v1/rpc/people_directory" '{}'                               # 200: 9 nomi nel seed, solo le 4 colonne
+```
+
+**Capocantiere** (`$T_CAPO`):
+
+```bash
+api "$T_CAPO" GET "/rest/v1/activities?select=id,site_id"            # 200: solo i suoi 3 cantieri (11 attività nel seed)
+api "$T_CAPO" GET "/rest/v1/profiles?select=id,email"                # 200: una sola riga
+api "$T_CAPO" GET "/rest/v1/equipment?select=code"                   # 200: BET-01, ESC-01, FUR-01
+api "$T_CAPO" GET "/rest/v1/equipment?select=code&code=eq.PON-01"    # 200: [] (cantiere di Andrea)
+api "$T_CAPO" GET "/rest/v1/equipment_assignments?select=id,equipment_id,site_id"   # 200: solo sui suoi cantieri o sul furgone
+api "$T_CAPO" POST "/rest/v1/rpc/people_directory" '{}'              # 200: 9 nomi
+api "$T_CAPO" PATCH "/rest/v1/equipment?code=eq.FUR-01" '{"notes": "x"}'           # 204 senza effetto (scrive solo il titolare)
+```
+
+**Titolare** (`$T_ADMIN`): attività, profili (4), mezzi (7) e assegnamenti tutti; `people_directory` 9 nomi.
+
+**anon** (senza `Authorization`, solo `apikey`):
+
+```bash
+curl -s -w '\n→ HTTP %{http_code}\n' "$SB_URL/rest/v1/profiles?select=id" -H "apikey: $SB_KEY"                 # 401/403: nessun privilegio
+curl -s -w '\n→ HTTP %{http_code}\n' -X POST "$SB_URL/rest/v1/rpc/people_directory" -H "apikey: $SB_KEY" \
+  -H "Content-Type: application/json" -d '{}'                                                                    # 401/403/404: non eseguibile
+```
+
+**Realtime**: in locale (PGlite) non esiste il servizio Realtime. `npm run db:verify` controlla che nessuna di queste
+tabelle sia in una *publication* e la query del punto 1 fa lo stesso sul progetto. Finché non sono pubblicate,
+Realtime non può trasmettere righe di queste tabelle. Se un giorno andassero pubblicate, va verificato con i tre utenti
+che un abbonamento `postgres_changes` non riceva righe che la lettura diretta non mostra.
+
+Le stesse verifiche, senza rete, sono in `npm run db:verify` (sezione «Privacy per ruolo (0010)»).
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi

@@ -34,7 +34,7 @@ Per provare la versione ottimizzata di produzione: `npm run build` e poi `npm ru
 | `npm run build` | Build di produzione |
 | `npm run start` | Avvia la build di produzione |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | Controllo TypeScript (`tsc --noEmit`) |
+| `npm run typecheck` | Controllo TypeScript (`next typegen`, poi `tsc --noEmit`) |
 | `npm test` | Test automatici (Vitest) su seed e flussi di dominio |
 | `npm run db:seed-sql` | Rigenera `supabase/seed.sql` dagli stessi dati della demo |
 | `npm run db:types` | Rigenera `src/types/database.ts` dallo schema delle migrazioni |

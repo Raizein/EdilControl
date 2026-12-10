@@ -783,6 +783,10 @@ function mentionsOtherPerson(db: DemoDatabase, user: DemoUser, question: string)
   const people = [
     ...db.employees.filter((e) => e.id !== user.employeeId).map((e) => ({ first: e.firstName, last: e.lastName })),
     ...db.users.filter((u) => u.id !== user.id && !u.employeeId).map((u) => ({ first: u.fullName.split(" ")[0] ?? "", last: u.fullName.split(" ").slice(1).join(" ") })),
+    // Modalità Supabase: i colleghi non visibili nelle tabelle compaiono solo nell'elenco dei nomi.
+    ...(db.people ?? [])
+      .filter((p) => p.profileId !== user.id && p.employeeId !== user.employeeId)
+      .map((p) => ({ first: p.displayName.split(" ")[0] ?? "", last: p.displayName.split(" ").slice(1).join(" ") })),
   ];
   return people.some(({ first, last }) => {
     const f = normalizeQuestion(first);

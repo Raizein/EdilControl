@@ -36,6 +36,7 @@ const RPC_FUNCTIONS = [
   "employee_costs",
   "site_financials",
   "equipment_costs",
+  "people_directory",
 ];
 
 function tsType(udt: string): string {

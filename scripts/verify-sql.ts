@@ -235,6 +235,7 @@ async function main() {
   await ledgerChecks({ db, one, as, fails, stockCem, reportId: rep!.id, requestId: req!.id, itemId: item!.id, deliveryKey });
   await saveReportChecks({ db, one, as, fails });
   await economicChecks({ db, one, as, fails });
+  await privacyChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -1172,6 +1173,214 @@ async function economicChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "
     await count("select 1 from public.equipment_costs() f where f.equipment_id = any($1::uuid[])", [seedEquipment.map((e) => e.id)]),
   ];
   check("titolare di un'altra organizzazione: nessun valore economico della prima", foreign.every((n) => n === 0), foreign.join(", "));
+  await db.exec("reset role");
+}
+
+// =============================================================================
+// Migrazione 0010: privacy per ruolo su attività, profili, mezzi e assegnamenti
+// =============================================================================
+// Ogni controllo intercetta i propri errori: senza la 0010 (controprova) i controlli risultano ✗, la verifica
+// non si interrompe.
+
+const SITE_CAPANNONE = "de000000-0003-4000-8000-000000000003";
+const SITE_BIANCHI = "de000000-0003-4000-8000-000000000004";
+const EMP_LUCA = "de000000-0002-4000-8000-000000000001";
+const EMP_MATTEO = "de000000-0002-4000-8000-000000000008";
+const EQ = (n: number) => `de000000-000b-4000-8000-00000000000${n}`;
+const EQ_BET = EQ(1);
+const EQ_ESC = EQ(3);
+const EQ_FUR = EQ(4);
+const EQ_PON = EQ(2);
+const EQ_GRU = EQ(7);
+
+async function privacyChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nPrivacy per ruolo (0010)");
+  const sqlError = async (sql: string, params: unknown[] = []) => {
+    try {
+      await db.query(sql, params);
+      return null;
+    } catch (e) {
+      const err = e as { code?: string; message: string };
+      return /^(EC_[A-Z]+)/.exec(err.message)?.[1] ?? err.code ?? err.message;
+    }
+  };
+  /** Righe restituite; -1 se la query fallisce (così un errore non passa per «0 righe»). */
+  const rows = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await db.query(sql, params)).rows.length;
+    } catch {
+      return -1;
+    }
+  };
+  const ids = async (sql: string, params: unknown[] = []) => {
+    try {
+      return (await db.query<{ id: string }>(sql, params)).rows.map((r) => r.id).sort();
+    } catch (e) {
+      return [`errore: ${(e as Error).message}`];
+    }
+  };
+  const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
+  // Riferimenti calcolati come proprietario (senza RLS)
+  await db.exec("reset role");
+  const total = (await one<{ a: number; p: number; e: number; ea: number; people: number }>(`
+    select (select count(*) from activities where organization_id = $1)::int a,
+           (select count(*) from profiles where organization_id = $1)::int p,
+           (select count(*) from equipment where organization_id = $1)::int e,
+           (select count(*) from equipment_assignments where organization_id = $1)::int ea,
+           ((select count(*) from profiles where organization_id = $1)
+            + (select count(*) from employees e where organization_id = $1
+                 and not exists (select 1 from profiles p where p.employee_id = e.id)))::int people`, [ORG]))!;
+  const activitiesOf = async (where: string, params: unknown[]) =>
+    (await db.query<{ id: string }>(`select id from activities where organization_id = $1 and ${where}`, [ORG, ...params])).rows.map((r) => r.id);
+  const lucaSites = (await db.query<{ id: string }>("select id from sites where foreman_id = $1", [EMP_LUCA])).rows.map((r) => r.id);
+  const lucaActs = await activitiesOf("site_id = any($2::uuid[])", [lucaSites]);
+  const andreaActs = await activitiesOf("site_id in (select id from sites where foreman_id = $2)", [EMP_ANDREA]);
+  const giuseppeActs = await activitiesOf(
+    "assignee_id = $2 and site_id = (select site_id from employees where id = $2)", [EMP_GIUSEPPE]);
+  const colleagueAct = (await activitiesOf(
+    "site_id = (select site_id from employees where id = $2) and assignee_id is distinct from $2", [EMP_GIUSEPPE]))[0];
+  // Storico completo dei mezzi di cui Luca è responsabile: un'assegnazione chiusa del furgone su un cantiere di
+  // Andrea (Luca la vede perché è responsabile del mezzo, Andrea perché il cantiere è suo).
+  const furHistory = randomUUID();
+  await db.query(`insert into equipment_assignments (id, organization_id, equipment_id, site_id, responsible_id, start_date, end_date, note)
+                  values ($1, $2, $3, $4, $5, current_date - 40, current_date - 30, 'verifica 0010')`,
+  [furHistory, ORG, EQ_FUR, SITE_CONDOMINIO, EMP_LUCA]);
+  // Mezzo di Matteo (non di Luca) sul cantiere di Andrea, con storico: invisibile a Luca.
+  const gruOther = randomUUID();
+  await db.query(`insert into equipment_assignments (id, organization_id, equipment_id, site_id, responsible_id, start_date, end_date, note)
+                  values ($1, $2, $3, $4, $5, current_date - 20, current_date - 10, 'verifica 0010')`,
+  [gruOther, ORG, EQ_GRU, SITE_CONDOMINIO, EMP_MATTEO]);
+  const eaIds = async (where: string, params: unknown[] = []) =>
+    (await db.query<{ id: string }>(`select id from equipment_assignments where organization_id = $1 and ${where}`, [ORG, ...params])).rows.map((r) => r.id);
+  const lucaEa = await eaIds("(site_id = any($2::uuid[]) or equipment_id = $3)", [lucaSites, EQ_FUR]);
+  const andreaEa = await eaIds("site_id in (select id from sites where foreman_id = $2)", [EMP_ANDREA]);
+
+  // D7: responsabile del mezzo = equipment.responsible_id. Nel database nessun trigger o RPC lo allinea
+  // all'assegnazione aperta (in modalità Supabase l'assegnazione non è ancora collegata): si controlla che i dati
+  // siano coerenti, così un disallineamento introdotto a mano non passa inosservato.
+  const misaligned = await rows(`select 1 from equipment e join equipment_assignments a on a.equipment_id = e.id and a.end_date is null
+                                  where a.responsible_id is distinct from e.responsible_id or a.site_id is distinct from e.site_id`);
+  check("mezzi: responsabile e cantiere coerenti con l'assegnazione aperta", misaligned === 0, String(misaligned));
+
+  // Realtime: nessuna di queste tabelle è pubblicata (in PGlite non esiste supabase_realtime; sul progetto la
+  // stessa query è nei passi di rilascio, docs/collaudo-supabase.md §8).
+  const published = await rows(
+    "select 1 from pg_publication_tables where schemaname = 'public' and tablename in ('activities', 'profiles', 'employees', 'equipment', 'equipment_assignments', 'sites')");
+  check("Realtime: attività, profili, dipendenti, cantieri e mezzi non pubblicati (nessun canale oltre la RLS)", published === 0, String(published));
+
+  // --- Attività ------------------------------------------------------------------------------------
+  await as("giuseppe");
+  check("operaio: legge solo le attività assegnate a lui",
+    same(await ids("select id from activities"), giuseppeActs) && giuseppeActs.length > 0, `${giuseppeActs.length} attese`);
+  check("operaio: nessuna attività dei colleghi né non assegnata, anche con filtri",
+    (await rows("select id from activities where id = $1", [colleagueAct])) === 0
+      && (await rows("select id from activities where assignee_id is distinct from $1", [EMP_GIUSEPPE])) === 0
+      && (await rows("select id from activities where assignee_id is null")) === 0);
+  check("operaio: aggiorna ancora l'avanzamento delle proprie attività (RPC)",
+    (await sqlError("select public.update_activity_progress($1, 'in_corso', 50, 0)", [giuseppeActs[0]])) === null);
+  check("operaio: non aggiorna attività dei colleghi (RPC) né direttamente",
+    (await sqlError("select public.update_activity_progress($1, 'in_corso', 50, 0)", [colleagueAct])) !== null
+      && (await rows("update activities set progress = 1 where id = $1 returning id", [giuseppeActs[0]])) <= 0);
+  await as("luca");
+  check("capocantiere: tutte le attività dei cantieri che gestisce, nessuna degli altri",
+    same(await ids("select id from activities"), lucaActs) && (await rows("select id from activities where site_id = $1", [SITE_CONDOMINIO])) === 0,
+    `${lucaActs.length} attese`);
+  check("capocantiere: crea e modifica ancora attività dei suoi cantieri",
+    (await sqlError(`insert into activities (organization_id, site_id, title, category, start_date, due_date)
+                     values ($1, $2, 'Attività verifica 0010', 'varie', current_date, current_date + 1)`, [ORG, SITE_CAPANNONE])) === null
+      && (await rows("update activities set notes = 'verifica 0010' where id = $1 returning id", [lucaActs[0]])) === 1);
+  await as("andrea");
+  check("altro capocantiere: solo le attività dei suoi cantieri", same(await ids("select id from activities"), andreaActs));
+  await as("admin");
+  check("titolare: tutte le attività dell'organizzazione", (await rows("select id from activities")) === total.a + 1, String(total.a + 1));
+
+  // --- Profili e people_directory --------------------------------------------------------------------
+  for (const who of ["luca", "giuseppe"] as const) {
+    const role = who === "luca" ? "capocantiere" : "operaio";
+    await as(who);
+    check(`${role}: legge solo il proprio profilo (anche con filtri sugli altri)`,
+      same(await ids("select id from profiles"), [USERS[who].profile])
+        && (await rows("select id from profiles where role = 'admin'")) === 0
+        && (await rows("select email from profiles where id = $1", [USERS.admin.profile])) === 0);
+    const dir = await rows("select * from public.people_directory()");
+    check(`${role}: people_directory restituisce i nomi di tutta l'organizzazione, dipendenti senza account compresi`,
+      dir === total.people, `${dir}/${total.people}`);
+  }
+  await as("giuseppe");
+  const named = await one<{ n: string }>("select display_name as n from public.people_directory() where employee_id = $1", [EMP_MATTEO]).catch(() => undefined);
+  check("operaio: people_directory dà il nome di un collega senza account", /^Matteo \S+/.test(named?.n ?? ""), named?.n ?? "");
+  await as("admin");
+  check("titolare: legge tutti i profili dell'organizzazione", (await rows("select id from profiles")) === total.p, String(total.p));
+  await db.exec("reset role");
+  const dirCols = (await db.query<{ c: string }>(`
+    select unnest(p.proargnames) as c from pg_proc p
+     where p.pronamespace = 'public'::regnamespace and p.proname = 'people_directory'`).catch(() => ({ rows: [] as { c: string }[] }))).rows.map((r) => r.c);
+  check("people_directory: solo profile_id, employee_id, display_name, role (niente email, telefono, costi, note)",
+    same(dirCols, ["profile_id", "employee_id", "display_name", "role"]), dirCols.join(", "));
+  // Profilo disattivato: nessun nome
+  await db.query("update profiles set active = false where id = $1", [USERS.andrea.profile]);
+  await as("andrea");
+  check("profilo disattivato: people_directory rifiutata (EC_PERMESSO)", (await sqlError("select * from public.people_directory()")) === "EC_PERMESSO");
+  await db.exec("reset role");
+  await db.query("update profiles set active = true where id = $1", [USERS.andrea.profile]);
+
+  // --- Mezzi e assegnamenti ------------------------------------------------------------------------------
+  await as("giuseppe");
+  const gEq = [
+    await rows("select id from equipment"),
+    await rows("select id from equipment where responsible_id = $1", [EMP_GIUSEPPE]),
+    await rows("select id from equipment where site_id = $1", [SITE_VILLA]),
+    await rows("select e.id from equipment e join equipment_assignments a on a.equipment_id = e.id"),
+    await rows("select id from equipment_assignments"),
+    await rows("select id from equipment_assignments where responsible_id = $1", [EMP_GIUSEPPE]),
+    await rows("select a.id from equipment_assignments a join sites s on s.id = a.site_id"),
+  ];
+  check("operaio: 0 mezzi e 0 assegnamenti, anche con filtri e join (anche quelli di cui è responsabile)",
+    gEq.every((n) => n === 0), gEq.join(", "));
+  check("operaio: can_access_equipment falso anche sul mezzo di cui è responsabile",
+    (await one<{ ok: boolean }>("select public.can_access_equipment($1) as ok", [EQ_BET]).catch(() => undefined))?.ok === false);
+  await as("luca");
+  check("capocantiere: mezzi dei suoi cantieri e quelli di cui è responsabile (furgone in deposito), non gli altri",
+    same(await ids("select id from equipment"), [EQ_BET, EQ_ESC, EQ_FUR])
+      && (await rows("select id from equipment where id in ($1, $2)", [EQ_PON, EQ_GRU])) === 0);
+  check("capocantiere: assegnamenti dei suoi cantieri e storico completo dei mezzi di cui è responsabile",
+    same(await ids("select id from equipment_assignments"), lucaEa) && lucaEa.includes(furHistory) && !lucaEa.includes(gruOther),
+    `${lucaEa.length} attesi`);
+  check("capocantiere: nessun assegnamento di altri cantieri, anche con filtri e join",
+    (await rows("select id from equipment_assignments where id = $1", [gruOther])) === 0
+      && (await rows("select a.id from equipment_assignments a where a.equipment_id = $1", [EQ_PON])) === 0);
+  check("capocantiere: non scrive mezzi né assegnamenti",
+    (await rows("update equipment set notes = 'x' where id = $1 returning id", [EQ_FUR])) <= 0
+      && (await sqlError("insert into equipment_assignments (organization_id, equipment_id, site_id, start_date) values ($1, $2, $3, current_date)",
+        [ORG, EQ_FUR, SITE_BIANCHI])) !== null);
+  await as("andrea");
+  check("altro capocantiere: solo i mezzi e gli assegnamenti dei suoi cantieri",
+    same(await ids("select id from equipment"), [EQ_PON]) && same(await ids("select id from equipment_assignments"), andreaEa) && andreaEa.includes(furHistory),
+    `mezzi ${(await ids("select id from equipment")).join(" ")} | assegnamenti ${(await ids("select id from equipment_assignments")).length}/${andreaEa.length}`);
+  await as("admin");
+  check("titolare: tutti i mezzi e tutti gli assegnamenti",
+    (await rows("select id from equipment")) === total.e && (await rows("select id from equipment_assignments")) === total.ea + 2);
+
+  // --- anon e altra organizzazione -------------------------------------------------------------------------
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: nessun accesso a attività, profili, mezzi, assegnamenti e people_directory",
+    (await Promise.all([
+      sqlError("select id from activities"), sqlError("select id from profiles"), sqlError("select id from equipment"),
+      sqlError("select id from equipment_assignments"), sqlError("select * from public.people_directory()"),
+    ])).every((e) => e !== null));
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
+  await db.exec("set role authenticated");
+  const foreign = [
+    await rows("select id from activities where organization_id = $1", [ORG]),
+    await rows("select id from profiles where organization_id = $1", [ORG]),
+    await rows("select id from equipment where organization_id = $1", [ORG]),
+    await rows("select id from equipment_assignments where organization_id = $1", [ORG]),
+    await rows("select 1 from public.people_directory() d where d.profile_id = $1 or d.employee_id = $2", [USERS.admin.profile, EMP_MATTEO]),
+  ];
+  check("titolare di un'altra organizzazione: nessuna riga e nessun nome della prima", foreign.every((n) => n === 0), foreign.join(", "));
   await db.exec("reset role");
 }
 
