@@ -720,6 +720,56 @@ Varianti:
 - **Rapportino**: in modalità aereo *Salva e invia* → l'elenco mostra il salvataggio e l'invio «In attesa di
   invio»; alla ripresa partono in quest'ordine.
 
+## 11. Migrazioni 0013–0015 (ubicazioni, operazioni a righe, categorie, inventario iniziale)
+
+Si applicano **nell'ordine**, a mano, dal SQL Editor. Ognuna in un solo Run.
+1. `20261210000013_scorta_magazzini_fissi.sql` ricrea `_post_movement`, uguale alla 0006 tranne la somma dell'avviso «scorta bassa», che ora conta solo i magazzini `principale` e `deposito`. Non tocca dati.
+2. `20261210000014_categorie_articoli.sql` aggiunge solo strutture nuove:
+   - la tabella `product_categories`;
+   - le colonne facoltative `products.category_id` e `products.subcategory_id`, con i loro trigger;
+   - l'RPC `create_product_category`;
+   - il default `'varie'` sulla vecchia colonna `category`.
+
+   I dati esistenti non cambiano.
+3. `20261210000015_inventario_iniziale.sql` aggiunge l'RPC `import_initial_inventory`.
+
+Verifica nel SQL Editor:
+
+```sql
+select has_function_privilege('anon', 'public.import_initial_inventory(jsonb)', 'execute');          -- false
+select has_function_privilege('authenticated', 'public.import_initial_inventory(jsonb)', 'execute'); -- true
+select has_function_privilege('anon', 'public.create_product_category(uuid,text)', 'execute');       -- false
+select has_function_privilege('authenticated', 'public._post_movement(uuid,jsonb)', 'execute');     -- false
+select count(*) from product_categories;                                                             -- 0 (nessun seed)
+```
+
+### Prova a mano
+
+**Come titolare:**
+1. Apri Magazzino › ⋯ › *Inventario iniziale da file*.
+2. Scarica i due modelli e scegli un magazzino fisso **senza movimenti**.
+3. Carica i modelli con un'unità sbagliata (es. `XYZ`): la riga è in rosso e *Importa* resta disabilitato.
+4. Correggi e importa. Compare «Import completato: MOV-…».
+5. In Giacenze trovi gli articoli `ESE-…` con «COMPONENTI › VALVOLE» e la colonna del magazzino.
+6. Ricarica gli stessi file: le righe quantità sono in errore («ha già movimenti»).
+7. Apri un articolo › *Modifica*:
+   - categoria e sottocategoria con «+ Nuova»;
+   - in «Dove si trova» scegli o crea l'ubicazione;
+   - salva e controlla il percorso nel dettaglio.
+8. *Registra operazione* › Carico:
+   - aggiungi 3 articoli, di cui uno due volte: resta una riga sola;
+   - inserisci il DDT;
+   - *Controlla* › *Conferma*.
+
+   In Movimenti compare un solo MOV con le righe espandibili.
+9. Affida a un furgone tanto materiale da scendere sotto la scorta nei magazzini fissi: compare l'avviso «scorta bassa» anche se il totale è sopra.
+
+**Come capocantiere:**
+1. In Magazzino vedi solo i magazzini a cui hai accesso, senza errori.
+2. *Operazione* propone solo consumo, rientro e reso al cantiere.
+3. In modalità aereo un consumo a due righe va in coda («In attesa di invio») e alla ripresa della rete diventa un solo MOV.
+4. La pagina dell'inventario iniziale non è nel menu. Aperta a mano, risponde che serve il permesso.
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi

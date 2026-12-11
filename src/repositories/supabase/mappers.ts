@@ -79,6 +79,7 @@ export const READ_TABLES = [
   "warehouses",
   "warehouse_locations",
   "suppliers",
+  "product_categories",
   "products",
   "product_locations",
   "stock_operations",
@@ -122,7 +123,8 @@ export const COLUMNS: Record<ReadTable, string> = {
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
   warehouse_locations: "id, warehouse_id, parent_id, name, active, created_at",
   suppliers: "id, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
-  products: "id, sku, name, category, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
+  product_categories: "id, parent_id, name, active, created_at",
+  products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
   product_locations: "id, product_id, warehouse_id, location_id",
   stock_operations:
     "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at",
@@ -190,6 +192,7 @@ export interface SeedRows {
   warehouses: Row[];
   warehouse_locations: Row[];
   suppliers: Row[];
+  product_categories: Row[];
   products: Row[];
   product_locations: Row[];
   stock_operations: Row[];
@@ -260,8 +263,12 @@ export function toRows(db: DemoDatabase): SeedRows {
       id: s.id, organization_id: org, name: s.name, contact_name: s.contactName, phone: s.phone, email: s.email, address: s.address, city: s.city,
       vat_number: s.vatNumber, categories: s.categories, notes: s.notes, active: s.active, created_at: s.createdAt, updated_at: s.updatedAt,
     })),
+    // Categorie: prima le principali, poi le sottocategorie.
+    product_categories: [...db.productCategories].sort((a, b) => Number(a.parentId !== null) - Number(b.parentId !== null)).map((c) => ({
+      id: c.id, organization_id: org, parent_id: c.parentId, name: c.name, active: c.active, created_at: c.createdAt,
+    })),
     products: db.products.map((p) => ({
-      id: p.id, organization_id: org, sku: p.sku, name: p.name, category: p.category, description: p.description, unit: p.unit, min_stock: p.minStock,
+      id: p.id, organization_id: org, sku: p.sku, name: p.name, category: p.category, category_id: p.categoryId, subcategory_id: p.subcategoryId, description: p.description, unit: p.unit, min_stock: p.minStock,
       unit_cost: p.unitCost ?? 0, supplier_id: p.supplierId, location: p.location, active: p.active, created_at: p.createdAt, updated_at: p.updatedAt,
     })),
     product_locations: db.productLocations.map((pl) => ({
@@ -451,7 +458,7 @@ export function employeeFromRow(
 
 export function productFromRow(r: ReadRow<"products">, unitCost: number | null): Product {
   return {
-    id: r.id, sku: r.sku, name: r.name, category: r.category as Product["category"], description: r.description, unit: r.unit as Product["unit"],
+    id: r.id, sku: r.sku, name: r.name, category: r.category as Product["category"], categoryId: r.category_id, subcategoryId: r.subcategory_id, description: r.description, unit: r.unit as Product["unit"],
     minStock: Number(r.min_stock), unitCost, supplierId: r.supplier_id, location: r.location, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -621,6 +628,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     locations: rows.warehouse_locations.map((l) => ({ id: l.id, warehouseId: l.warehouse_id, parentId: l.parent_id, name: l.name, active: l.active, createdAt: l.created_at })),
     productLocations: rows.product_locations.map((pl) => ({ productId: pl.product_id, warehouseId: pl.warehouse_id, locationId: pl.location_id })),
     products: rows.products.map((p) => productFromRow(p, costLookup(cost.products, p.id))),
+    productCategories: rows.product_categories.map((c) => ({ id: c.id, parentId: c.parent_id, name: c.name, active: c.active, createdAt: c.created_at })),
     movements: rows.stock_movements.map((m) => movementFromRow(m, costLookup(cost.movements, m.id))),
     stockOperations: rows.stock_operations.map((o) => ({
       id: o.id, number: o.number, kind: o.kind as DemoDatabase["stockOperations"][number]["kind"], fromWarehouseId: o.from_warehouse_id, toWarehouseId: o.to_warehouse_id,

@@ -9,6 +9,8 @@ import { approveRequest } from "@/features/procurement/requests";
 import { parseServerError } from "@/repositories/supabase/server-errors";
 import type { ManualMovementInput } from "@/lib/validation/schemas";
 import type { Action } from "@/lib/domain/core";
+import { importInitialInventory } from "@/features/inventory/import-csv";
+import { createProductCategory } from "@/features/inventory/categories";
 
 const db = createDemoDatabase(new Date("2026-12-10T08:00:00Z"));
 const product = db.products.find((p) => p.active)!;
@@ -72,6 +74,42 @@ describe("Payload delle scritture verso Supabase", () => {
     expect(productRow(hidden, product.id)).not.toHaveProperty("unit_cost");
   });
 
+  it("articolo: categoria e sottocategoria come id (anagrafica a due livelli)", () => {
+    const sub = db.productCategories.find((c) => c.parentId)!;
+    const classified = { ...db, products: db.products.map((p) => (p.id === product.id ? { ...p, categoryId: sub.parentId, subcategoryId: sub.id } : p)) };
+    expect(productRow(classified, product.id)).toMatchObject({ category_id: sub.parentId, subcategory_id: sub.id });
+  });
+
+  it("inventario iniziale e categorie: solo online, RPC dedicate con la chiave import:inventario:{magazzino}", async () => {
+    const imp = remoteCommandFor(importInitialInventory)!;
+    expect(imp.name).toBe("inventory.import");
+    expect(imp.queue).toBeUndefined();
+    const calls: [string, Record<string, unknown>][] = [];
+    const writer = {
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        calls.push([name, args]);
+        return { id: "op-1", number: "MOV-2026-0001", duplicate: false, created_products: 1 };
+      },
+      insert: async () => {},
+      update: async () => {},
+    };
+    const input = {
+      warehouseId: mainWh.id, operationKey: `import:inventario:${mainWh.id}`,
+      articles: [{ sku: "ZZX-100", name: "Prova", unit: "pz" as const, minStock: 0, unitCost: 0, supplierId: null, category: "", subcategory: "", location: "", sublocation: "" }],
+      lines: [{ sku: "ZZX-100", quantity: 2.5 }],
+    };
+    const res = await imp.send(writer, { input, before: db, user: db.users[0], local: { db, value: { operationId: null, number: null, duplicate: false, createdProducts: 0 } } });
+    expect(calls[0][0]).toBe("import_initial_inventory");
+    const payload = calls[0][1].p_payload as Record<string, unknown>;
+    expect(payload.operation_key).toBe(`import:inventario:${mainWh.id}`);
+    expect(payload.warehouse_id).toBe(mainWh.id);
+    expect(payload.lines).toEqual([{ sku: "ZZX-100", quantity: "2.5" }]);
+    expect(res.value).toEqual({ operationId: "op-1", number: "MOV-2026-0001", duplicate: false, createdProducts: 1 });
+    const cat = remoteCommandFor(createProductCategory)!;
+    expect(cat.name).toBe("categories.create");
+    expect(cat.queue).toBeUndefined();
+  });
+
   it("rapportino: testata e righe con gli id del client, nessuna foto né stato", () => {
     const report = db.dailyReports.find((r) => r.materials.length > 0 && r.works.length > 0)!;
     const p = dailyReportPayload(db, report.id);
@@ -87,7 +125,7 @@ describe("Payload delle scritture verso Supabase", () => {
   });
 
   it("lista bianca: solo magazzino, ubicazioni e rapportino", () => {
-    expect(REMOTE_COMMANDS.size).toBe(11);
+    expect(REMOTE_COMMANDS.size).toBe(13);
     for (const a of [createProduct, updateProduct, registerManualMovement, registerConsumption, saveReportDraft, submitReport] as Action<never, unknown>[]) {
       expect(remoteCommandFor(a)).not.toBeNull();
     }

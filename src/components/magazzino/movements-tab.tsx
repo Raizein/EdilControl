@@ -1,23 +1,23 @@
 "use client";
 
 import { PendingOperations } from "@/components/outbox/pending-operations";
-import { useMemo } from "react";
-import { Download, Info } from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { ChevronDown, Download, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DataTable, type Column } from "@/components/shared/data-table";
 import { ALL, FilterBar, FilterSelect, SearchInput } from "@/components/shared/filters";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Mono } from "@/components/shared/misc";
 import { useDb, useVisibleSiteIds } from "@/store/hooks";
-import { movementSign } from "@/lib/domain/inventory";
-import { MOVEMENT_TYPE, UNIT } from "@/config/labels";
+import { MOVEMENT_TYPE, STOCK_OPERATION_KIND, UNIT } from "@/config/labels";
 import { PERIODS, inPeriod, todayISO, type PeriodKey } from "@/lib/utils/dates";
 import { formatDateTime } from "@/lib/utils/format";
+import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/utils/csv";
 import { SignedQty, movementDirection, useMovementView } from "./movement-helpers";
 import { replaceQuery, useQueryParam, useQueryText } from "./use-query-state";
-import type { MovementType, StockMovement } from "@/types/domain";
+import type { MovementType, StockMovement, StockOperation } from "@/types/domain";
 
 const DEFAULT_PERIOD = "90g";
 
@@ -31,8 +31,18 @@ const SOURCE_LABEL: Record<StockMovement["sourceType"], string> = {
   operazione: "Operazione di magazzino",
 };
 
+/** Righe del registro raggruppate per operazione (MOV-…); i movimenti senza operazione restano da soli. */
+interface MovementGroup {
+  key: string;
+  operation: StockOperation | null;
+  movements: StockMovement[];
+  occurredAt: string;
+}
+
+const PAGE = 25;
+
 /**
- * Registro movimenti con filtri nell'URL (`cerca`, `periodo`, `tipo`, `articolo`, `magazzino`, `cantiere`) ed
+ * Registro movimenti raggruppato per operazione, con filtri nell'URL (`cerca`, `periodo`, `tipo`, `articolo`, `magazzino`, `cantiere`) ed
  * esportazione CSV. Il capocantiere vede i movimenti interni del magazzino e quelli dei propri cantieri: i movimenti
  * degli altri cantieri non entrano né nell'elenco né nei filtri, nei conteggi o nel CSV.
  */
@@ -64,8 +74,23 @@ export function MovementsTab() {
     return true;
   });
 
+  const opById = new Map(db.stockOperations.map((o) => [o.id, o]));
+  // Un'operazione compare se almeno una sua riga passa i filtri; si mostrano le righe che li passano.
+  const groups = (() => {
+    const byKey = new Map<string, MovementGroup>();
+    for (const m of rows) {
+      const op = m.operationId ? opById.get(m.operationId) ?? null : null;
+      const key = op ? `op:${op.id}` : `mv:${m.id}`;
+      const g = byKey.get(key);
+      if (g) {
+        g.movements.push(m);
+        if (m.occurredAt > g.occurredAt) g.occurredAt = m.occurredAt;
+      } else byKey.set(key, { key, operation: op, movements: [m], occurredAt: op?.occurredAt ?? m.occurredAt });
+    }
+    return [...byKey.values()].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  })();
   const exportCsv = () => {
-    const headers = ["Data", "Tipo", "Verso", "Codice", "Articolo", "Quantità", "Unità", "Da magazzino", "A magazzino", "Cantiere"];
+    const headers = ["Data", "Operazione", "Tipo", "Verso", "Codice", "Articolo", "Quantità", "Unità", "Da magazzino", "A magazzino", "Cantiere"];
     if (view.showSupplier) headers.push("Fornitore");
     headers.push("Causale", "Documento", "Registrato da", "Origine");
     downloadCsv(
@@ -78,6 +103,7 @@ export function MovementsTab() {
           const hidden = view.detailHidden(m);
           return [
             formatDateTime(m.occurredAt),
+            m.operationId ? opById.get(m.operationId)?.number ?? "" : "",
             MOVEMENT_TYPE[m.type].label,
             movementDirection(m),
             p?.sku ?? "",
@@ -97,35 +123,15 @@ export function MovementsTab() {
     );
   };
 
-  const columns: Column<StockMovement>[] = [
-    { key: "date", header: "Data", sortValue: (m) => m.occurredAt, cell: (m) => <span className="whitespace-nowrap tabular">{formatDateTime(m.occurredAt)}</span> },
-    {
-      key: "product",
-      header: "Articolo",
-      sortValue: (m) => productOf(m)?.name ?? "",
-      className: "max-w-64 2xl:max-w-md",
-      cell: (m) => {
-        const p = productOf(m);
-        return (
-          <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{p?.name ?? "—"}</p>
-            {p && <Mono className="text-xs">{p.sku}</Mono>}
-          </div>
-        );
-      },
-    },
-    { key: "type", header: "Tipo", sortValue: (m) => m.type, cell: (m) => <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} /> },
-    { key: "qty", header: "Quantità", align: "right", sortValue: (m) => m.quantity * movementSign(m), cell: (m) => { const p = productOf(m); return p ? <SignedQty m={m} unit={p.unit} /> : m.quantity; } },
-    { key: "route", header: "Da → a", cell: (m) => <span className="text-[0.8125rem]">{view.route(m)}</span> },
-    {
-      key: "reason",
-      header: "Causale / documento",
-      className: "hidden xl:table-cell max-w-64",
-      headerClassName: "hidden xl:table-cell",
-      cell: (m) => <span className={view.detailHidden(m) ? "text-xs text-muted-foreground italic" : "line-clamp-2 text-xs text-muted-foreground"}>{view.detail(m)}</span>,
-    },
-    { key: "user", header: "Registrato da", sortValue: (m) => view.author(m), cell: (m) => <span className="text-[0.8125rem] whitespace-nowrap">{view.author(m)}</span> },
-  ];
+  const [shown, setShown] = useState(PAGE);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   // Opzioni dei filtri: solo ciò che compare nei movimenti visibili all'utente.
   const productOptions = useMemo(
@@ -159,7 +165,7 @@ export function MovementsTab() {
         activeCount={activeCount}
         onReset={resetFilters}
         resultCount={rows.length}
-        summary={`${rows.length} ${rows.length === 1 ? "movimento" : "movimenti"}`}
+        summary={`${groups.length} ${groups.length === 1 ? "registrazione" : "registrazioni"} · ${rows.length} ${rows.length === 1 ? "movimento" : "movimenti"}`}
         actions={
           <Button variant="outline" onClick={exportCsv} disabled={rows.length === 0}>
             <Download /> Esporta CSV
@@ -172,36 +178,56 @@ export function MovementsTab() {
         <FilterSelect label="Articolo" value={product} onChange={setProduct} options={productOptions} allLabel="Tutti gli articoli" />
         <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel={visible ? "Tutti i miei cantieri" : "Tutti i cantieri"} />
       </FilterBar>
-      <DataTable
-        rows={rows}
-        columns={columns}
-        rowKey={(m) => m.id}
-        rowHref={(m) => `/magazzino/${m.productId}`}
-        initialSort={{ key: "date", dir: "desc" }}
-        pageSize={20}
-        dense
-        empty={<EmptyState title="Nessun movimento" description={activeCount > 0 || needle ? "Cambia la ricerca, il periodo o azzera i filtri." : "I movimenti compaiono qui dopo il primo carico."} />}
-        mobileCard={(m) => {
-          const p = productOf(m);
-          return (
-            <div className="space-y-1">
-              <div className="flex items-start justify-between gap-3">
-                <p className="line-clamp-2 min-w-0 text-sm font-semibold text-navy">{p?.name ?? "—"}</p>
-                {p && <SignedQty m={m} unit={p.unit} className="shrink-0 text-sm" />}
-              </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
-                <span className="min-w-0 text-xs text-muted-foreground">{view.route(m)}</span>
-              </div>
-              <p className="line-clamp-2 text-xs text-muted-foreground tabular">
-                {formatDateTime(m.occurredAt)}
-                {` · ${view.author(m)}`}
-                {!view.detailHidden(m) && m.reason ? ` · ${m.reason}` : ""}
-              </p>
-            </div>
-          );
-        }}
-      />
+      {groups.length === 0 ? (
+        <EmptyState title="Nessun movimento" description={activeCount > 0 || needle ? "Cambia la ricerca, il periodo o azzera i filtri." : "I movimenti compaiono qui dopo il primo carico."} />
+      ) : (
+        <ul className="min-w-0 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+          {groups.slice(0, shown).map((g) => {
+            const first = g.movements[0];
+            const op = g.operation;
+            if (!op) return <li key={g.key}><MovementLine m={first} view={view} productOf={productOf} standalone /></li>;
+            const open = expanded.has(g.key);
+            const def = STOCK_OPERATION_KIND[op.kind];
+            const total = db.movements.filter((m) => m.operationId === op.id).length;
+            return (
+              <li key={g.key} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => toggle(g.key)}
+                  aria-expanded={open}
+                  className="flex w-full min-w-0 items-start gap-3 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <ChevronDown className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <Mono className="text-sm font-semibold text-navy">{op.number}</Mono>
+                      <StatusBadge def={def} label={def.label} />
+                      <span className="text-xs text-muted-foreground">
+                        {g.movements.length === total ? `${total} ${total === 1 ? "riga" : "righe"}` : `${g.movements.length} di ${total} righe`}
+                      </span>
+                    </span>
+                    <span className="block min-w-0 text-xs text-muted-foreground">{view.route(first)}</span>
+                    <span className="block text-xs text-muted-foreground tabular">
+                      {formatDateTime(op.occurredAt)} · {view.author(first)}
+                      {!view.detailHidden(first) && op.documentRef ? ` · ${op.documentRef}` : ""}
+                    </span>
+                  </span>
+                </button>
+                {open && (
+                  <ul className="divide-y divide-border border-t border-border bg-muted/20">
+                    {g.movements.map((m) => <li key={m.id}><MovementLine m={m} view={view} productOf={productOf} /></li>)}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {groups.length > shown && (
+        <div className="mt-2 flex justify-center">
+          <Button variant="outline" onClick={() => setShown((n) => n + PAGE)}>Mostra altri ({groups.length - shown})</Button>
+        </div>
+      )}
       <p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
         <Info className="mt-px size-3.5 shrink-0" aria-hidden />
         <span>
@@ -210,5 +236,46 @@ export function MovementsTab() {
         </span>
       </p>
     </>
+  );
+}
+
+/** Riga di un movimento: apre la scheda dell'articolo, dove c'è il dettaglio del movimento nel suo registro. */
+function MovementLine({
+  m,
+  view,
+  productOf,
+  standalone,
+}: {
+  m: StockMovement;
+  view: ReturnType<typeof useMovementView>;
+  productOf: (m: StockMovement) => { name: string; sku: string; unit: keyof typeof UNIT } | undefined;
+  standalone?: boolean;
+}) {
+  const p = productOf(m);
+  return (
+    <Link
+      href={`/magazzino/${m.productId}`}
+      className={cn("block min-w-0 space-y-1 px-4 py-2.5 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", !standalone && "pl-11")}
+    >
+      <span className="flex min-w-0 items-start justify-between gap-3">
+        <span className="min-w-0">
+          <span className="line-clamp-2 text-sm font-medium text-foreground">{p?.name ?? "—"}</span>
+          {p && <Mono className="text-xs">{p.sku}</Mono>}
+        </span>
+        {p && <SignedQty m={m} unit={p.unit} className="shrink-0 text-sm" />}
+      </span>
+      {standalone && (
+        <>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <StatusBadge def={MOVEMENT_TYPE[m.type]} label={MOVEMENT_TYPE[m.type].short} />
+            <span className="min-w-0 text-xs text-muted-foreground">{view.route(m)}</span>
+          </span>
+          <span className="line-clamp-2 block text-xs text-muted-foreground tabular">
+            {formatDateTime(m.occurredAt)} · {view.author(m)}
+            {!view.detailHidden(m) && m.reason ? ` · ${m.reason}` : ""}
+          </span>
+        </>
+      )}
+    </Link>
   );
 }

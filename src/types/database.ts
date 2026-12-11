@@ -1673,6 +1673,48 @@ export type Database = {
           },
         ];
       };
+      product_categories: {
+        Row: {
+          id: string;
+          organization_id: string;
+          parent_id: string | null;
+          name: string;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          parent_id?: string | null;
+          name: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          parent_id?: string | null;
+          name?: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "product_categories_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "product_categories_parent_same_org";
+            columns: ["organization_id", "parent_id"];
+            isOneToOne: false;
+            referencedRelation: "product_categories";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
       product_locations: {
         Row: {
           id: string;
@@ -1738,13 +1780,15 @@ export type Database = {
           active: boolean;
           created_at: string;
           updated_at: string;
+          category_id: string | null;
+          subcategory_id: string | null;
         };
         Insert: {
           id?: string;
           organization_id: string;
           sku: string;
           name: string;
-          category: string;
+          category?: string;
           description?: string;
           unit: string;
           min_stock?: number;
@@ -1754,6 +1798,8 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           updated_at?: string;
+          category_id?: string | null;
+          subcategory_id?: string | null;
         };
         Update: {
           id?: string;
@@ -1770,14 +1816,30 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           updated_at?: string;
+          category_id?: string | null;
+          subcategory_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "products_category_same_org";
+            columns: ["organization_id", "category_id"];
+            isOneToOne: false;
+            referencedRelation: "product_categories";
+            referencedColumns: ["organization_id", "id"];
+          },
           {
             foreignKeyName: "products_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "products_subcategory_same_org";
+            columns: ["organization_id", "subcategory_id"];
+            isOneToOne: false;
+            referencedRelation: "product_categories";
+            referencedColumns: ["organization_id", "id"];
           },
           {
             foreignKeyName: "products_supplier_id_fkey";
@@ -3019,6 +3081,10 @@ export type Database = {
         Args: { p_warehouse: string; p_parent: string; p_name: string };
         Returns: string;
       };
+      create_product_category: {
+        Args: { p_parent: string; p_name: string };
+        Returns: string;
+      };
       create_warehouse: {
         Args: { p_warehouse: Json };
         Returns: string;
@@ -3038,6 +3104,10 @@ export type Database = {
       equipment_costs: {
         Args: Record<PropertyKey, never>;
         Returns: { equipment_id: string; daily_cost: number }[];
+      };
+      import_initial_inventory: {
+        Args: { p_payload: Json };
+        Returns: Json;
       };
       movement_costs: {
         Args: { p_after_seq?: number };

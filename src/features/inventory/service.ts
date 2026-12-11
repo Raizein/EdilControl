@@ -22,6 +22,7 @@ import {
 import { applyMovements, siteReturnError, type MovementDraft } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { MOVEMENT_TYPE } from "@/config/labels";
+import { assertClassification } from "./categories";
 import { formatQty } from "@/lib/utils/format";
 
 export const createProduct: Action<ProductInput, ID> = (db, input, ctx) =>
@@ -29,6 +30,7 @@ export const createProduct: Action<ProductInput, ID> = (db, input, ctx) =>
     assertCan(ctx.user, "inventory.manage");
     const v = parseInput(productSchema, input);
     if (db.products.some((p) => p.sku.toUpperCase() === v.sku.toUpperCase())) throw new DomainError(`Il codice articolo ${v.sku} è già in catalogo.`);
+    assertClassification(db, v.categoryId, v.subcategoryId);
     const product: Product = { id: ctx.newId(), ...v, sku: v.sku.toUpperCase(), createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
     let next = { ...db, products: [...db.products, product] };
     next = addAudit(next, ctx, { action: "prodotto.creato", entityType: "product", entityId: product.id, summary: `Creato il prodotto ${product.sku} – ${product.name}` });
@@ -44,6 +46,7 @@ export const updateProduct: Action<{ id: ID; values: ProductInput }> = (db, { id
     if (v.unit !== current.unit && db.movements.some((m) => m.productId === id)) {
       throw new DomainError("L'unità di misura non può cambiare: esistono movimenti registrati.");
     }
+    assertClassification(db, v.categoryId, v.subcategoryId);
     let next = { ...db, products: replaceById(db.products, { ...current, ...v, sku: v.sku.toUpperCase(), updatedAt: iso(ctx.now) }) };
     next = addAudit(next, ctx, { action: "prodotto.modificato", entityType: "product", entityId: id, summary: `Aggiornato il prodotto ${v.sku}` });
     return ok(next, undefined);

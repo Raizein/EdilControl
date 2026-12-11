@@ -10,13 +10,14 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { MovementDialog } from "@/components/magazzino/movement-dialog";
+import { OperationDialog } from "@/components/magazzino/operation-dialog";
 import { appStore } from "@/store/app-store";
 import { useOutbox } from "@/store/hooks";
 import { LOGIN_PATH } from "@/lib/auth/paths";
 import { formatDateTime } from "@/lib/utils/format";
 import type { OutboxEntry } from "@/store/outbox/types";
 import { isBlocked } from "@/store/outbox/outbox";
-import type { ConsumptionInput, ManualMovementInput } from "@/lib/validation/schemas";
+import type { ConsumptionInput, ManualMovementInput, StockOperationInput } from "@/lib/validation/schemas";
 import { cn } from "@/lib/utils";
 
 /** Etichetta di una voce: mai «registrata» finché il server non conferma. */
@@ -55,6 +56,15 @@ function CorrectAction({ entry }: { entry: OutboxEntry }) {
       <>
         <Button size="sm" onClick={() => setOpen(true)}>{label}</Button>
         <MovementDialog correction={{ values: input.values, operationKey: entry.operationKey }} open={open} onOpenChange={setOpen} />
+      </>
+    );
+  }
+  if (entry.action === "stock.operation") {
+    const input = entry.input as { values: StockOperationInput; operationKey: string };
+    return (
+      <>
+        <Button size="sm" onClick={() => setOpen(true)}>{label}</Button>
+        <OperationDialog correction={{ values: input.values, operationKey: entry.operationKey }} open={open} onOpenChange={setOpen} />
       </>
     );
   }

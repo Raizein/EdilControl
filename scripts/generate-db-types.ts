@@ -32,6 +32,8 @@ const RPC_FUNCTIONS = [
   "set_warehouse_responsible",
   "create_location",
   "set_product_location",
+  "create_product_category",
+  "import_initial_inventory",
   "product_costs",
   "movement_costs",
   "employee_costs",

@@ -122,6 +122,9 @@ export const productSchema = z
   minStock: nonNegative("Scorta minima"),
   unitCost: nonNegative("Costo unitario"),
   supplierId: optionalId,
+  /** Categoria principale e sottocategoria (facoltative; la sottocategoria richiede la categoria). */
+  categoryId: optionalId.default(null),
+  subcategoryId: optionalId.default(null),
   /** Testo libero storico: «Nota ubicazione (vecchia)». Le ubicazioni vere si gestiscono per magazzino. */
   location: text("Nota ubicazione (vecchia)", 60),
   active: z.boolean(),
@@ -131,7 +134,14 @@ export const productSchema = z
     const error = quantityError(v.minStock, v.unit, { allowZero: true, what: "La scorta minima" });
     if (error) ctx.addIssue({ code: "custom", path: ["minStock"], message: error });
   });
-export type ProductInput = z.infer<typeof productSchema>;
+export type ProductInput = z.input<typeof productSchema>;
+
+/** Nuova categoria (parentId null) o sottocategoria. */
+export const productCategorySchema = z.object({
+  parentId: optionalId,
+  name: req("Nome").max(80, tooLong("Nome", 80)),
+});
+export type ProductCategoryInput = z.infer<typeof productCategorySchema>;
 
 export const movementTypeEnum = z.enum(["carico_iniziale", "acquisto", "scarico_cantiere", "reso_cantiere", "trasferimento", "rettifica", "reso_fornitore"]);
 

@@ -46,9 +46,11 @@ describe("Dataset dimostrativo", () => {
     expect(stockFromIndex(index, cement.id)).toBe(165);
   });
 
-  it("è alla versione 3 dello schema, con magazzini tipizzati", () => {
-    expect(SCHEMA_VERSION).toBe(3);
-    expect(db.schemaVersion).toBe(3);
+  it("è alla versione 4 dello schema, con magazzini tipizzati e categorie a due livelli", () => {
+    expect(SCHEMA_VERSION).toBe(4);
+    expect(db.schemaVersion).toBe(4);
+    expect(db.productCategories.filter((c) => !c.parentId).map((c) => c.name)).toEqual(["ATTREZZATURA", "COMPONENTI", "DISPOSITIVI", "DPI-VESTIARIO"]);
+    expect(db.productCategories.some((c) => c.name === "PASSANTI a SIGILLO")).toBe(true);
     expect(db.warehouses.map((w) => [w.id, w.kind, w.isMain, w.active])).toEqual([
       [WH.central, "principale", true, true],
       [WH.bergamo, "deposito", false, true],

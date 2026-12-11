@@ -65,7 +65,7 @@ export function syncAlerts(db: DemoDatabase, ctx: { now: Date; newId: () => stri
     next = addNotification(next, ctx, {
       type: "scorta_bassa",
       title: `Sotto scorta: ${product.name}`,
-      message: `Giacenza ${formatQty(stock, product.unit)}, scorta minima ${formatQty(product.minStock, product.unit)}.`,
+      message: `Giacenza nei magazzini fissi ${formatQty(stock, product.unit)}, scorta minima ${formatQty(product.minStock, product.unit)}.`,
       href: `/magazzino/${product.id}`,
       audience: ["admin"],
       siteId: null,
