@@ -888,6 +888,36 @@ select operation_key, type, quantity, from_warehouse_id, to_warehouse_id, employ
 
 **Rollback:** `docs/rollback/0017_consumi_affidati.sql` (si rifiuta se esistono dati nuovi non rappresentabili prima della 0017).
 
+### 13b. Migrazione 0018: lavori degli operai
+
+Applica la 0018 **dopo** la 0017 dal SQL Editor. L'app pubblicata non la usa ancora in modalità Supabase
+(sezione Lavori «Disponibile a breve»): le prove sono in SQL Editor e nella demo.
+
+```sql
+select proname, prosecdef, proconfig from pg_proc
+ where proname in ('register_work_entry','update_work_entry','review_work_entry','save_daily_report_with_work');
+select tgname, tgrelid::regclass from pg_trigger where tgname like 'guard_%' and tgrelid::regclass::text in
+  ('work_entries','work_entry_events','report_save_requests','daily_reports');
+select table_name, grantee, privilege_type from information_schema.role_table_grants
+ where table_name in ('work_entries','work_entry_events','report_save_requests') and grantee in ('anon','authenticated');  -- atteso: nessuna riga
+select distinct table_name, grantee, privilege_type from information_schema.column_privileges
+ where table_name in ('work_entries','work_entry_events','report_save_requests') and grantee in ('anon','authenticated');  -- atteso: solo SELECT di authenticated sulle prime due
+```
+
+Attese quattro funzioni con `prosecdef = true` e `search_path=public`.
+
+Prova (utenti di prova, dati inventati): Giuseppe registra un lavoro da FUR-01 (dopo un affidamento) con
+`select register_work_entry('{…}')`; Luca lo conferma con `review_work_entry`; Luca salva il rapportino con
+`save_daily_report_with_work(…, array['<id lavoro>'], '<uuid>')`, ripete la stessa chiamata (risposta con
+`duplicate: true`, nessuna riga nuova) e la ripete con contenuto diverso (`EC_CHIAVE`); poi invia. Controllo:
+
+```sql
+select seq, action, event_key from work_entry_events where work_entry_id = '<id>' order by seq;
+select operation_key, report_id from report_save_requests order by created_at desc limit 3;
+```
+
+**Rollback:** `docs/rollback/0018_lavori_operai.sql` (si rifiuta se una delle tre tabelle ha righe; la 0017 resta).
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi

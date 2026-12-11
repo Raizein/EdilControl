@@ -46,6 +46,16 @@ const CASES: Case[] = [
       select 'f0000000-0017-4000-8000-000000000001', '${ORG}', p.id, 1, 'affidato', public._site_warehouse('${ORG}', '${SITE_VILLA}'), '${EMP_GIUSEPPE}'
         from public.products p where p.organization_id = '${ORG}' and p.sku = 'CEM-001';`,
   },
+  {
+    migration: "20261210000018",
+    rollback: "docs/rollback/0018_lavori_operai.sql",
+    // Un lavoro registrato: la cronologia non si cancella, il rollback deve rifiutarsi.
+    data: `
+      insert into public.work_entries (organization_id, number, site_id, activity_id, employee_id, author_id, description, hours,
+                                       progress_before, progress_after, operation_key, content_hash)
+      values ('${ORG}', 'LAV-PROVA-001', '${SITE_VILLA}', 'de000000-0007-4000-8000-000000000003', '${EMP_GIUSEPPE}',
+              'de000000-0001-4000-8000-000000000004', 'Lavoro di prova', 4, 80, 85, 'lav:prova-rollback', 'x');`,
+  },
 ];
 
 let passed = 0;

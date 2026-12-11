@@ -19,6 +19,15 @@
  *      deadlock (40P01), giacenze mai negative; ordine dei lock dichiarato
  *      (`lav:` prima di `mov:`) controllato sul catalogo.
  *
+ * Scenari (pacchetto 7b, migrazione 0018):
+ *   7. doppio collegamento concorrente dello stesso lavoro a due rapportini: uno riesce,
+ *      l'altro attende `lav:` e riceve EC_STATO; il suo rapportino non viene creato;
+ *   8. retry concorrente dello stesso salvataggio atomico: un effetto, l'altro «duplicato»;
+ *   9. retry concorrente della stessa chiave evento (conferma) e della stessa registrazione:
+ *      un solo evento, un solo lavoro;
+ *  10. ordine dei lock dal vivo: con `lav:` tenuto da un salvataggio, un invio (`mov:`) non
+ *      attende, una registrazione di lavoro sì; carico misto lavori + invii senza deadlock.
+ *
  * Uso:  npx tsx scripts/verify-concurrency.ts
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -39,7 +48,9 @@ const EMP_DAVIDE = "de000000-0002-4000-8000-000000000006";
 const USERS = {
   admin: { auth: "a0000000-0000-4000-8000-000000000001", profile: "de000000-0001-4000-8000-000000000001" },
   luca: { auth: "a0000000-0000-4000-8000-000000000002", profile: "de000000-0001-4000-8000-000000000002" },
+  giuseppe: { auth: "a0000000-0000-4000-8000-000000000004", profile: "de000000-0001-4000-8000-000000000004" },
 } as const;
+const ACT_GIUSEPPE = "de000000-0007-4000-8000-000000000003";
 type Who = keyof typeof USERS | null;
 
 let passed = 0;
@@ -247,10 +258,86 @@ async function main() {
   const mixed = await Promise.all(sessions);
   check("tutte le sessioni concluse senza errori né deadlock (40P01)", mixed.every((r) => r.code === 0), mixed.map(ecode).join(" / "));
   check("giacenza della squadra = 30 − 6×3 = 12; nessuna giacenza negativa", (await stock(sq7)) === 12 && (await negatives()) === 0, String(await stock(sq7)));
-  const order = await ok(`select count(*) from pg_proc where pronamespace = 'public'::regnamespace
-    and position('hashtext(''lav:''' in prosrc) > 0 and position('hashtext(''mov:''' in prosrc) > 0
-    and position('hashtext(''lav:''' in prosrc) > position('hashtext(''mov:''' in prosrc);`);
+  // `lav:` si prende con hashtext('lav:' …) o con _lav_lock(…); `mov:` con hashtext('mov:' …).
+  const order = await ok(`select count(*) from (
+      select least(nullif(position('hashtext(''lav:''' in prosrc), 0), nullif(position('_lav_lock(' in prosrc), 0)) as lav,
+             nullif(position('hashtext(''mov:''' in prosrc), 0) as mov
+        from pg_proc where pronamespace = 'public'::regnamespace and proname <> '_lav_lock') x
+    where lav is not null and mov is not null and lav > mov;`);
   check("ordine dei lock sul catalogo: nessuna funzione prende `lav:` dopo `mov:`", order === "0", order);
+  // 7-10. Lavori degli operai (0018) -------------------------------------------------------------
+  await ok(`update employees set site_id = '${SITE_VILLA}' where id = '${EMP_GIUSEPPE}';`);
+  const work = (key = randomUUID()) => JSON.stringify({ operation_key: key, activity_id: ACT_GIUSEPPE, progress: 90, hours: 4,
+    description: "Lavoro di prova (concorrenza)", notes: "", warehouse_id: null, materials: [], photo_ids: [] });
+  const newWork = async () => {
+    const out = await ok(`select (public.register_work_entry(${q(work())}::jsonb))->>'id';`, "giuseppe");
+    await ok(`select public.review_work_entry(${q(JSON.stringify({ id: out, action: "conferma", operation_key: randomUUID() }))}::jsonb);`, "luca");
+    return out;
+  };
+  const saveWith = (rep: string, ids: string[], key = randomUUID()) =>
+    `select public.save_daily_report_with_work(${q(reportBody(rep, []))}::jsonb, array[${ids.map((x) => `'${x}'`).join(",")}]::uuid[], '${key}');`;
+  const linkEvents = (e: string) => ok(`select count(*) from work_entry_events where work_entry_id = '${e}' and action = 'collegato';`);
+
+  console.log("\n7. Doppio collegamento concorrente dello stesso lavoro a due rapportini");
+  const e7 = await newWork();
+  const r7a = randomUUID();
+  const r7b = randomUUID();
+  const [a7, b7] = await Promise.all([psql(hold(saveWith(r7a, [e7])), "luca"), psql(saveWith(r7b, [e7]), "luca", 300)]);
+  const exists7 = await ok(`select count(*) from daily_reports where id = '${r7b}';`);
+  check("il primo collega, il secondo attende `lav:` e riceve EC_STATO", ecode(a7) === "ok" && ecode(b7) === "EC_STATO" && b7.ms >= 900, `${ecode(a7)} / ${ecode(b7)} (${b7.ms} ms)`);
+  check("il secondo rapportino non esiste (rollback completo); un solo evento «collegato»", exists7 === "0" && (await linkEvents(e7)) === "1",
+    `${exists7} / ${await linkEvents(e7)}`);
+
+  console.log("\n8. Retry concorrente dello stesso salvataggio atomico");
+  const e8 = await newWork();
+  const r8 = randomUUID();
+  const k8 = randomUUID();
+  const call8 = saveWith(r8, [e8], k8); // stesso contenuto (gli id delle righe sono generati una volta)
+  const [a8, b8] = await Promise.all([psql(hold(call8), "luca"), psql(call8, "luca", 300)]);
+  const req8 = await ok(`select count(*) from report_save_requests where operation_key = 'rsave:${k8}';`);
+  check("uno salva, l'altro attende e risulta «duplicato»; una richiesta e un evento «collegato»",
+    ecode(a8) === "ok" && ecode(b8) === "ok" && /"duplicate": false/.test(a8.out) && /"duplicate": true/.test(b8.out) && req8 === "1" && (await linkEvents(e8)) === "1",
+    `${ecode(a8)} / ${ecode(b8)} / ${req8}`);
+
+  console.log("\n9. Retry concorrente della stessa chiave evento e della stessa registrazione");
+  const reg9 = await ok(`select (public.register_work_entry(${q(work())}::jsonb))->>'id';`, "giuseppe");
+  const rev9 = `select public.review_work_entry(${q(JSON.stringify({ id: reg9, action: "conferma", operation_key: randomUUID() }))}::jsonb);`;
+  const [a9, b9] = await Promise.all([psql(hold(rev9), "luca"), psql(rev9, "luca", 300)]);
+  const ev9 = await ok(`select count(*) from work_entry_events where work_entry_id = '${reg9}' and action = 'confermato';`);
+  check("conferma con la stessa chiave: una registra, l'altra «duplicato»; un solo evento", ecode(a9) === "ok" && ecode(b9) === "ok" && /"duplicate": true/.test(b9.out) && ev9 === "1",
+    `${ecode(a9)} / ${ecode(b9)} / ${ev9}`);
+  const key9 = randomUUID();
+  const [c9, d9] = await Promise.all([psql(hold(`select public.register_work_entry(${q(work(key9))}::jsonb);`), "giuseppe"),
+    psql(`select public.register_work_entry(${q(work(key9))}::jsonb);`, "giuseppe", 300)]);
+  const n9 = await ok(`select count(*) from work_entries where operation_key = 'lav:${key9}';`);
+  check("registrazione con la stessa chiave: un solo lavoro, l'altra «duplicato»", ecode(c9) === "ok" && /"duplicate": true/.test(d9.out) && n9 === "1", `${ecode(c9)} / ${ecode(d9)} / ${n9}`);
+
+  console.log("\n10. Ordine dei lock dal vivo: `lav:` e `mov:` indipendenti, nessun deadlock");
+  const sq10 = await squad("CONC-10", EMP_GIUSEPPE, 10);
+  const r10 = randomUUID();
+  await saveReport(r10, [{ id: randomUUID(), wh: sq10, q: 2 }]);
+  const e10 = await newWork();
+  const [a10, b10, c10] = await Promise.all([
+    psql(hold(saveWith(randomUUID(), [e10]), 2000), "luca"),
+    psql(`select public.submit_daily_report('${r10}');`, "luca", 300),
+    psql(`select public.register_work_entry(${q(work())}::jsonb);`, "giuseppe", 300),
+  ]);
+  check("con `lav:` tenuto, l'invio (`mov:`) non attende; la registrazione del lavoro sì", ecode(a10) === "ok" && ecode(b10) === "ok" && b10.ms < 1200 && ecode(c10) === "ok" && c10.ms >= 1400,
+    `invio ${b10.ms} ms, registrazione ${c10.ms} ms`);
+  const mixedReports: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const r = randomUUID();
+    await saveReport(r, [{ id: randomUUID(), wh: sq10, q: 1 }]);
+    mixedReports.push(r);
+  }
+  const works10 = [await newWork(), await newWork(), await newWork()];
+  const mixed10 = await Promise.all([
+    psql(mixedReports.map((r) => `select public.submit_daily_report('${r}');`).join("\n"), "luca"),
+    psql(works10.map((w) => saveWith(randomUUID(), [w])).join("\n"), "luca", 20),
+    psql(Array.from({ length: 3 }, () => `select public.register_work_entry(${q(work())}::jsonb);`).join("\n"), "giuseppe", 10),
+  ]);
+  check("carico misto (invii, salvataggi con lavori, registrazioni): nessun errore né deadlock", mixed10.every((r) => r.code === 0), mixed10.map(ecode).join(" / "));
+  check("nessuna giacenza negativa", (await negatives()) === 0);
 }
 
 main()

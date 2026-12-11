@@ -276,6 +276,12 @@ export interface WorkEntryReview {
   userId: ID;
   action: WorkEntryReviewAction;
   note: string;
+  /** 0018: numero dell'evento nel lavoro (1, 2, …), come work_entry_events.seq. Assente per «vista». */
+  seq?: number;
+  /** 0018: chiave univoca dell'evento (lav:, lavmod:, lavrev:, link:, unlink:). */
+  key?: string;
+  /** 0018: contenuto dell'evento, per riconoscere un reinvio identico. */
+  hash?: string;
 }
 
 export interface WorkEntryMaterial {
@@ -322,6 +328,10 @@ export interface WorkEntry {
   reviews: WorkEntryReview[];
   /** Chiave dell'invio: un secondo invio con la stessa chiave non registra nulla. */
   operationKey: string;
+  /** 0018: contenuto normalizzato della registrazione (stessa chiave con contenuto diverso = errore). */
+  contentHash?: string;
+  /** 0018: ultimo numero di evento (work_entries.event_seq). */
+  eventSeq?: number;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }

@@ -242,6 +242,12 @@ describe("Operaio: operazioni semplici", () => {
     h.run(saveReportDraft, { id: reportId, values: reportValues(), photos: [], workEntryIds: [] }, USER.luca);
     expect(registered().reportId).toBeNull();
     h.run(saveReportDraft, { id: reportId, values: reportValues(), photos: [], workEntryIds: [id] }, USER.luca);
+    // 0018: la bozza con lavori collegati non si elimina (lo scollegamento deve lasciare un evento)…
+    const refused = h.run(deleteReportDraft, { id: reportId }, USER.luca);
+    expect(refused.ok).toBe(false);
+    expect(registered().reportId).toBe(reportId);
+    // …si scollega (evento «scollegato») e poi si elimina: il lavoro torna disponibile.
+    h.run(saveReportDraft, { id: reportId, values: reportValues(), photos: [], workEntryIds: [] }, USER.luca);
     expect(h.run(deleteReportDraft, { id: reportId }, USER.luca).ok).toBe(true);
     expect(registered().reportId).toBeNull();
     expect(validateDatabaseIntegrity(h.db)).toEqual([]);

@@ -232,7 +232,11 @@ describe("Importazione dei lavori degli operai nel rapportino", () => {
   });
 
   it("0017: un lavoro dal magazzino fisso si importa come riga storica «Dal magazzino», che l'invio rifiuta", () => {
-    const e = confirmedEntry({ warehouseId: WH.central });
+    // 0018: un lavoro nuovo dal magazzino fisso è rifiutato già alla registrazione…
+    expect(h.run(registerWork, entryInput({ warehouseId: WH.central, operationKey: "fisso-nuovo" }), USER.giuseppe).ok).toBe(false);
+    // …ma un lavoro storico (registrato prima della 0018) può ancora averlo: lo simuliamo sui dati.
+    const e = confirmedEntry();
+    e.warehouseId = WH.central;
     const form = memoryForm(newReportValues());
     applyImportPlan(planWorkEntryImport(h.db, [e], snapshot(form.values), { linkedIds: [], detached: [] }, newId), form.adapter);
     expect(form.values.materials).toEqual([{ id: expect.any(String), productId: CEMENTO, quantity: 4, source: "magazzino", warehouseId: WH.central, movementId: null }]);

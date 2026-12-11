@@ -254,6 +254,25 @@ non li deve vedere.
   origine e utilizzatore dai movimenti immutabili, mai dal client. Le consegne delle richieste sono affidamenti al
   magazzino del cantiere. «Affida e consuma» (titolare) registra affidamento + consumo, anche a più righe, in una
   transazione con una sola chiave (`affcons:{k}:aff` / `:con`).
+- **Lavori degli operai (0018).** Tabelle `work_entries`, `work_entry_events` (cronologia append-only) e
+  `report_save_requests` (registro immutabile dei salvataggi atomici): solo lettura via RLS (titolare, autore,
+  capocantiere del cantiere; `report_save_requests` nessuna policy), nessuna scrittura diretta; UPDATE, DELETE e
+  TRUNCATE di eventi e richieste rifiutati da trigger. Scritture solo da quattro RPC SECURITY DEFINER:
+  `register_work_entry` (operaio o capocantiere assegnatario dell'attività e assegnato al cantiere; autore da
+  `auth_profile_id()`/`auth_employee_id()`, magazzino ammesso nel contesto `lavoro`), `update_work_entry` (solo
+  l'autore, da «da verificare» o «da correggere», non collegato), `review_work_entry` (conferma o richiesta di
+  correzione: titolare o capocantiere del cantiere) e `save_daily_report_with_work(p, ids, key)`.
+  Ogni azione scrive **un** evento con `seq = event_seq + 1` (riga del lavoro `FOR UPDATE`), unique
+  `(organization_id, event_key)` e `(work_entry_id, seq)`. Chiavi: dal client `lav:` `lavmod:` `lavrev:` + UUID;
+  dal server `link:{lavoro}:{seq}` / `unlink:{lavoro}:{seq}`. Stessa chiave e stesso `content_hash` = duplicato,
+  hash diverso = `EC_CHIAVE`. `save_daily_report_with_work` in **una** transazione: lock `lav:`, lock `rep:{id}`,
+  idempotenza su `report_save_requests` (hash di rapportino + elenco ordinato dei lavori), `save_daily_report` (id
+  definitivo letto dal risultato), collegamenti e scollegamenti con eventi, riga della richiesta; qualsiasi errore
+  annulla tutto. Un rapportino con lavori collegati non cambia cantiere e non si elimina (`guard_report_work_links`).
+  La disponibilità dei materiali dichiarati si controlla solo all'invio del rapportino (`submit_daily_report`).
+  La 0017 resta autonoma: senza la 0018 il client continua a usare `save_daily_report`. **Da fare in un pacchetto
+  successivo:** collegamento del client Supabase a queste RPC (lettura di `work_entries`, comandi in coda, foto su
+  Storage); oggi in modalità Supabase la sezione Lavori mostra «Disponibile a breve» e la demo usa lo specchio TS.
 - **Righe storiche del rapportino** (scaricate prima della 0017 con chiave non canonica, es. `:submit:`): restano
   bloccate come prima (quantità e rimozione → `EC_STATO`); l'invio le salta.
 - **Chiavi non dirottabili.** Il client invia solo un UUID; il server verifica il formato e aggiunge il prefisso.

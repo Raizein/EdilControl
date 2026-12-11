@@ -286,10 +286,12 @@ describe("Regola unica di precisione per unità", () => {
     expect(h.run(saveReportDraft, { values: values(0.25, sand), photos: [] }, USER.luca).ok).toBe(true);
 
     const activity = h.db.activities.find((a) => a.title === "Muratura nuove partizioni interne")!;
+    // 0018: il lavoro usa solo materiale affidato al cantiere.
+    const workWh = entrustToSite(h, activity.siteId!, cement, 10);
     const work = (quantity: number) =>
       h.run(
         registerWork,
-        { activityId: activity.id, progress: 60, hours: 4, description: "Posa blocchi", materials: [{ productId: cement, quantity }], warehouseId: WH.central, photos: [], operationKey: `w-${quantity}` },
+        { activityId: activity.id, progress: 60, hours: 4, description: "Posa blocchi", materials: [{ productId: cement, quantity }], warehouseId: workWh, photos: [], operationKey: `w-${quantity}` },
         USER.giuseppe,
       );
     expect(errorOf(work(2.5))).toMatch(/numero intero/);

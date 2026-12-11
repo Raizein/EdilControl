@@ -1,3 +1,4 @@
+import { eventSeqOf, withEvent } from "@/features/worker/service";
 import type { DailyReport, DemoDatabase, ID, PhotoRecord, ReportMaterialLine, ReportReturnRegularization } from "@/types/domain";
 import { reportDraftSchema, reportSchema, type ReportInput } from "@/lib/validation/schemas";
 import {
@@ -146,12 +147,15 @@ function linkWorkEntries(db: DemoDatabase, report: DailyReport, ids: ID[], ctx: 
   }
   const now = iso(ctx.now);
   const keep = new Set(wanted);
+  // 0018: eventi numerati con chiavi link:{lavoro}:{seq} / unlink:{lavoro}:{seq}; collegamento già in atto = nessun evento.
   const workEntries = db.workEntries.map((w) => {
     if (keep.has(w.id) && w.reportId !== report.id) {
-      return { ...w, reportId: report.id, updatedAt: now, reviews: [...w.reviews, { at: now, userId: ctx.user.id, action: "usata_nel_rapportino" as const, note: report.number }] };
+      const seq = eventSeqOf(w) + 1;
+      return withEvent({ ...w, reportId: report.id, updatedAt: now }, ctx, "usata_nel_rapportino", `link:${w.id}:${seq}`, `link:${w.id}:${report.id}`, report.number);
     }
     if (!keep.has(w.id) && w.reportId === report.id) {
-      return { ...w, reportId: null, updatedAt: now, reviews: [...w.reviews, { at: now, userId: ctx.user.id, action: "scollegata_dal_rapportino" as const, note: report.number }] };
+      const seq = eventSeqOf(w) + 1;
+      return withEvent({ ...w, reportId: null, updatedAt: now }, ctx, "scollegata_dal_rapportino", `unlink:${w.id}:${seq}`, `unlink:${w.id}:${report.id}`, report.number);
     }
     return w;
   });
@@ -266,6 +270,10 @@ export const saveReportDraft: Action<
       // Anche i movimenti di righe già tolte bloccano il cambio di cantiere (come `report_has_movements`).
       if (current.siteId !== v.siteId && (current.materials.some((m) => m.movementId) || postedLines(db, current.id).size > 0)) {
         throw new DomainError("Il cantiere non può essere cambiato: alcuni materiali sono già stati scaricati.");
+      }
+      // 0018 (guard_report_work_links): con lavori collegati il cantiere non cambia, nemmeno scollegandoli nello stesso salvataggio.
+      if (current.siteId !== v.siteId && db.workEntries.some((w) => w.reportId === current.id)) {
+        throw new DomainError("Il cantiere non può essere cambiato: il rapportino ha lavori degli operai collegati. Scollegali e salva, poi cambia cantiere.");
       }
       const materials = normalizedMaterials(v.materials, current.materials);
       assertMaterialLines(db, ctx, { ...current, ...v, materials }, current.materials);
@@ -653,16 +661,14 @@ export const deleteReportDraft: Action<{ id: ID }, { removedPhotoIds: ID[] }> = 
     const report = findOrThrow(db.dailyReports, id, "Rapportino");
     if (report.status !== "bozza") throw new DomainError("Si possono eliminare solo i rapportini in bozza.");
     if (report.materials.some((m) => m.movementId)) throw new DomainError("Impossibile eliminare: il rapportino ha movimenti di magazzino collegati.");
+    // 0018: come il database (guard_report_work_links), i lavori collegati si tolgono prima di eliminare.
+    if (db.workEntries.some((w) => w.reportId === id)) throw new DomainError("Il rapportino ha lavori degli operai collegati: toglili prima di eliminarlo.");
     ensureEditable(db, report, ctx.user);
     const removedPhotoIds = db.photos.filter((p) => p.reportId === id).map((p) => p.id);
     let next: DemoDatabase = {
       ...db,
       dailyReports: db.dailyReports.filter((r) => r.id !== id),
       photos: db.photos.filter((p) => p.reportId !== id),
-      // Le registrazioni degli operai tornano disponibili per un altro rapportino
-      workEntries: db.workEntries.map((w) =>
-        w.reportId === id ? { ...w, reportId: null, updatedAt: iso(ctx.now), reviews: [...w.reviews, { at: iso(ctx.now), userId: ctx.user.id, action: "scollegata_dal_rapportino" as const, note: report.number }] } : w,
-      ),
     };
     next = addAudit(next, ctx, { action: "rapportino.eliminato", entityType: "daily_report", entityId: id, summary: `Eliminata la bozza ${report.number}` });
     return ok(next, { removedPhotoIds });
