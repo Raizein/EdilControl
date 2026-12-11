@@ -1,7 +1,7 @@
 import type { BlobRepository } from "@/repositories/interfaces";
 
 /** Messaggio per ogni scrittura in modalità Supabase finché le scritture non sono collegate. */
-export const READ_ONLY_MESSAGE = "Disponibile a breve: in questa versione i dati sono in sola lettura.";
+export const READ_ONLY_MESSAGE = "Disponibile a breve: con il database aziendale, per ora, si registrano solo magazzino e rapportini.";
 
 /**
  * Archivio file della modalità Supabase in sola lettura: non salva nulla nel browser (nessun IndexedDB).

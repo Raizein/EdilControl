@@ -1,10 +1,12 @@
 import type {
   ActivityStatus,
+  AdjustmentReason,
   WorkEntryReviewAction,
   WorkEntryStatus,
   AppRole,
   DocumentCategory,
   DocumentStatus,
+  EmployeeAvailability,
   EmployeeStatus,
   EquipmentCategory,
   EquipmentStatus,
@@ -82,7 +84,8 @@ export const WEATHER: Record<Weather, string> = {
 };
 
 export const MATERIAL_SOURCE: Record<ReportMaterialSource, string> = {
-  magazzino: "Dal magazzino",
+  affidato: "Materiale affidato",
+  magazzino: "Dal magazzino fisso (non più ammesso)",
   cantiere: "Già presente in cantiere",
 };
 
@@ -126,6 +129,14 @@ export const WAREHOUSE_KIND: Record<WarehouseKind, LabelDef & { permanent: boole
   furgone: { label: "Furgone", tone: "info", permanent: false, hint: "Materiale caricato su un mezzo, con targa e responsabile" },
   squadra: { label: "Squadra", tone: "info", permanent: false, hint: "Materiale affidato a una squadra e al suo responsabile" },
   cantiere: { label: "Magazzino di cantiere", tone: "amber", permanent: false, hint: "Materiale tenuto in un cantiere, uno solo aperto per cantiere" },
+};
+
+/** Motivi della differenza di conta: i primi tre per i cali, «eccedenza» per gli aumenti. */
+export const ADJUSTMENT_REASON: Record<AdjustmentReason, LabelDef & { direction: "diminuzione" | "aumento"; hint: string }> = {
+  ammanco: { label: "Ammanco", tone: "danger", direction: "diminuzione", hint: "Ne mancano senza una causa nota" },
+  rotto: { label: "Rotto", tone: "amber", direction: "diminuzione", hint: "Danneggiato, non più utilizzabile" },
+  smarrito: { label: "Smarrito", tone: "amber", direction: "diminuzione", hint: "Perso in cantiere o durante il trasporto" },
+  eccedenza: { label: "Eccedenza", tone: "info", direction: "aumento", hint: "Ce ne sono più del previsto" },
 };
 
 /** Etichetta dei magazzini chiusi (attivi = nessuna etichetta). */
@@ -177,6 +188,13 @@ export const EMPLOYEE_STATUS: Record<EmployeeStatus, LabelDef> = {
   attivo: { label: "Attivo", tone: "success" },
   ferie: { label: "In ferie", tone: "info" },
   malattia: { label: "Assente", tone: "warning" },
+  non_attivo: { label: "Non attivo", tone: "neutral" },
+};
+
+/** Disponibilità (chi non è titolare non vede lo stato: ferie e malattia sono «Assente»). */
+export const EMPLOYEE_AVAILABILITY: Record<EmployeeAvailability, LabelDef> = {
+  attivo: { label: "Attivo", tone: "success" },
+  assente: { label: "Assente", tone: "warning" },
   non_attivo: { label: "Non attivo", tone: "neutral" },
 };
 

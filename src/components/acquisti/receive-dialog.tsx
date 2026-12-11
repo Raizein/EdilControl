@@ -24,7 +24,7 @@ import type { PurchaseOrder } from "@/types/domain";
  */
 export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   const db = useDb();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
   // Solo magazzini permanenti attivi: la merce acquistata entra in un magazzino fisso.
@@ -53,12 +53,13 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
     return q < 0 || q > residualOf(it.id) || precisionOf(it.productId, q) !== null || (q > 0 && productOf(it.productId)?.active === false);
   });
 
-  const save = () => {
+  const save = async () => {
+    if (pending) return;
     if (!ddt.trim()) {
       setDdtError("Indica il numero del documento di trasporto.");
       return;
     }
-    const res = run(receiveOrder, { id: order.id, warehouseId, ddtNumber: ddt, lines, note, operationKey: opKey }, {
+    const res = await runAsync(receiveOrder, { id: order.id, warehouseId, ddtNumber: ddt, lines, note, operationKey: opKey }, {
       success: (v) => `Merce ricevuta: ${v.movements} ${v.movements === 1 ? "carico registrato" : "carichi registrati"} in magazzino`,
     });
     if (res.ok) {
@@ -77,7 +78,8 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
           setDdt("");
           setNote("");
           setDdtError(null);
-          renewKey();
+          // La chiave resta quella del modulo finché la registrazione non riesce: riaprire dopo un errore di rete
+          // non crea un secondo ricevimento se il server l'aveva già registrato.
         }
         setOpen(o);
       }}
@@ -158,8 +160,8 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId}>
-            Registra {lineCount} {lineCount === 1 ? "carico" : "carichi"}
+          <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId || pending}>
+            {pending ? "Invio…" : `Registra ${lineCount} ${lineCount === 1 ? "carico" : "carichi"}`}
           </Button>
         </DialogFooter>
       </DialogContent>

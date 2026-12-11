@@ -17,6 +17,8 @@ const OUT = join(process.cwd(), "src", "types", "database.ts");
 const RPC_FUNCTIONS = [
   "stock_levels",
   "register_stock_movement",
+  "save_daily_report",
+  "submit_daily_report_once",
   "submit_daily_report",
   "reopen_daily_report",
   "review_daily_report",
@@ -30,9 +32,19 @@ const RPC_FUNCTIONS = [
   "set_warehouse_responsible",
   "create_location",
   "set_product_location",
+  "create_product_category",
+  "import_initial_inventory",
+  "register_stock_count",
+  "report_material_sources",
+  "regularize_report_return",
+  "assign_and_consume",
   "product_costs",
   "movement_costs",
   "employee_costs",
+  "site_financials",
+  "equipment_costs",
+  "people_directory",
+  "employee_private",
 ];
 
 function tsType(udt: string): string {

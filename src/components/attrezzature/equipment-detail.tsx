@@ -139,7 +139,7 @@ export function EquipmentDetail({ id }: { id: string }) {
                       </p>
                       <p className="text-xs text-muted-foreground tabular">
                         {days} {days === 1 ? "giorno" : "giorni"}
-                        {can("costs.view") ? ` · stima ${formatCurrency(days * eq.dailyCost)}` : ""}
+                        {can("costs.view") && eq.dailyCost !== null ? ` · stima ${formatCurrency(days * eq.dailyCost)}` : ""}
                       </p>
                     </li>
                   );

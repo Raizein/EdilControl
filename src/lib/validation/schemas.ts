@@ -84,9 +84,12 @@ const reportMaterialSchema = z.object({
   id: z.string(),
   productId: req("Prodotto"),
   quantity: positive("Quantità"),
-  source: z.enum(["magazzino", "cantiere"]),
+  /** «magazzino» resta leggibile per le righe storiche: l'invio la rifiuta (migrazione 0017). */
+  source: z.enum(["affidato", "magazzino", "cantiere"]),
   warehouseId: optionalId,
   movementId: optionalId,
+  /** Chi ha usato il materiale (riga «affidato»). */
+  employeeId: optionalId.optional(),
 });
 
 /** Schema completo, richiesto per l'INVIO del rapportino. */
@@ -122,6 +125,9 @@ export const productSchema = z
   minStock: nonNegative("Scorta minima"),
   unitCost: nonNegative("Costo unitario"),
   supplierId: optionalId,
+  /** Categoria principale e sottocategoria (facoltative; la sottocategoria richiede la categoria). */
+  categoryId: optionalId.default(null),
+  subcategoryId: optionalId.default(null),
   /** Testo libero storico: «Nota ubicazione (vecchia)». Le ubicazioni vere si gestiscono per magazzino. */
   location: text("Nota ubicazione (vecchia)", 60),
   active: z.boolean(),
@@ -131,7 +137,14 @@ export const productSchema = z
     const error = quantityError(v.minStock, v.unit, { allowZero: true, what: "La scorta minima" });
     if (error) ctx.addIssue({ code: "custom", path: ["minStock"], message: error });
   });
-export type ProductInput = z.infer<typeof productSchema>;
+export type ProductInput = z.input<typeof productSchema>;
+
+/** Nuova categoria (parentId null) o sottocategoria. */
+export const productCategorySchema = z.object({
+  parentId: optionalId,
+  name: req("Nome").max(80, tooLong("Nome", 80)),
+});
+export type ProductCategoryInput = z.infer<typeof productCategorySchema>;
 
 export const movementTypeEnum = z.enum(["carico_iniziale", "acquisto", "scarico_cantiere", "reso_cantiere", "trasferimento", "rettifica", "reso_fornitore"]);
 
@@ -210,12 +223,52 @@ export const stockOperationSchema = z.object({
 });
 export type StockOperationInput = z.infer<typeof stockOperationSchema>;
 
+/**
+ * «Affida e consuma» (solo titolare, migrazione 0017): il materiale preso da un magazzino fisso passa da un
+ * magazzino temporaneo (furgone, squadra o, se non indicato, il magazzino del cantiere) e viene consumato sul
+ * cantiere, in un'unica operazione. Chi ha usato il materiale e il motivo sono obbligatori.
+ */
+export const assignConsumeSchema = z.object({
+  fromWarehouseId: req("Magazzino di origine"),
+  /** Vuoto = magazzino del cantiere (creato se manca). */
+  toWarehouseId: optionalId,
+  siteId: req("Cantiere"),
+  employeeId: req("Chi ha usato il materiale"),
+  reason: req("Motivo").max(300, tooLong("Motivo", 300)),
+  note: text("Note", 500),
+  documentRef: text("Riferimento documento", 60),
+  lines: z
+    .array(z.object({ productId: req("Prodotto"), quantity: positive("Quantità") }))
+    .min(1, "Aggiungi almeno un articolo")
+    .max(100, "Puoi registrare al massimo 100 articoli per operazione"),
+});
+export type AssignConsumeInput = z.infer<typeof assignConsumeSchema>;
+
+/** Conta di fine giornata di un magazzino temporaneo: per ogni articolo giacenza vista e quantità contata. */
+export const stockCountSchema = z.object({
+  warehouseId: req("Magazzino"),
+  lines: z
+    .array(
+      z.object({
+        productId: req("Articolo"),
+        expected: nonNegative("Giacenza"),
+        counted: nonNegative("Quantità contata"),
+        reason: z.enum(["ammanco", "rotto", "smarrito", "eccedenza"]).nullable(),
+      }),
+    )
+    .min(1, "Conta almeno un articolo")
+    .max(200, "Puoi contare al massimo 200 articoli alla volta"),
+});
+export type StockCountInput = z.infer<typeof stockCountSchema>;
+
 export const consumptionSchema = z.object({
   siteId: req("Cantiere"),
   warehouseId: req("Magazzino"),
   productId: req("Prodotto"),
   quantity: positive("Quantità"),
   note: text("Nota", 300),
+  /** Chi ha usato il materiale: solo il titolare può indicare un'altra persona (vuoto = sé stesso). */
+  employeeId: optionalId.optional(),
 });
 export type ConsumptionInput = z.infer<typeof consumptionSchema>;
 

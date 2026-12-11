@@ -243,6 +243,38 @@ non li deve vedere.
 - **Ordine dei movimenti.** Ogni RPC che scrive movimenti esegue come prima istruzione
   `pg_advisory_xact_lock(hashtext('mov:' || org))`, poi blocca gli articoli `FOR UPDATE` in ordine di id: i
   movimenti di un'organizzazione si registrano uno alla volta e `seq` cresce nell'ordine di commit.
+  **Ordine dei lock (0017/0018):** chi prende entrambi prende `lav:` (lavori degli operai, 0018) **prima** di
+  `mov:`; nessuna funzione prende `lav:` dopo `mov:` (controllo da catalogo in `db:verify`).
+- **Consumi solo da materiale affidato (0017).** Uno `scarico_cantiere` parte solo da un magazzino temporaneo
+  attivo (furgone, squadra, magazzino del cantiere) ammesso da `_consume_allowed` nel contesto (`rapportino`,
+  `consumo`, `lavoro`); replica TS in `src/lib/domain/allowed-sources.ts`, con matrice di coerenza in
+  `db:verify`. Il movimento conserva `user_id` (chi esegue, sempre `auth_profile_id()`) ed `employee_id` (chi ha
+  usato il materiale). Nel consumo capocantiere e operaio indicano solo sé stessi; il titolare indica una persona
+  attiva. Le altre operazioni (affidamento, rientro…) non hanno questa regola. I resi del rapportino ricostruiscono
+  origine e utilizzatore dai movimenti immutabili, mai dal client. Le consegne delle richieste sono affidamenti al
+  magazzino del cantiere. «Affida e consuma» (titolare) registra affidamento + consumo, anche a più righe, in una
+  transazione con una sola chiave (`affcons:{k}:aff` / `:con`).
+- **Lavori degli operai (0018).** Tabelle `work_entries`, `work_entry_events` (cronologia append-only) e
+  `report_save_requests` (registro immutabile dei salvataggi atomici): solo lettura via RLS (titolare, autore,
+  capocantiere del cantiere; `report_save_requests` nessuna policy), nessuna scrittura diretta; UPDATE, DELETE e
+  TRUNCATE di eventi e richieste rifiutati da trigger. Scritture solo da quattro RPC SECURITY DEFINER:
+  `register_work_entry` (operaio o capocantiere assegnatario dell'attività e assegnato al cantiere; autore da
+  `auth_profile_id()`/`auth_employee_id()`, magazzino ammesso nel contesto `lavoro`), `update_work_entry` (solo
+  l'autore, da «da verificare» o «da correggere», non collegato), `review_work_entry` (conferma o richiesta di
+  correzione: titolare o capocantiere del cantiere) e `save_daily_report_with_work(p, ids, key)`.
+  Ogni azione scrive **un** evento con `seq = event_seq + 1` (riga del lavoro `FOR UPDATE`), unique
+  `(organization_id, event_key)` e `(work_entry_id, seq)`. Chiavi: dal client `lav:` `lavmod:` `lavrev:` + UUID;
+  dal server `link:{lavoro}:{seq}` / `unlink:{lavoro}:{seq}`. Stessa chiave e stesso `content_hash` = duplicato,
+  hash diverso = `EC_CHIAVE`. `save_daily_report_with_work` in **una** transazione: lock `lav:`, lock `rep:{id}`,
+  idempotenza su `report_save_requests` (hash di rapportino + elenco ordinato dei lavori), `save_daily_report` (id
+  definitivo letto dal risultato), collegamenti e scollegamenti con eventi, riga della richiesta; qualsiasi errore
+  annulla tutto. Un rapportino con lavori collegati non cambia cantiere e non si elimina (`guard_report_work_links`).
+  La disponibilità dei materiali dichiarati si controlla solo all'invio del rapportino (`submit_daily_report`).
+  La 0017 resta autonoma: senza la 0018 il client continua a usare `save_daily_report`. **Da fare in un pacchetto
+  successivo:** collegamento del client Supabase a queste RPC (lettura di `work_entries`, comandi in coda, foto su
+  Storage); oggi in modalità Supabase la sezione Lavori mostra «Disponibile a breve» e la demo usa lo specchio TS.
+- **Righe storiche del rapportino** (scaricate prima della 0017 con chiave non canonica, es. `:submit:`): restano
+  bloccate come prima (quantità e rimozione → `EC_STATO`); l'invio le salta.
 - **Chiavi non dirottabili.** Il client invia solo un UUID; il server verifica il formato e aggiunge il prefisso.
   Confronti esatti (le consegne e i ricevimenti usavano `LIKE`). In `_post_movement` una chiave esistente con
   articolo, quantità, tipo o magazzini diversi è `EC_CHIAVE`; identica restituisce il movimento esistente. Un
@@ -296,9 +328,11 @@ PostgreSQL 16 locale (vedi verifiche.md).
 - `src/lib/supabase/client.ts` — client browser (`createBrowserClient`, chiave anon).
 - `src/lib/supabase/server.ts` — client server (`createServerClient`, cookie via
   `await cookies()`), marcato `server-only`.
-- `src/repositories/supabase/supabase-repository.ts` — **scheletro non attivo**:
-  `SupabaseDataRepository` (load/save non implementati, lanciano un errore esplicito),
-  `supabaseCommands()` con le chiamate RPC tipizzate, `SupabaseBlobRepository` per Storage.
+- `src/repositories/supabase/supabase-repository.ts` — `SupabaseDataRepository` (lettura, § 6ter),
+  `SupabaseWriter` (scritture, § 6quater), `supabaseCommands()` con le chiamate RPC tipizzate,
+  `SupabaseBlobRepository` per Storage (non ancora collegato).
+- `src/repositories/supabase/server-errors.ts` — errori EC_* e di rete tradotti in messaggi in italiano.
+- `src/store/remote-commands.ts` — lista bianca delle scritture e payload delle RPC.
 
 ## 6bis. Autenticazione (Supabase Auth)
 
@@ -316,8 +350,8 @@ bloccata sulla pagina di accesso: non ricade mai sul selettore simulato.
 
 - Il ruolo arriva da `profiles` (RLS), lo store usa quel profilo come utente corrente e il
   selettore di ruolo è sostituito dal menu utente (Cambia password, Esci).
-- **Dati dal database, in sola lettura** (§ 6ter): nessuna copia nel browser; le scritture arrivano con il
-  pacchetto successivo e intanto rispondono «Disponibile a breve».
+- **Dati dal database** (§ 6ter): nessuna copia nel browser. Scrivono sul server solo magazzino e rapportini
+  (§ 6quater); tutto il resto risponde «Disponibile a breve».
 - Messaggi d'errore che non rivelano se un'email esiste.
 
 Configurazione Supabase (Authentication):
@@ -354,15 +388,216 @@ passo: [collaudo-supabase.md](collaudo-supabase.md).
     intero (anagrafiche, cantieri, rapportini, richieste, ordini…);
   - se cambiano i cantieri o i magazzini visibili, movimenti e notifiche si rileggono per intero;
   - un aggiornamento alla volta; se fallisce restano i dati già letti e la striscia lo segnala.
-  La striscia «Sola lettura» mostra «Aggiornato alle hh:mm».
+  La striscia «Database aziendale» mostra «Aggiornato alle hh:mm».
 - **Nulla nel browser**: niente `saveSync`, niente sessione simulata, niente IndexedDB
   (`ReadOnlyBlobRepository`). Se nel browser c'è ancora `edilcontrol:db`, l'app si ferma e propone di
   scaricare una copia (JSON con foto e documenti in base64), poi la cancella.
 - **Errore di lettura**: schermata «Impossibile caricare i dati dal server» con **Riprova**; mai i dati demo.
-- **Sola lettura**: `dispatch` risponde «Disponibile a breve» senza toccare lo stato; `syncAlerts` è
-  disattivato; «Ripristina dati demo» è nascosto.
+- **Scritture**: `dispatch` (sincrona) risponde «Disponibile a breve» senza toccare lo stato; scrivono solo i
+  comandi in lista bianca con `dispatchRemote` (§ 6quater). `syncAlerts` è disattivato; «Ripristina dati
+  demo» è nascosto.
 - **Collezioni senza tabella**: `workEntries` vuota, chiusure dei residui assenti, `counters` vuoto
   (numerazione sul server). Foto e documenti senza file finché Storage non è collegato.
+
+## 6quater. Scritture verso il database (pacchetto 4a)
+
+`appStore.dispatchRemote(action, input, command)` e, nei componenti, `useActions().runAsync` (con `pending`
+per disattivare i pulsanti). In modalità locale equivalgono a `dispatch`/`run`.
+
+1. **Una scrittura alla volta.** Lo stesso comando con lo stesso input già in corso restituisce la stessa
+   promessa: un doppio clic fa una sola chiamata. Un altro comando riceve «Attendi la conferma della
+   registrazione in corso».
+2. **Validazione locale.** L'azione di dominio gira sui dati letti solo per validare, con gli stessi messaggi
+   della demo. Con un errore il server non viene chiamato. Il risultato dell'azione non entra mai nello stato.
+3. **Invio.** `RemoteCommand.send` costruisce il payload dal risultato validato e chiama la RPC, oppure
+   insert/update dove le policy RLS lo consentono (solo `products`, senza chiedere la riga indietro).
+   - Errori del server: `RemoteWriteError` con il messaggio EC_* in italiano (anche 42501 e 23505).
+   - Nessuna risposta: «Connessione assente: nulla è stato registrato. Riprova.».
+4. **Ricarica mirata.** Dopo la conferma: `refresh("rapido", tabelle)`. Si rileggono movimenti nuovi
+   (`seq`), audit, notifiche, giacenze e le sole tabelle del comando (`products` e i costi degli articoli
+   per il titolare; `stock_operations`; le tabelle di ordini, richieste o rapportini). Solo allora compare
+   «Registrato…».
+
+**Lista bianca** (`REMOTE_COMMANDS`):
+
+| Azione (validazione) | Server |
+|---|---|
+| `createProduct` / `updateProduct` (disattivazione = `active=false`) | insert/update su `products`; `unit_cost` solo da qui |
+| `createLocation` / `setProductLocation` | `create_location` / `set_product_location` (senza schermata) |
+| `registerStockOperation` | `register_stock_operation` |
+| `registerManualMovement` | `scarico_cantiere` → `register_stock_movement` (`mode: manuale`); gli altri tipi → `register_stock_operation` (carico_iniziale→carico) |
+| `registerConsumption` | `register_stock_movement` (`mode: consumo`) |
+| `receiveOrder` / `deliverRequest` | `receive_purchase_order` / `deliver_material_request` |
+| `saveReportDraft` / `submitReport` | `save_daily_report` (migrazione 0008) / `submit_daily_report` |
+
+**Payload.**
+- Le chiavi sono solo l'UUID di `useOperationKey`, uguale per tutti i reinvii dello stesso modulo; il
+  prefisso lo aggiunge il server.
+- I movimenti non inviano mai costo, autore o data.
+- Gli id nuovi li genera il client: articolo, rapportino (`newId` del modulo), righe di lavorazioni e
+  materiali.
+
+**`save_daily_report(p jsonb)`** (`supabase/migrations/20261210000008_salva_rapportino.sql`). È una sola
+transazione per testata, operai, lavorazioni, infortunio e materiali, ed è idempotente sugli id del client.
+Gira come `SECURITY DEFINER`, quindi rifà esplicitamente le regole della 0004:
+- solo titolare e capocantiere, solo sui cantieri accessibili e solo sulle proprie bozze;
+- un rapportino respinto viene riaperto;
+- un rapportino inviato o approvato → `EC_STATO`;
+- numero, stato e autore li decide il server;
+- le righe materiali già scaricate non cambiano e non si tolgono (`EC_STATO`): per correggere serve un
+  movimento. Per questo `submit_daily_report` non deve mai registrare rettifiche dei consumi.
+
+Verificata in `db:verify` (sezione «Rapportino salvato con save_daily_report»).
+
+Tutto ciò che non è in lista bianca risponde «Disponibile a breve». Restano fuori anche le foto.
+
+## 6quinquies. Coda offline (pacchetto 4b)
+
+In cantiere il telefono resta senza campo, la pagina si chiude, il token scade: nessuna operazione di magazzino o
+del rapportino deve andare persa o essere registrata due volte.
+
+**Cosa passa dalla coda.** Consumo in cantiere e scarico manuale (`register_stock_movement`), movimenti manuali e
+operazioni di magazzino (`register_stock_operation`), salvataggio e invio del rapportino (`save_daily_report`,
+`submit_daily_report_once`, migrazione 0012). Articoli, ricevimenti degli ordini e consegne delle richieste
+funzionano solo online, come nel pacchetto 4a.
+
+**Registro dei comandi** (`src/store/outbox/commands.ts`): nome del comando → funzione che lo invia. La coda conosce
+solo il nome e il payload, costruito quando l'operazione viene registrata (dopo una chiusura della pagina lo stato
+simulato non esiste più). Per togliere `register_stock_movement` (pacchetto 7) basta cambiare la sua riga lì e il
+comando di dominio in `remote-commands.ts`.
+
+**Archivio.** IndexedDB `edilcontrol-outbox`, separato da quello delle foto (`src/store/outbox/idb-storage.ts`):
+una voce per operazione con `operationKey`, comando, payload, `clientRecordedAt`, tentativi, ultimo errore e stato.
+Le voci appartengono a un utente (id profilo): le invia solo una sessione dello stesso utente. L'uscita dall'account
+non cancella la coda (chiede conferma se non è vuota); anche la chiusura della pagina chiede conferma. Alla prima
+registrazione si chiama `navigator.storage.persist()`; se il browser lo nega, la pagina «Invii in attesa» lo dice.
+
+**Ciclo di una voce** (`src/store/outbox/outbox.ts`):
+1. l'azione di dominio valida in locale, sui dati del server più le voci ancora in coda (due consumi senza campo
+   contano la stessa giacenza; l'invio di un rapportino si valida sulla bozza in coda). Questo stato serve solo a
+   validare: non si mostra mai;
+2. la voce si scrive in IndexedDB **prima** di chiamare il server;
+3. invio con la stessa `operationKey` a ogni tentativo; esce dalla coda **solo** con la conferma del server, anche
+   come «duplicato».
+
+| Errore | Esito |
+|---|---|
+| rete, timeout (20 s), HTTP 5xx, `40001`, `40P01`, `57014` | resta in coda; l'invio si ferma (l'ordine non si salta) |
+| 401, `PGRST301`/`PGRST303`, JWT scaduto | resta in coda; «Accedi di nuovo per inviare» |
+| `P0001` con `EC_*`, `23514`, `42501` | **rifiutata**: non si reinvia mai da sola; resta visibile finché l'utente non la corregge («Correggi e rinvia», stessa chiave) o la annulla |
+| altro (es. migrazione non applicata) | resta in coda; dopo 5 tentativi **richiede attenzione** (in rosso, con il messaggio), non viene mai scartata |
+
+**Quando riparte.** All'avvio, all'evento `online`, con «Riprova ora» e con un timer di 30 s; dopo un fallimento
+l'attesa raddoppia fino a 5 minuti. Un solo invio alla volta anche tra più schede (`navigator.locks`; in mancanza,
+un mutex nella scheda): dentro il lock la coda si rilegge, quindi una voce già inviata da un'altra scheda non
+riparte. Le voci partono nell'ordine di registrazione; una rifiutata ferma solo le voci successive dello stesso
+rapportino.
+
+**Interfaccia.** Intestazione: «N in attesa di invio» (giallo), «N rifiutate» (rosso), «Accedi di nuovo».
+Pagina `/invii-in-attesa` con il dettaglio. In Magazzino › Movimenti e nell'elenco dei Rapportini le voci in coda
+compaiono a parte, con l'etichetta «In attesa di invio» o «Rifiutata»: giacenze ed elenchi restano quelli confermati
+dal server, e un modulo inviato senza campo mostra «Salvato sul telefono», mai «Registrato».
+
+**Ora del dispositivo.** `register_stock_operation` e `register_stock_movement` ricevono `client_recorded_at`
+(l'ora in cui l'operazione è stata registrata sul telefono), distinta da `occurred_at` (arrivo al server).
+
+**Migrazione 0012.** `submit_daily_report` non era idempotente: un reinvio dopo una risposta persa riceveva
+«già inviato» e sarebbe risultato rifiutato. `submit_daily_report_once(p_report, p_operation_key)` registra la chiave
+in `report_submissions` nella stessa transazione: stessa chiave → `duplicate: true`; chiave su un altro rapportino →
+`EC_CHIAVE`. `report_submissions` è un registro immutabile come `stock_movements` (UPDATE, DELETE e TRUNCATE
+bloccati, salvo la cancellazione a cascata dell'organizzazione con consenso esplicito), senza accesso dalle API.
+Verificata in `db:verify` (sezione «Invio del rapportino idempotente»).
+
+**Limite: niente service worker.** L'app non si apre senza rete: riaprendo la pagina in modalità aereo il browser
+mostra la sua pagina «nessuna connessione». La coda parte solo se la pagina era già aperta (alla ripresa della
+rete, con l'evento `online` o il timer) oppure alla riapertura con la rete. Le operazioni registrate restano
+comunque sul dispositivo. L'apertura offline (PWA con service worker) è un lavoro separato.
+
+**Test.** `tests/outbox.test.ts` (fake-indexeddb e server finto: rete, 401, duplicato, rifiuto, ordine, due schede,
+utenti, consumo offline con reinvio doppio, «richiede attenzione»), `tests/outbox-classify.test.ts`,
+`tests/dispatch-queue.test.ts`.
+
+## 6sexies. Magazzino: ubicazioni, operazioni a righe, inventario iniziale, categorie
+
+**Operazioni a righe.** Il magazzino registra con `OperationDialog` (`src/components/magazzino/operation-dialog.tsx`):
+- una testata (tipo, da → a, cantiere, fornitore, DDT, motivo) e più righe di articoli;
+- un passo «Controlla» prima della conferma.
+
+Le scelte sono pure e testate in `src/features/inventory/operation-lines.ts`:
+- un articolo ripetuto si unisce alla riga esistente;
+- la disponibilità di ogni riga si calcola nel magazzino di prelievo, al netto delle righe precedenti dello stesso articolo;
+- i magazzini proposti dipendono dal tipo e dal ruolo; quelli non visibili non compaiono.
+
+L'invio passa da `registerStockOperation`. Con Supabase è il comando `stock.operation` della coda offline: una sola `operationKey` per tutta l'operazione.
+- Numero e data del DDT fornitore finiscono in `document_ref`, nel formato «DDT 123 del 05/12/2026».
+- `movement-dialog.tsx` resta solo per «Correggi e rinvia» delle voci `stock.manual` già in coda.
+
+**Movimenti.** La scheda Movimenti raggruppa per operazione: numero MOV, tipo, autore, data, da → a, righe espandibili. I movimenti senza operazione (rapportini, consegne, ordini, storico) restano righe singole.
+
+**Scorta minima.** La scorta minima si confronta con la giacenza dei soli magazzini fissi (`principale`, `deposito`). Il materiale affidato a furgoni e squadre è mostrato a parte («In affidamento») e non copre la scorta.
+- In TypeScript: `permanentStock` e `lowStockProducts`.
+- In SQL: l'avviso di `_post_movement`, migrazione 0013.
+
+**Ubicazioni.** Il ProductDialog ha la sezione «Dove si trova»: per ogni magazzino fisso, un'ubicazione e una sotto-ubicazione, con «+ Nuova» in linea.
+- Scrive con `locations.create` e `locations.product`.
+- I percorsi («Magazzino › Scaffale › Ripiano») vengono da `src/features/inventory/locations.ts`.
+- Il campo di testo storico `location` resta visibile solo se valorizzato.
+
+**Categorie a due livelli (0014).** La tabella `product_categories` contiene la categoria principale (`parent_id` null) e la sottocategoria (`parent_id` = categoria).
+- Gli articoli hanno `category_id` e `subcategory_id`, entrambi facoltativi.
+- Un trigger garantisce che la sottocategoria appartenga alla categoria.
+- I nomi sono unici per livello, senza distinzione tra maiuscole e minuscole.
+- Si creano con l'RPC `create_product_category`, solo titolare e idempotente.
+- La vecchia colonna `category` con i codici fissi resta come «Classificazione precedente».
+- Per una futura API ERP: articoli con i due id più l'anagrafica `product_categories`.
+
+**Inventario iniziale da file (0015, solo titolare).** Pagina `/magazzino/inventario-iniziale`, logica in `src/features/inventory/import-csv.ts`.
+
+Formato dei file:
+- File articoli facoltativo: layout del modello oppure dell'anagrafica ERP («Codice», «Nome prodotto», «UM», «Categoria», «Sottocategoria»), in qualsiasi ordine e con qualsiasi combinazione di maiuscole.
+- File quantità: «codice; magazzino; quantità».
+- Codifica UTF-8 (anche con BOM) o Windows-1252.
+- Virgola decimale; «1.234» senza virgola è ambiguo ed è un errore di riga.
+- Unità dell'ERP: PZ → pezzi, MT → metri; un'unità sconosciuta è un errore di riga.
+
+Regole dell'import:
+- Il codice è la chiave e non viene mai modificato. Un codice non conforme (`^[A-Z0-9-]+$`) è un errore. Gli articoli già in anagrafica non cambiano.
+- Con anche un solo errore non si scrive nulla.
+- La scrittura è online, non va in coda: RPC `import_initial_inventory`, tutto o niente, chiave `import:inventario:{magazzino}`.
+- Crea gli articoli, le categorie e le ubicazioni mancanti, poi un'operazione `carico` con righe `carico_iniziale`.
+- Un secondo import sullo stesso magazzino viene rifiutato, salvo il reinvio identico, che risponde `duplicate`.
+- Viene rifiutato anche l'import di articoli che hanno già movimenti in quel magazzino: per correggere si usa una rettifica.
+
+## 6septies. Magazzini temporanei: furgoni, squadre, cantieri (0016)
+
+**Pagine.**
+- `/magazzino/furgoni` («Furgoni e squadre»): elenco dei temporanei visibili, con tipo, targa, responsabile, cantiere, numero di articoli e ultimo movimento; filtro per responsabile; «Mostra chiusi» per il titolare.
+- `/magazzino/furgoni/[id]`: giacenza attuale e storico (operazioni, movimenti sciolti, conte, cambi di responsabile dall'audit per il titolare).
+- `/magazzino/operazioni/[id]/stampa`: foglio di affidamento o rientro in A4.
+
+L'operaio non ha `inventory.view`: arriva alla scheda dalla card «Materiale affidato a te» della sua home. Gli elenchi sono già filtrati: in SQL da `can_access_warehouse`, in TypeScript da `canUseTemporaryWarehouse` / `visibleTemporaryWarehouses` (`src/features/inventory/temporary.ts`).
+
+**Creazione.**
+- Furgone: un mezzo della categoria Veicoli non collegato ad altri magazzini, targa e responsabile obbligatori. Il trigger `warehouses_01_new_van` lo impone sui soli inserimenti, così i furgoni esistenti senza targa restano modificabili.
+- Squadra: nome e responsabile.
+- Magazzino di cantiere: uno per cantiere. Lo crea anche il server al primo affidamento con il solo `site_id` (`_site_warehouse`); in demo lo fa `ensureSiteWarehouse`, con lo stesso codice `CANT-…` e il capocantiere come responsabile.
+
+**Operazioni.** Affidamento, rabbocco e rientro sono `stock.operation` (in coda offline) aperti da `OperationDialog` con la prop `preset`.
+- Affidamento: il passo *Controlla* mostra il responsabile del magazzino di destinazione e richiede una casella di conferma.
+- Rabbocco «porta a»: `topUpPlan(residui, obiettivi)` affida solo obiettivo − residuo quando è positivo; le righe già sopra l'obiettivo sono segnalate. Una sola operazione con nota «Rabbocco».
+- Rientro: `returnPlan` propone tutto il residuo, modificabile.
+- Cambio responsabile e chiusura: online (`warehouses.responsible`, `warehouses.close`). Il cambio non muove merce e finisce nell'audit con i nomi. La chiusura riesce solo a giacenza zero; altrimenti il dialog propone il rientro di tutto.
+
+**Conta di fine giornata (`register_stock_count`, comando `stock.count` in coda).**
+- La registrano solo il titolare o il responsabile del magazzino; il magazzino deve essere temporaneo e aperto.
+- Ogni riga porta la giacenza attesa: se nel frattempo è cambiata, la conta è rifiutata (`EC_STATO`, «rifai la conta») e non scrive nulla. Prima di contare, la schermata avvisa se in coda ci sono operazioni non inviate su quel magazzino.
+- Ogni differenza richiede un motivo coerente col verso: ammanco, rotto o smarrito per i cali, eccedenza per gli aumenti.
+- Scrive una riga in `stock_counts` (immutabile) e **una rettifica per motivo**, con `employee_id` = responsabile, `count_id` e `adjustment_reason`. Chiavi: `conta:{uuid}`, `conta:{uuid}:{motivo}`, righe `…:line:n`. I movimenti passano da `_post_movement`.
+- Stessa chiave e stesso contenuto → `duplicate`; contenuto diverso → `EC_CHIAVE`.
+
+**«Ammanchi e rettifiche per responsabile».** Solo titolare (`warehouses.manage`). `shortageSummary(db, periodo, mostraValori)` raggruppa per persona le rettifiche per motivo (le rettifiche manuali finiscono in «altro»), con quantità e, con `costs.view`, il valore.
+
+**Foglio di affidamento.** La pagina resta nella shell dell'app: barra laterale, intestazione, banner demo e navigazione mobile hanno `print:hidden`. Il foglio usa `@page { size: A4 }`, nessuna libreria. Contiene numero, data, da → a, targa (`plate_snapshot`), responsabile, cantiere, righe, spazi firma e «Documento interno, non è un DDT». Un'operazione non visibile mostra «non trovata», senza errori.
 
 ## 7. Messa in produzione
 
@@ -404,8 +639,8 @@ Repository privato. `.env.local` è ignorato; `.env.example` è versionato.
 ## 8. Lavoro restante per la versione reale
 
 1. ~~Login con Supabase Auth~~ — fatto (§ 6bis); da collaudare su un progetto reale.
-2. ~~Lettura dal database~~ — fatto (§ 6ter, sola lettura). Restano le scritture: sostituire nello store
-   le azioni critiche con `supabaseCommands()`; le altre via insert/update soggetti a RLS.
+2. ~~Lettura dal database~~ — fatto (§ 6ter). ~~Scritture di magazzino e rapportino~~ — fatto (§ 6quater).
+   Restano le altre scritture (richieste, ordini, cantieri, attività, personale…) e la coda offline.
 3. Caricamento file su Storage con percorso `{org}/{site}/…` e URL firmati.
 4. Notifiche in tempo reale (Supabase Realtime) e invio email solo dopo configurazione esplicita.
 5. Collaudo RLS sul progetto reale con utenti veri dei tre ruoli; backup e PITR attivi.

@@ -196,6 +196,8 @@ export const SEGMENT_LABELS: Record<string, string> = {
   costi: "Costi e contabilità",
   report: "Report e statistiche",
   notifiche: "Notifiche",
+  "invii-in-attesa": "Invii in attesa",
+  "inventario-iniziale": "Inventario iniziale",
   impostazioni: "Impostazioni",
   utenti: "Gestione utenti",
   profilo: "Profilo",

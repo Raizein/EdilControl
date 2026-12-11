@@ -8,7 +8,7 @@ import { registerStockOperation } from "@/features/inventory/operations";
 import { closeWarehouse, createLocation, createWarehouse, setProductLocation, setWarehouseResponsible } from "@/features/inventory/warehouses";
 import { registerManualMovement } from "@/features/inventory/service";
 import type { StockOperationInput, WarehouseInput } from "@/lib/validation/schemas";
-import { EMP, SITE, SUP, USER, WH, demoId, TABLE, p } from "@/lib/seed/ids";
+import { EMP, EQ_FURGONE, SITE, SUP, USER, WH, demoId, TABLE, p } from "@/lib/seed/ids";
 
 const NOW = new Date("2026-12-03T10:00:00");
 
@@ -193,7 +193,9 @@ describe("Operazioni di magazzino", () => {
     });
     it("il magazzino di cantiere si consuma solo nel suo cantiere", () => {
       expect(h.op("consumo", { fromWarehouseId: cantiereVilla, siteId: SITE.capannone }).ok).toBe(false);
-      expect(error(h.op("consumo", { fromWarehouseId: cantiereVilla, siteId: SITE.villa }))).toBe("");
+      // 0017: il titolare indica chi ha usato il materiale (senza dipendente collegato è obbligatorio).
+      expect(error(h.op("consumo", { fromWarehouseId: cantiereVilla, siteId: SITE.villa }))).toMatch(/chi ha usato/);
+      expect(error(h.op("consumo", { fromWarehouseId: cantiereVilla, siteId: SITE.villa, employeeId: EMP.giuseppe }))).toBe("");
     });
     it("operaio: dai temporanei di cui è responsabile o del suo cantiere, solo sul suo cantiere e a suo nome", () => {
       expect(error(h.op("consumo", { fromWarehouseId: cantiereVilla, siteId: SITE.villa }, USER.giuseppe))).toBe("");
@@ -313,7 +315,11 @@ describe("Magazzini e ubicazioni", () => {
 
   it("creazione: regole per tipo", () => {
     const base = { name: "Nuovo", address: "", responsibleEmployeeId: null, plate: null, siteId: null, equipmentId: null };
-    const fur = h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, plate: "ab 123 cd" });
+    // Un nuovo furgone nasce da un veicolo libero e ha la targa: si libera il veicolo del furgone demo (vuoto).
+    expect(error(h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, plate: "ab 123 cd" }))).toMatch(/mezzo/);
+    expect(error(h.run(closeWarehouse, { id: WH.furgone }))).toBe("");
+    expect(error(h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, equipmentId: EQ_FURGONE }))).toMatch(/targa/);
+    const fur = h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, plate: "ab 123 cd", equipmentId: EQ_FURGONE });
     expect(error(fur)).toBe("");
     expect(fur.ok && h.db.warehouses.find((w) => w.id === fur.value)).toMatchObject({ plate: "AB123CD", isMain: false, active: true, kind: "furgone" });
     expect(error(h.run(createWarehouse, { ...base, name: "Senza responsabile", kind: "squadra", code: "SQ-1" }))).toMatch(/responsabile/);

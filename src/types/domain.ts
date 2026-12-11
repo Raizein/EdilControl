@@ -48,6 +48,8 @@ export interface DemoUser {
 // ---------------------------------------------------------------------------
 
 export type EmployeeStatus = "attivo" | "ferie" | "malattia" | "non_attivo";
+/** Disponibilità visibile a tutti: ferie e malattia sono entrambe «assente» (migrazione 0011). */
+export type EmployeeAvailability = "attivo" | "assente" | "non_attivo";
 
 export interface Employee {
   id: ID;
@@ -58,12 +60,20 @@ export interface Employee {
   email: string;
   /** Cantiere attualmente assegnato (relazione site_workers attiva). */
   siteId: ID | null;
-  status: EmployeeStatus;
+  /**
+   * Stato. `null` se non leggibile: in modalità Supabase solo il titolare lo legge (`employee_private()`); gli altri
+   * vedono `availability`. Per i controlli usare `availabilityOf` (`@/lib/domain/people`).
+   */
+  status: EmployeeStatus | null;
+  /** Disponibilità calcolata dal server (solo modalità Supabase). */
+  availability?: EmployeeAvailability;
+  /** Data di assunzione; stringa vuota se non leggibile (solo il titolare la vede). */
   hireDate: ISODate;
   skills: string[];
   /** Costo orario aziendale stimato, usato solo per stime di manodopera. `null` = non visibile per il ruolo. */
   hourlyCost: number | null;
-  notes: string;
+  /** Note riservate al titolare. `null` se non leggibili. */
+  notes: string | null;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
@@ -100,9 +110,12 @@ export interface Site {
   description: string;
   startDate: ISODate;
   expectedEndDate: ISODate;
-  /** Budget di costo preventivato (interno). */
-  budget: number;
-  /** Importo contrattuale / ricavo atteso. `null` se non attendibile. */
+  /** Budget di costo preventivato (interno). `null` se non leggibile (solo il titolare lo vede). */
+  budget: number | null;
+  /**
+   * Importo contrattuale / ricavo atteso. `null` se non indicato oppure, per chi non è titolare, non leggibile
+   * (le pagine economiche sono comunque riservate a `costs.view`).
+   */
   contractValue: number | null;
   foremanId: ID | null;
   status: SiteStatus;
@@ -184,7 +197,14 @@ export interface ReportWorkLine {
  * - `magazzino`: prelievo dal magazzino → all'invio genera uno "Scarico per cantiere".
  * - `cantiere`: materiale già consegnato al cantiere → solo registrazione, nessun movimento.
  */
-export type ReportMaterialSource = "magazzino" | "cantiere";
+/**
+ * Origine del materiale di una riga del rapportino:
+ * - `affidato`: dal furgone, dalla squadra o dal magazzino del cantiere (l'unico prelievo ammesso, migrazione 0017);
+ * - `cantiere`: materiale già in cantiere, nessun movimento;
+ * - `magazzino`: prelievo diretto da un magazzino fisso. Solo righe storiche: una bozza che la contiene si salva,
+ *   ma l'invio la rifiuta («sostituisci con materiale affidato»).
+ */
+export type ReportMaterialSource = "affidato" | "magazzino" | "cantiere";
 
 export interface ReportMaterialLine {
   id: ID;
@@ -194,6 +214,11 @@ export interface ReportMaterialLine {
   warehouseId: ID | null;
   /** Movimento generato all'invio (garantisce l'idempotenza). */
   movementId: ID | null;
+  /**
+   * Chi ha usato il materiale (riga `affidato`): tra i presenti del rapportino o il suo autore. Diverso da chi
+   * registra il movimento. `null` per le righe precedenti alla migrazione 0017 e per quelle `cantiere`.
+   */
+  employeeId?: ID | null;
 }
 
 export interface ReportIncident {
@@ -251,6 +276,12 @@ export interface WorkEntryReview {
   userId: ID;
   action: WorkEntryReviewAction;
   note: string;
+  /** 0018: numero dell'evento nel lavoro (1, 2, …), come work_entry_events.seq. Assente per «vista». */
+  seq?: number;
+  /** 0018: chiave univoca dell'evento (lav:, lavmod:, lavrev:, link:, unlink:). */
+  key?: string;
+  /** 0018: contenuto dell'evento, per riconoscere un reinvio identico. */
+  hash?: string;
 }
 
 export interface WorkEntryMaterial {
@@ -297,6 +328,10 @@ export interface WorkEntry {
   reviews: WorkEntryReview[];
   /** Chiave dell'invio: un secondo invio con la stessa chiave non registra nulla. */
   operationKey: string;
+  /** 0018: contenuto normalizzato della registrazione (stessa chiave con contenuto diverso = errore). */
+  contentHash?: string;
+  /** 0018: ultimo numero di evento (work_entries.event_seq). */
+  eventSeq?: number;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
@@ -402,12 +437,30 @@ export interface ProductLocation {
   locationId: ID;
 }
 
+/**
+ * Categoria (parentId null) o sottocategoria degli articoli: due livelli, come nell'anagrafica dell'ERP.
+ * Il nome si conserva com'è scritto (es. «PASSANTI a SIGILLO»); unico allo stesso livello senza distinguere
+ * maiuscole e minuscole.
+ */
+export interface ProductCategoryNode {
+  id: ID;
+  parentId: ID | null;
+  name: string;
+  active: boolean;
+  createdAt: ISODateTime;
+}
+
 /** Prodotto a catalogo. La giacenza NON è memorizzata: si deriva dai movimenti. */
 export interface Product {
   id: ID;
   sku: string;
   name: string;
+  /** Classificazione storica a codici fissi (dato precedente: non più modificabile dall'interfaccia). */
   category: ProductCategory;
+  /** Categoria principale (`ProductCategoryNode` senza genitore). */
+  categoryId: ID | null;
+  /** Sottocategoria, figlia di `categoryId`. */
+  subcategoryId: ID | null;
   description: string;
   unit: Unit;
   minStock: number;
@@ -518,6 +571,40 @@ export interface StockOperation {
   userId: ID;
   /** Chiave di idempotenza dell'operazione; le righe usano chiavi derivate da questa. */
   operationKey: string;
+  occurredAt: ISODateTime;
+  createdAt: ISODateTime;
+  /** Conta di fine giornata da cui nasce la rettifica (null per le altre operazioni). */
+  countId: ID | null;
+  /** Motivo strutturato della rettifica da conta. */
+  adjustmentReason: AdjustmentReason | null;
+}
+
+/** Motivo di una differenza di conta: in calo ammanco, rotto, smarrito; in aumento eccedenza. */
+export type AdjustmentReason = "ammanco" | "rotto" | "smarrito" | "eccedenza";
+
+export interface StockCountLine {
+  productId: ID;
+  /** Giacenza vista all'inizio della conta. */
+  expected: number;
+  counted: number;
+  /** Solo se counted ≠ expected. */
+  reason: AdjustmentReason | null;
+}
+
+/**
+ * Conta di fine giornata di un magazzino temporaneo (registro immutabile). Le differenze diventano rettifiche
+ * (una per motivo) collegate con `StockOperation.countId`; una conta senza differenze resta solo qui.
+ */
+export interface StockCount {
+  id: ID;
+  /** CONTA-2026-001 */
+  number: string;
+  warehouseId: ID;
+  /** Responsabile del magazzino al momento della conta. */
+  employeeId: ID | null;
+  userId: ID;
+  countKey: string;
+  lines: StockCountLine[];
   occurredAt: ISODateTime;
   createdAt: ISODateTime;
 }
@@ -691,7 +778,8 @@ export interface Equipment {
   responsibleId: ID | null; // employee id
   purchaseDate: ISODate;
   nextMaintenance: ISODate | null;
-  dailyCost: number;
+  /** Costo giornaliero indicativo. `null` se non leggibile (solo il titolare lo vede). */
+  dailyCost: number | null;
   notes: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -833,9 +921,12 @@ export interface DemoDatabase {
   /** Ubicazione di ogni articolo per magazzino (dalla versione 3). */
   productLocations: ProductLocation[];
   products: Product[];
+  /** Categorie e sottocategorie degli articoli (dalla versione 4). */
+  productCategories: ProductCategoryNode[];
   movements: StockMovement[];
   /** Testate delle operazioni di magazzino (dalla versione 3). */
   stockOperations: StockOperation[];
+  stockCounts: StockCount[];
   materialRequests: MaterialRequest[];
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];
@@ -853,6 +944,42 @@ export interface DemoDatabase {
    * (che per chi non è titolare sono solo una parte).
    */
   stockLevels?: StockLevel[];
+  /**
+   * Elenco dei nomi dell'organizzazione (`people_directory()`), solo in modalità Supabase. Chi non è titolare legge
+   * solo il proprio profilo: i nomi di colleghi, autori e responsabili arrivano da qui (`userName`, `employeeName`).
+   * Assente nella demo locale.
+   */
+  people?: PersonRef[];
+  /**
+   * Regolarizzazioni dei resi del rapportino verso un magazzino diverso dall'origine chiusa (pacchetto 7, solo
+   * titolare). Registro immutabile; nella demo serve all'idempotenza. Assente nei dati precedenti e in modalità
+   * Supabase (la tabella non si legge dalle API).
+   */
+  reportReturnRegularizations?: ReportReturnRegularization[];
+}
+
+/** Reso di una riga del rapportino registrato dal titolare perché il magazzino d'origine è chiuso. */
+export interface ReportReturnRegularization {
+  operationKey: string;
+  reportId: ID;
+  lineId: ID;
+  movementId: ID;
+  fromWarehouseId: ID;
+  toWarehouseId: ID;
+  quantity: number;
+  reason: string;
+  userId: ID;
+  createdAt: ISODateTime;
+}
+
+/** Nome visibile di una persona: niente email, telefono, costi, stato o note. */
+export interface PersonRef {
+  /** Profilo (account); `null` per i dipendenti senza account. */
+  profileId: ID | null;
+  employeeId: ID | null;
+  displayName: string;
+  /** Ruolo del profilo; `null` per i dipendenti senza account. */
+  role: AppRole | null;
 }
 
 export interface StockLevel {

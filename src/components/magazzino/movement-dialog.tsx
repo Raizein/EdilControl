@@ -16,6 +16,7 @@ import { Combobox } from "@/components/shared/combobox";
 import { InlineNote } from "@/components/shared/inline-note";
 import { manualMovementSchema, type ManualMovementInput } from "@/lib/validation/schemas";
 import { registerManualMovement } from "@/features/inventory/service";
+import { operationLineKey } from "@/features/inventory/operations";
 import { defaultWarehouse, incomingOrderLines, movementEffects, openRequestLines, selectableWarehouses, siteMaterialSummary, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useDb, usePermission } from "@/store/hooks";
@@ -37,7 +38,7 @@ const SPEC: Record<MovementType, { from: boolean; to: boolean; site: boolean; su
   acquisto: { from: false, to: true, site: false, supplier: "optional", direction: "entrata", help: "Merce acquistata che entra in magazzino. Se arriva da un ordine, registra il ricevimento dalla pagina dell'ordine." },
   carico_iniziale: { from: false, to: true, site: false, supplier: "none", direction: "entrata", help: "Giacenza già presente da inserire, ad esempio all'inventario di apertura." },
   reso_cantiere: { from: false, to: true, site: true, supplier: "none", direction: "entrata", help: "Materiale non usato che rientra dal cantiere: al massimo quanto è uscito verso quel cantiere." },
-  scarico_cantiere: { from: true, to: false, site: true, supplier: "none", direction: "uscita", help: "Materiale che esce dal magazzino verso un cantiere." },
+  scarico_cantiere: { from: true, to: false, site: true, supplier: "none", direction: "uscita", help: "Non più ammesso dal magazzino fisso: affida prima il materiale, oppure usa «Affida e consuma»." },
   reso_fornitore: { from: true, to: false, site: false, supplier: "required", direction: "uscita", help: "Merce restituita al fornitore: esce dal magazzino." },
   trasferimento: { from: true, to: true, site: false, supplier: "none", direction: "spostamento", help: "La quantità esce da un magazzino ed entra nell'altro: il totale dell'impresa non cambia." },
   rettifica: { from: true, to: false, site: false, supplier: "none", direction: "correzione", help: "Correzione dopo un conteggio o un danno: indica il magazzino, il verso e la causale." },
@@ -83,21 +84,30 @@ export function MovementDialog({
   defaultProductId = null,
   defaultType = "acquisto",
   title,
+  correction,
+  open: controlledOpen,
+  onOpenChange,
 }: {
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
   defaultProductId?: string | null;
   defaultType?: MovementType;
   title?: string;
+  /** «Correggi e rinvia» di un movimento rifiutato: stessi dati e stessa chiave della voce in coda. */
+  correction?: { values: ManualMovementInput; operationKey: string };
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const db = useDb();
   const can = usePermission();
-  const { run } = useActions();
-  const [open, setOpen] = useState(false);
+  const { runAsync, pending } = useActions();
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (o: boolean) => (onOpenChange ?? setInternalOpen)(o);
   const [savedKey, setSavedKey] = useState<string | null>(null);
   const [summaryErrors, setSummaryErrors] = useState<string[]>([]);
   const summaryRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
-  const [opKey, renewKey] = useOperationKey();
+  const [opKey, renewKey, reuseKey] = useOperationKey();
   // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
   const pickable = selectableWarehouses(db);
   const mainWh = defaultWarehouse(db)?.id ?? null;
@@ -132,10 +142,19 @@ export function MovementDialog({
     product && siteId && type === "scarico_cantiere" ? openRequestLines(db, product.id, new Set([siteId])).filter((l) => l.stage === "da_consegnare") : [];
   const whName = (id: string | null | undefined) => db.warehouses.find((w) => w.id === id)?.name ?? "Magazzino";
 
-  const saved = savedKey ? db.movements.find((m) => m.operationKey === `manual:${savedKey}`) : undefined;
+  // Chiave del movimento salvato: `manual:{uuid}` in locale e per lo scarico a cantiere sul server; le altre
+  // registrazioni sul server sono operazioni di una riga (`op:{uuid}:line:1`).
+  const saved = savedKey ? db.movements.find((m) => m.operationKey === `manual:${savedKey}` || m.operationKey === operationLineKey(savedKey, 1)) : undefined;
   const savedProduct = saved ? db.products.find((p) => p.id === saved.productId) : undefined;
 
   const startNew = (keepType: boolean) => {
+    if (correction) {
+      reset(correction.values);
+      reuseKey(correction.operationKey);
+      setSavedKey(null);
+      setSummaryErrors([]);
+      return;
+    }
     reset(defaults(defaultProductId, keepType ? type : defaultType, mainWh, otherWh));
     renewKey();
     setSavedKey(null);
@@ -151,7 +170,8 @@ export function MovementDialog({
     if (savedKey) doneRef.current?.focus();
   }, [savedKey]);
 
-  const onValid: SubmitHandler<ManualMovementInput> = (values) => {
+  const onValid: SubmitHandler<ManualMovementInput> = async (values) => {
+    if (pending) return;
     // Normalizza i campi non pertinenti al tipo e verifica quelli obbligatori per quel tipo.
     const v: ManualMovementInput = {
       ...values,
@@ -185,11 +205,15 @@ export function MovementDialog({
       return;
     }
     setSummaryErrors([]);
-    const res = run(registerManualMovement, { values: v, operationKey: opKey }, {
+    const res = await runAsync(registerManualMovement, { values: v, operationKey: opKey }, {
       success: () => `Movimento registrato: ${MOVEMENT_TYPE[type].label}, ${formatQty(v.quantity, product!.unit)} di ${product!.name}`,
     });
     // Solo un salvataggio riuscito (anche se già registrato) mostra il riepilogo; un errore lascia il modulo com'è.
-    if (res.ok) {
+    // In coda (senza campo): non è registrato; il movimento compare «In attesa di invio».
+    if (res.ok && res.queued) {
+      renewKey();
+      setOpen(false);
+    } else if (res.ok) {
       setSavedKey(opKey);
     }
   };
@@ -218,6 +242,14 @@ export function MovementDialog({
     />
   );
 
+  // Apertura comandata dall'esterno (correzione dalla coda): si caricano i dati della voce.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (controlledOpen && !wasOpen.current) startNew(false);
+    wasOpen.current = Boolean(controlledOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura
+  }, [controlledOpen]);
+
   return (
     <Dialog
       open={open}
@@ -226,7 +258,7 @@ export function MovementDialog({
         setOpen(o);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && controlledOpen === undefined && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         {saved && savedProduct ? (
           <>
@@ -301,7 +333,7 @@ export function MovementDialog({
                         {GROUPS.filter((g) => !singleWarehouse || !g.types.includes("trasferimento")).map((g) => (
                           <SelectGroup key={g.label}>
                             <SelectLabel>{g.label}</SelectLabel>
-                            {g.types.map((t) => <SelectItem key={t} value={t}>{MOVEMENT_TYPE[t].label}</SelectItem>)}
+                            {g.types.filter((t) => t !== "scarico_cantiere" || type === "scarico_cantiere").map((t) => <SelectItem key={t} value={t}>{MOVEMENT_TYPE[t].label}</SelectItem>)}
                           </SelectGroup>
                         ))}
                       </SelectContent>
@@ -476,8 +508,8 @@ export function MovementDialog({
             </form>
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-              <Button type="submit" form="movement-form">
-                <PackageCheck aria-hidden /> Registra movimento
+              <Button type="submit" form="movement-form" disabled={pending}>
+                <PackageCheck aria-hidden /> {pending ? "Invio…" : "Registra movimento"}
               </Button>
             </DialogFooter>
           </>

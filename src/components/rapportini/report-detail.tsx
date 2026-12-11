@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CircleX, ClipboardCheck, Eye, Lock, Pencil, Send, ShieldAlert, Trash2, X } from "lucide-react";
+import { Check, CircleX, ClipboardCheck, CloudUpload, Eye, Lock, Pencil, Send, ShieldAlert, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -20,16 +20,18 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field } from "@/components/shared/form-field";
 import { AccessDenied, NotFoundState } from "@/components/shared/misc";
 import { PhotoGallery } from "@/components/shared/photos";
-import { approveReport, canSeeIncident, deleteReportDraft, rejectReport, submitReport, takeReportInReview, submittedMessage } from "@/features/reports/service";
+import { approveReport, canSeeIncident, pendingReturns, regularizeReportReturn, deleteReportDraft, rejectReport, submitReport, takeReportInReview, submittedMessage } from "@/features/reports/service";
 import { DEMO_STEP_REPORT_SENT, markDemoStep } from "@/components/layout/demo-tour";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
-import { useActions, useCurrentUser, useDb, usePermission } from "@/store/hooks";
+import { useActions, useCurrentUser, useDb, useOutbox, usePermission } from "@/store/hooks";
+import { useOperationKey } from "@/hooks/use-operation-key";
 import { canAccessSite } from "@/lib/permissions";
 import { reportHours } from "@/lib/domain/metrics";
 import { employeeName, userName } from "@/lib/domain/core";
 import { MATERIAL_SOURCE, REPORT_STATUS, WEATHER } from "@/config/labels";
 import { formatDate, formatDateLong, formatDateTime, formatNumber, formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { DailyReport } from "@/types/domain";
 
 /** Celle delle tabelle di dettaglio (stesso aspetto di DataTable, allineate al titolo della sezione). */
@@ -64,6 +66,63 @@ function RejectDialog({ reportId, number, trigger }: { reportId: string; number:
   );
 }
 
+/**
+ * «Regolarizza reso» (solo titolare): resi del rapportino che l'invio non registra perché il magazzino d'origine
+ * è chiuso. Il titolare sceglie un magazzino aperto e scrive il motivo; articolo, quantità e persona vengono dal
+ * registro dei movimenti.
+ */
+function RegularizeReturns({ report }: { report: DailyReport }) {
+  const db = useDb();
+  const { runAsync } = useActions();
+  const pending = pendingReturns(db, report);
+  const [to, setTo] = useState<string>("");
+  const [reason, setReason] = useState("");
+  const [opKey, renewKey] = useOperationKey();
+  if (pending.length === 0) return null;
+  const open = db.warehouses.filter((w) => w.active);
+  return (
+    <SectionCard title="Regolarizza reso">
+      <div className="grid gap-3">
+        <InlineNote tone="warning">Il magazzino da cui era uscito il materiale è chiuso: il reso non si registra con l&apos;invio. Scegli dove rientra e scrivi il motivo.</InlineNote>
+        {pending.map((p) => {
+          const product = db.products.find((x) => x.id === p.productId);
+          const origin = db.warehouses.find((w) => w.id === p.originWarehouseId)?.name ?? "magazzino chiuso";
+          return (
+            <div key={p.lineId} className="grid gap-2 rounded-md border p-3">
+              <p className="text-sm">
+                Reso di <strong>{product ? formatQty(p.quantity, product.unit) : p.quantity} {product?.name}</strong> uscito da {origin}
+              </p>
+              <Field label="Rientra in" htmlFor={`reg-to-${p.lineId}`}>
+                <Select value={to || undefined} onValueChange={setTo}>
+                  <SelectTrigger id={`reg-to-${p.lineId}`} className="w-full"><SelectValue placeholder="Magazzino aperto" /></SelectTrigger>
+                  <SelectContent>{open.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+                </Select>
+              </Field>
+              <Field label="Motivo" htmlFor={`reg-reason-${p.lineId}`}>
+                <Textarea id={`reg-reason-${p.lineId}`} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Es. furgone dismesso, materiale riportato in magazzino" />
+              </Field>
+              <div>
+                <Button
+                  disabled={!to || reason.trim().length < 5}
+                  onClick={async () => {
+                    const res = await runAsync(regularizeReportReturn, { reportId: report.id, lineId: p.lineId, toWarehouseId: to, quantity: p.quantity, reason, operationKey: opKey }, { success: "Reso regolarizzato" });
+                    if (res.ok) {
+                      renewKey();
+                      setReason("");
+                    }
+                  }}
+                >
+                  Regolarizza reso
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </SectionCard>
+  );
+}
+
 /** Stato di magazzino di una riga materiale: nessun movimento, già scaricata o scarico previsto all'invio. */
 function MovementInfo({ line }: { line: DailyReport["materials"][number] }) {
   const db = useDb();
@@ -84,7 +143,11 @@ export function ReportDetail({ id }: { id: string }) {
   const user = useCurrentUser();
   const can = usePermission();
   const router = useRouter();
-  const { run } = useActions();
+  const { run, runAsync } = useActions();
+  const outbox = useOutbox();
+  // Chiave dell'invio: la stessa per ogni reinvio dalla coda (il server non invia due volte).
+  const [submitKey, renewSubmitKey] = useOperationKey();
+  const queuedHere = outbox.entries.filter((e) => e.group === id);
 
   const report = db.dailyReports.find((r) => r.id === id);
   if (!report) return <NotFoundState what="Rapportino" backHref="/rapportini" backLabel="Torna ai rapportini" />;
@@ -103,11 +166,13 @@ export function ReportDetail({ id }: { id: string }) {
   // Azione principale della fase: su smartphone resta in una barra fissa in basso, da desktop nella testata.
   const hasPrimary = editable || reviewable;
 
-  const onSubmit = () => {
-    const res = run(submitReport, { id: report.id }, {
+  const onSubmit = async () => {
+    const res = await runAsync(submitReport, { id: report.id }, {
       success: submittedMessage,
+      operationKey: submitKey,
     });
-    if (res.ok) markDemoStep(DEMO_STEP_REPORT_SENT);
+    if (res.ok) renewSubmitKey();
+    if (res.ok && !res.queued) markDemoStep(DEMO_STEP_REPORT_SENT);
     return res.ok;
   };
 
@@ -166,8 +231,8 @@ export function ReportDetail({ id }: { id: string }) {
                       }
                       title="Inviare il rapportino?"
                       description={
-                        report.materials.some((m) => m.source === "magazzino" && !m.movementId)
-                          ? "Dopo l'invio non sarà più modificabile. I materiali indicati «Dal magazzino» verranno scaricati verso il cantiere."
+                        report.materials.some((m) => m.source === "affidato" && !m.movementId)
+                          ? "Dopo l'invio non sarà più modificabile. I materiali affidati verranno registrati come consumati sul cantiere."
                           : "Dopo l'invio non sarà più modificabile e verrà notificato al titolare."
                       }
                       confirmLabel="Invia rapportino"
@@ -215,6 +280,20 @@ export function ReportDetail({ id }: { id: string }) {
       />
 
       <div className={cn("space-y-4 md:space-y-6", hasPrimary && "pb-20 lg:pb-0")}>
+        {queuedHere.length > 0 && (
+          <InlineNote
+            tone={queuedHere.some((e) => e.status !== "in_attesa") ? "danger" : "amber"}
+            icon={CloudUpload}
+            title={queuedHere.some((e) => e.status !== "in_attesa") ? "Operazione rifiutata su questo rapportino" : "In attesa di invio"}
+            action={
+              <Button size="sm" variant="outline" asChild>
+                <Link href="/invii-in-attesa">Dettagli</Link>
+              </Button>
+            }
+          >
+            {queuedHere.map((e) => e.summary).join(" · ")}. Finché il server non conferma, qui vedi l&apos;ultima versione registrata.
+          </InlineNote>
+        )}
         {report.status === "respinto" && report.rejectionReason && (
           <InlineNote tone="danger" icon={CircleX} title={`Respinto da ${report.reviewedBy ? userName(db, report.reviewedBy) : "titolare"} il ${formatDateTime(report.reviewedAt)}`}>
             {report.rejectionReason}
@@ -268,6 +347,7 @@ export function ReportDetail({ id }: { id: string }) {
               )}
             </SectionCard>
 
+            {user.role === "admin" && <RegularizeReturns report={report} />}
             <SectionCard title="Materiali utilizzati" contentClassName="p-0">
               {report.materials.length === 0 ? (
                 <EmptyState compact title="Nessun materiale indicato" />
@@ -293,7 +373,7 @@ export function ReportDetail({ id }: { id: string }) {
                                 {p && <p className="text-xs text-muted-foreground">{p.sku}</p>}
                               </td>
                               <td className={cn(TD, "text-right font-medium whitespace-nowrap tabular")}>{p ? formatQty(m.quantity, p.unit) : m.quantity}</td>
-                              <td className={cn(TD, "whitespace-nowrap")}>{m.source === "magazzino" ? "Dal magazzino" : MATERIAL_SOURCE.cantiere}</td>
+                              <td className={cn(TD, "whitespace-nowrap")}>{MATERIAL_SOURCE[m.source]}</td>
                               <td className={cn(TD, "text-xs")}>
                                 <MovementInfo line={m} />
                               </td>
@@ -313,12 +393,12 @@ export function ReportDetail({ id }: { id: string }) {
                               <p className="text-sm font-medium text-foreground">{p?.name ?? "Prodotto non trovato"}</p>
                               <p className="text-xs text-muted-foreground">
                                 {p ? `${p.sku} · ` : ""}
-                                {m.source === "magazzino" ? "Dal magazzino" : MATERIAL_SOURCE.cantiere}
+                                {MATERIAL_SOURCE[m.source]}
                               </p>
                             </div>
                             <p className="shrink-0 text-sm font-semibold tabular">{p ? formatQty(m.quantity, p.unit) : m.quantity}</p>
                           </div>
-                          {m.source === "magazzino" && (
+                          {m.source !== "cantiere" && (
                             <p className="mt-1 text-xs">
                               <MovementInfo line={m} />
                             </p>

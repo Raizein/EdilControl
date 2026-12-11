@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Database, Download, Eye, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { appStore } from "@/store/app-store";
-import { useAppState } from "@/store/hooks";
+import { useAppState, useOutbox } from "@/store/hooks";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { IndexedDbBlobRepository, deleteBlobDatabase } from "@/repositories/local/indexeddb-blob-repository";
@@ -13,7 +13,8 @@ import { formatDate } from "@/lib/utils/format";
 import { toISODate } from "@/lib/utils/dates";
 
 /**
- * Striscia della modalità Supabase: i dati arrivano dal database e sono in sola lettura.
+ * Striscia della modalità Supabase: i dati arrivano dal database; si registrano sul server solo magazzino e
+ * rapportini (lista bianca in `src/store/remote-commands.ts`), il resto è «Disponibile a breve».
  * Mostra l'ora dell'ultimo aggiornamento riuscito (e l'eventuale errore dell'ultimo tentativo).
  */
 export function ReadOnlyBanner({ className }: { className: string }) {
@@ -21,8 +22,8 @@ export function ReadOnlyBanner({ className }: { className: string }) {
   return (
     <div className={className} role="note">
       <Eye className="size-3.5 shrink-0" aria-hidden />
-      <span className="font-semibold">Sola lettura</span>
-      <span className="hidden sm:inline">· i dati arrivano dal database aziendale; le modifiche saranno disponibili a breve</span>
+      <span className="font-semibold">Database aziendale</span>
+      <span className="hidden sm:inline">· magazzino e rapportini si registrano sul server; le altre modifiche saranno disponibili a breve</span>
       <span aria-hidden>·</span>
       <span aria-live="polite">
         {refreshError ? (
@@ -40,6 +41,7 @@ export function ReadOnlyBanner({ className }: { className: string }) {
 /** Lettura dal database non riuscita: nessun dato mostrato (mai la demo), solo il motivo e «Riprova». */
 export function RemoteLoadError({ error }: { error: string | null }) {
   const [busy, setBusy] = useState(false);
+  const outbox = useOutbox();
   const retry = async () => {
     setBusy(true);
     try {
@@ -54,6 +56,13 @@ export function RemoteLoadError({ error }: { error: string | null }) {
       <p className="mt-2 text-sm text-muted-foreground">
         {error ? `${error.replace(/\.$/, "")}. ` : ""}Controlla la connessione e riprova. Se il problema continua, contatta l&apos;assistenza.
       </p>
+      {outbox.pending > 0 && (
+        <p className="mt-2 text-sm font-medium text-amber-ink">
+          {outbox.pending === 1
+            ? "1 operazione non ancora inviata è salvata su questo dispositivo: parte da sola appena il server risponde."
+            : `${outbox.pending} operazioni non ancora inviate sono salvate su questo dispositivo: partono da sole appena il server risponde.`}
+        </p>
+      )}
       <Button className="mt-4" onClick={retry} disabled={busy}>
         <RefreshCw className={busy ? "animate-spin" : undefined} /> Riprova
       </Button>

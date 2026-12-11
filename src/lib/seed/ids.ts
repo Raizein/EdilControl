@@ -22,6 +22,7 @@ export const TABLE = {
   equipmentAssignments: 0x11,
   organization: 0x12,
   locations: 0x13,
+  categories: 0x14,
   auto: 0xff,
 } as const;
 

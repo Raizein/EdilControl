@@ -14,6 +14,7 @@ import {
 } from "@/lib/domain/core";
 import { parseInput } from "@/lib/domain/parse";
 import { toISODate } from "@/lib/utils/dates";
+import { availabilityOf } from "@/lib/domain/people";
 
 /**
  * Assegna (o rimuove) un dipendente a un cantiere, chiudendo l'assegnazione
@@ -77,7 +78,7 @@ export const assignEmployee: Action<{ employeeId: ID; siteId: ID | null; note: s
       if (site.deletedAt || site.status === "completato" || site.status === "archiviato") {
         throw new DomainError("Il cantiere selezionato è completato, archiviato o eliminato: scegline un altro.");
       }
-      if (employee.status === "non_attivo") throw new DomainError("Il dipendente non è attivo: aggiornane lo stato prima di assegnarlo.");
+      if (availabilityOf(employee) === "non_attivo") throw new DomainError("Il dipendente non è attivo: aggiornane lo stato prima di assegnarlo.");
     }
     if (employee.siteId === input.siteId) throw new DomainError("Il dipendente è già assegnato a questo cantiere.");
     let next = assignEmployeeInternal(db, ctx, input.employeeId, input.siteId, input.note.trim());

@@ -5,20 +5,23 @@
  * cantieri e magazzini) con elenchi espliciti di colonne (`COLUMNS` in `mappers.ts`) e le converte nel modello
  * di dominio. Nulla viene salvato nel browser: le righe restano solo in memoria.
  *
- * Scritture: non passano da un "salvataggio a documento" ma da RPC transazionali (`supabaseCommands`), che
- * verificano permessi, organizzazione e giacenze sul server. In questa versione non sono ancora collegate:
- * l'app è in sola lettura.
+ * Scritture: non passano da un "salvataggio a documento" ma da RPC transazionali (o insert/update consentiti
+ * dalle policy RLS) tramite `writer()`, che verificano permessi, organizzazione e giacenze sul server. Le usa
+ * `AppStore.dispatchRemote` solo per i comandi in lista bianca (`src/store/remote-commands.ts`).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BlobRepository, DataRepository, LoadResult } from "@/repositories/interfaces";
 import type { Database, Json } from "@/types/database";
 import type { AppRole, DemoDatabase, StockLevel } from "@/types/domain";
+import type { RemoteWriter, WritableTable } from "@/store/remote-commands";
+import { RemoteWriteError, isNetworkError } from "@/repositories/supabase/server-errors";
 import {
   COLUMNS,
   ORDER_BY,
   READ_TABLES,
   fromRows,
   type CostRows,
+  type PeopleRow,
   type ReadRow,
   type ReadRows,
   type ReadTable,
@@ -84,6 +87,7 @@ export class SupabaseDataRepository implements DataRepository {
   private rows: ReadRows | null = null;
   private costs: CostRows | null = null;
   private stockLevels: StockLevel[] = [];
+  private people: PeopleRow[] | null = null;
   private cursor: SupabaseCursor | null = null;
 
   /**
@@ -102,15 +106,17 @@ export class SupabaseDataRepository implements DataRepository {
 
   /** Lettura completa: tutte le tabelle visibili, le giacenze e (titolare) i costi, in parallelo. */
   async load(): Promise<LoadResult> {
-    const [tables, incremental, stockLevels, costs] = await Promise.all([
+    const [tables, incremental, stockLevels, costs, people] = await Promise.all([
       this.readTables(FULL_TABLES),
       this.readTables(INCREMENTAL_TABLES),
       this.readStockLevels(),
       this.isAdmin ? this.readAllCosts() : Promise.resolve(null),
+      this.readPeople(),
     ]);
     this.rows = { ...tables, ...incremental } as ReadRows;
     this.stockLevels = stockLevels;
     this.costs = costs;
+    this.people = people;
     this.cursor = this.buildCursor(this.rows);
     return { status: "ok", db: this.compose() };
   }
@@ -121,9 +127,10 @@ export class SupabaseDataRepository implements DataRepository {
    *   (`created_at`, `id` > ultima) e giacenze da `stock_levels()`.
    * - `completo` (ogni 60 s o al ritorno sulla finestra): in più rilegge per intero le altre tabelle. Se cambiano
    *   i cantieri o i magazzini visibili, rilegge per intero anche movimenti e notifiche (la visibilità è cambiata).
+   * - `extraTables` (dopo una scrittura confermata): con `rapido`, rilegge per intero anche queste tabelle.
    * In caso di errore lo stato precedente resta valido (nessun dato parziale).
    */
-  async refresh(kind: RefreshKind): Promise<DemoDatabase> {
+  async refresh(kind: RefreshKind, extraTables: readonly ReadTable[] = []): Promise<DemoDatabase> {
     if (!this.rows || !this.cursor) {
       const res = await this.load();
       if (res.status !== "ok") throw new Error("Lettura non riuscita");
@@ -131,11 +138,18 @@ export class SupabaseDataRepository implements DataRepository {
     }
     const cursor = this.cursor;
     const full = kind === "completo";
-    const [tables, productCosts, employeeCosts] = await Promise.all([
-      full ? this.readTables(FULL_TABLES) : Promise.resolve(null),
-      full && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
-      full && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
+    // Dopo una scrittura: si rileggono anche le tabelle che la scrittura ha toccato (le incrementali lo sono già).
+    const extra = FULL_TABLES.filter((t) => extraTables.includes(t));
+    const [tables, productCosts, employeeCosts, employeePrivate, siteFinancials, equipmentCosts, people] = await Promise.all([
+      full ? this.readTables(FULL_TABLES) : extra.length ? this.readTables(extra) : Promise.resolve(null),
+      (full || extra.includes("products")) && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
+      (full || extra.includes("employees")) && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
+      (full || extra.includes("employees")) && this.isAdmin ? this.readEmployeePrivate() : Promise.resolve(null),
+      (full || extra.includes("sites")) && this.isAdmin ? this.readSiteFinancials() : Promise.resolve(null),
+      (full || extra.includes("equipment")) && this.isAdmin ? this.readEquipmentCosts() : Promise.resolve(null),
+      full || extra.includes("profiles") || extra.includes("employees") ? this.readPeople() : Promise.resolve(undefined),
     ]);
+    if (people !== undefined) this.people = people;
     const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
     const scopeChanged = full && scopeOf(nextRows) !== cursor.scope;
 
@@ -154,6 +168,9 @@ export class SupabaseDataRepository implements DataRepository {
       this.costs = {
         products: productCosts ?? this.costs.products,
         employees: employeeCosts ?? this.costs.employees,
+        employeePrivate: employeePrivate ?? this.costs.employeePrivate,
+        sites: siteFinancials ?? this.costs.sites,
+        equipment: equipmentCosts ?? this.costs.equipment,
         movements: scopeChanged ? (movementCosts ?? []) : mergeBy(this.costs.movements, movementCosts ?? [], (c) => c.movement_id),
       };
     }
@@ -165,7 +182,7 @@ export class SupabaseDataRepository implements DataRepository {
 
   private compose(): DemoDatabase {
     if (!this.rows) throw new Error("Dati non caricati");
-    return fromRows(this.rows, { loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels });
+    return fromRows(this.rows, { loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels, people: this.people });
   }
 
   private buildCursor(rows: ReadRows): SupabaseCursor {
@@ -251,12 +268,67 @@ export class SupabaseDataRepository implements DataRepository {
     );
   }
 
-  private async readAllCosts(): Promise<CostRows> {
-    const [products, employees, movements] = await Promise.all([this.readProductCosts(), this.readEmployeeCosts(), this.readMovementCosts(0)]);
-    return { products, employees, movements };
+  private readEmployeePrivate() {
+    return fetchAllPages<CostRows["employeePrivate"][number]>("dati riservati del personale", (from, to) =>
+      this.client.rpc("employee_private").order("employee_id").range(from, to),
+    );
   }
 
-  /** In questa versione non esiste un salvataggio: le scritture arriveranno con le RPC (`supabaseCommands`). */
+  private readSiteFinancials() {
+    return fetchAllPages<CostRows["sites"][number]>("dati economici dei cantieri", (from, to) =>
+      this.client.rpc("site_financials").order("site_id").range(from, to),
+    );
+  }
+
+  private readEquipmentCosts() {
+    return fetchAllPages<CostRows["equipment"][number]>("costi dei mezzi", (from, to) =>
+      this.client.rpc("equipment_costs").order("equipment_id").range(from, to),
+    );
+  }
+
+  /**
+   * Nomi dell'organizzazione (`people_directory()`, migrazione 0010). Se la funzione non esiste ancora sul server
+   * (PGRST202, migrazione non applicata) l'app continua senza elenco dei nomi e lo segnala in console; ogni altro
+   * errore fa fallire la lettura come per le tabelle.
+   */
+  private async readPeople(): Promise<PeopleRow[] | null> {
+    try {
+      return await fetchAllPages<PeopleRow>("elenco dei nomi", (from, to) =>
+        this.client
+          .rpc("people_directory")
+          .order("profile_id", { ascending: true, nullsFirst: false })
+          .order("employee_id", { ascending: true })
+          .range(from, to),
+      );
+    } catch (e) {
+      const code = e instanceof SupabaseLoadError ? (e.cause as { code?: unknown } | undefined)?.code : undefined;
+      if (code !== "PGRST202") throw e;
+      console.warn(
+        "[EDILCONTROL] people_directory() non disponibile sul database (PGRST202): migrazione 0010 non applicata? " +
+          "I nomi di colleghi e autori potrebbero comparire come «Utente sconosciuto».",
+      );
+      return null;
+    }
+  }
+
+  private async readAllCosts(): Promise<CostRows> {
+    const [products, employees, movements, sites, equipment, employeePrivate] = await Promise.all([
+      this.readProductCosts(),
+      this.readEmployeeCosts(),
+      this.readMovementCosts(0),
+      this.readSiteFinancials(),
+      this.readEquipmentCosts(),
+      this.readEmployeePrivate(),
+    ]);
+    return { products, employees, movements, sites, equipment, employeePrivate };
+  }
+
+  /** Scritture verso il database (RPC e insert/update consentiti da RLS), usate da `AppStore.dispatchRemote`. */
+  writer(): RemoteWriter {
+    return new SupabaseWriter(this.client);
+  }
+
+  /** Non esiste un salvataggio a documento: le scritture passano da `writer()` (RPC transazionali). */
   async save(_db: DemoDatabase): Promise<void> {
     void _db;
     throw new SupabaseNotWiredError("Salvataggio");
@@ -289,25 +361,54 @@ function mergeBy<T>(prev: T[], next: T[], key: (r: T) => string): T[] {
 
 const mergeById = <T extends { id: string | number }>(prev: T[], next: T[]) => mergeBy(prev, next, (r) => String(r.id));
 
-/**
- * Codici d'errore stabili delle RPC (migrazione 20261210000006): il messaggio del
- * server inizia con il codice, seguito da una spiegazione in italiano.
- */
-export type ServerErrorCode = "EC_GIACENZA" | "EC_PERMESSO" | "EC_DATI" | "EC_CHIAVE" | "EC_STATO";
+export { parseServerError, type ServerError, type ServerErrorCode } from "@/repositories/supabase/server-errors";
 
-export interface ServerError {
-  code: ServerErrorCode | null;
-  /** Testo da mostrare all'utente, senza il codice. */
-  message: string;
+type PostgrestLikeError = { message?: string; code?: string } | null;
+type PostgrestLikeResponse<T> = { data: T | null; error: PostgrestLikeError; status?: number };
+
+/** Oltre questo tempo una scrittura senza risposta si considera non confermata (la coda la reinvia con la stessa chiave). */
+export const WRITE_TIMEOUT_MS = 20_000;
+
+/**
+ * Scritture verso Supabase. Ogni errore diventa `RemoteWriteError`: `network` se la richiesta non ha avuto
+ * risposta, `server` con il messaggio del database (EC_* in italiano). Gli insert e gli update non chiedono la
+ * riga indietro (`return=minimal`): le colonne di costo non sono leggibili e la lettura arriva dal refresh.
+ */
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
 }
 
-export function parseServerError(error: { message?: string } | null | undefined): ServerError | null {
-  if (!error) return null;
-  const raw = error.message ?? "";
-  const match = /^(EC_GIACENZA|EC_PERMESSO|EC_DATI|EC_CHIAVE|EC_STATO):\s*([\s\S]*)$/.exec(raw);
-  if (!match) return { code: null, message: "Operazione non riuscita. Riprova; se il problema continua, contatta l'assistenza." };
-  const text = match[2];
-  return { code: match[1] as ServerErrorCode, message: text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".") };
+export class SupabaseWriter implements RemoteWriter {
+  constructor(private readonly client: Client) {}
+
+  private async run<T>(call: () => PromiseLike<PostgrestLikeResponse<T>>): Promise<T | null> {
+    let res: PostgrestLikeResponse<T>;
+    try {
+      res = await call();
+    } catch {
+      throw new RemoteWriteError("network");
+    }
+    if (res.error) {
+      const network = isNetworkError(res.error) || (res.status === 0 && !res.error.code);
+      throw new RemoteWriteError(network ? "network" : "server", res.error, res.status);
+    }
+    return res.data;
+  }
+
+  rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+    return this.run(() => (this.client as unknown as SupabaseClient).rpc(name, args).abortSignal(timeoutSignal(WRITE_TIMEOUT_MS)));
+  }
+
+  async insert(table: WritableTable, row: Record<string, unknown>): Promise<void> {
+    await this.run(() => (this.client as unknown as SupabaseClient).from(table).insert(row));
+  }
+
+  async update(table: WritableTable, id: string, patch: Record<string, unknown>): Promise<void> {
+    await this.run(() => (this.client as unknown as SupabaseClient).from(table).update(patch).eq("id", id));
+  }
 }
 
 /**
@@ -320,9 +421,10 @@ export function parseServerError(error: { message?: string } | null | undefined)
  * unitario, autore e data del movimento li decide il server: dal client conta
  * solo `client_recorded_at` (informativo).
  *
- * Costi: `products.unit_cost`, `stock_movements.unit_cost` ed
- * `employees.hourly_cost` non sono leggibili dalle tabelle; il titolare li legge
- * con `productCosts`, `movementCosts` ed `employeeCosts`. Le letture usano
+ * Costi: `products.unit_cost`, `stock_movements.unit_cost`, `employees.hourly_cost`,
+ * `sites.budget`, `sites.contract_value` ed `equipment.daily_cost` non sono
+ * leggibili dalle tabelle; il titolare li legge con `productCosts`, `movementCosts`,
+ * `employeeCosts`, `siteFinancials` ed `equipmentCosts`. Le letture usano
  * elenchi espliciti di colonne, mai `select *`.
  */
 export function supabaseCommands(client: Client) {
@@ -345,6 +447,12 @@ export function supabaseCommands(client: Client) {
     /** Costi dei movimenti con `seq` maggiore di `afterSeq` (lettura incrementale). */
     movementCosts: (afterSeq = 0) => client.rpc("movement_costs", { p_after_seq: afterSeq }),
     employeeCosts: () => client.rpc("employee_costs"),
+    siteFinancials: () => client.rpc("site_financials"),
+    /** Nomi dell'organizzazione: solo profile_id, employee_id, display_name, role. */
+    peopleDirectory: () => client.rpc("people_directory"),
+    /** Stato, data di assunzione e note dei dipendenti: solo titolare. */
+    employeePrivate: () => client.rpc("employee_private"),
+    equipmentCosts: () => client.rpc("equipment_costs"),
     submitDailyReport: (reportId: string) =>
       client.rpc("submit_daily_report", { p_report: reportId }),
     reviewDailyReport: (reportId: string, decision: "revisione" | "approva" | "respingi", reason = "") =>

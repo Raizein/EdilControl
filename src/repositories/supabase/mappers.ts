@@ -7,9 +7,15 @@
  *
  * Regole:
  * - ogni lettura usa l'elenco esplicito di colonne di `COLUMNS`, mai `*`: le colonne dei costi
- *   (`products.unit_cost`, `stock_movements.unit_cost`, `employees.hourly_cost`) non sono leggibili da
- *   `authenticated` e il titolare le legge con `product_costs()`, `movement_costs()`, `employee_costs()`;
+ *   (`products.unit_cost`, `stock_movements.unit_cost`, `employees.hourly_cost`, migrazione 0006) e i dati
+ *   economici di cantieri e mezzi (`sites.budget`, `sites.contract_value`, `equipment.daily_cost`, migrazione
+ *   0009) non sono leggibili da `authenticated`; il titolare li legge con `product_costs()`, `movement_costs()`,
+ *   `employee_costs()`, `site_financials()` ed `equipment_costs()`;
  * - un costo non leggibile diventa `null` nel dominio (valore assente), non 0;
+ * - dei dipendenti `status`, `hire_date` e `notes` li legge solo il titolare (`employee_private()`, migrazione 0011):
+ *   gli altri vedono `availability` (attivo / assente / non_attivo);
+ * - chi non è titolare legge solo il proprio profilo (migrazione 0010): i nomi degli altri arrivano da
+ *   `people_directory()` in `DemoDatabase.people`;
  * - collezioni senza tabella (`workEntries`, chiusure dei residui) restano vuote o assenti.
  */
 import type { Database } from "@/types/database";
@@ -23,10 +29,12 @@ import type {
   Employee,
   MaterialRequest,
   Organization,
+  PersonRef,
   PhotoRecord,
   Product,
   PurchaseOrder,
   SiteIssue,
+  StockCount,
   StockLevel,
   StockMovement,
 } from "@/types/domain";
@@ -36,8 +44,14 @@ type PublicTables = Database["public"]["Tables"];
 export type TableName = keyof PublicTables;
 type DbRow<T extends TableName> = PublicTables[T]["Row"];
 
-/** Colonne di costo non leggibili dalle tabelle (grant per colonna, migrazione 0006). */
-type CostColumns = { products: "unit_cost"; stock_movements: "unit_cost"; employees: "hourly_cost" };
+/** Colonne non leggibili dalle tabelle (grant per colonna, migrazioni 0006, 0009 e 0011). */
+type CostColumns = {
+  products: "unit_cost";
+  stock_movements: "unit_cost";
+  employees: "hourly_cost" | "status" | "notes" | "hire_date";
+  sites: "budget" | "contract_value";
+  equipment: "daily_cost";
+};
 /** Riga come arriva da una lettura: le colonne di costo possono mancare. */
 export type ReadRow<T extends TableName> = T extends keyof CostColumns
   ? Omit<DbRow<T>, CostColumns[T]> & Partial<DbRow<T>>
@@ -66,9 +80,11 @@ export const READ_TABLES = [
   "warehouses",
   "warehouse_locations",
   "suppliers",
+  "product_categories",
   "products",
   "product_locations",
   "stock_operations",
+  "stock_counts",
   "stock_movements",
   "activities",
   "daily_reports",
@@ -98,21 +114,23 @@ export type ReadTable = (typeof READ_TABLES)[number];
 export const COLUMNS: Record<ReadTable, string> = {
   organizations: "id, name, vat_number, address, city, phone, email",
   profiles: "id, organization_id, full_name, email, role, employee_id, title, active",
-  employees: "id, first_name, last_name, job_title, phone, email, site_id, status, hire_date, skills, notes, created_at, updated_at",
+  employees: "id, first_name, last_name, job_title, phone, email, site_id, availability, skills, created_at, updated_at",
   sites:
-    "id, code, name, client, address, city, description, start_date, expected_end_date, budget, contract_value, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
+    "id, code, name, client, address, city, description, start_date, expected_end_date, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
   site_assignments: "id, employee_id, site_id, start_date, end_date, note, created_by",
   equipment:
-    "id, code, name, category, status, site_id, responsible_id, purchase_date, next_maintenance, daily_cost, notes, created_at, updated_at",
+    "id, code, name, category, status, site_id, responsible_id, purchase_date, next_maintenance, notes, created_at, updated_at",
   equipment_assignments: "id, equipment_id, site_id, responsible_id, start_date, end_date, note, created_by",
   warehouses:
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
   warehouse_locations: "id, warehouse_id, parent_id, name, active, created_at",
   suppliers: "id, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
-  products: "id, sku, name, category, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
+  product_categories: "id, parent_id, name, active, created_at",
+  products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
   product_locations: "id, product_id, warehouse_id, location_id",
   stock_operations:
-    "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at",
+    "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at, count_id, adjustment_reason",
+  stock_counts: "id, number, warehouse_id, employee_id, user_id, count_key, lines, occurred_at, created_at",
   stock_movements:
     "id, seq, product_id, quantity, type, occurred_at, user_id, from_warehouse_id, to_warehouse_id, site_id, supplier_id, reason, document_ref, source_type, source_id, operation_key, operation_id, employee_id, created_at",
   activities:
@@ -122,7 +140,7 @@ export const COLUMNS: Record<ReadTable, string> = {
   daily_report_incidents: "report_id, occurred, description",
   daily_report_workers: "report_id, employee_id, hours",
   daily_report_works: "id, report_id, position, description, activity_id, quantity, unit",
-  daily_report_materials: "id, report_id, product_id, quantity, source, warehouse_id, movement_id",
+  daily_report_materials: "id, report_id, product_id, quantity, source, warehouse_id, movement_id, employee_id",
   site_issues:
     "id, site_id, title, description, severity, status, reported_by, report_id, created_at, resolved_at, resolved_by, resolution_note",
   photos: "id, site_id, report_id, issue_id, caption, file_name, size_bytes, width, height, uploaded_by, taken_at, created_at",
@@ -177,9 +195,11 @@ export interface SeedRows {
   warehouses: Row[];
   warehouse_locations: Row[];
   suppliers: Row[];
+  product_categories: Row[];
   products: Row[];
   product_locations: Row[];
   stock_operations: Row[];
+  stock_counts: Row[];
   activities: Row[];
   stock_movements: Row[];
   daily_reports: Row[];
@@ -215,7 +235,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     organizations: [{ id: org, name: db.organization.name, vat_number: db.organization.vatNumber, address: db.organization.address, city: db.organization.city, phone: db.organization.phone, email: db.organization.email }],
     employees: db.employees.map((e) => ({
       id: e.id, organization_id: org, first_name: e.firstName, last_name: e.lastName, job_title: e.jobTitle, phone: e.phone, email: e.email,
-      site_id: null, status: e.status, hire_date: e.hireDate, skills: e.skills, hourly_cost: e.hourlyCost ?? 0, notes: e.notes,
+      site_id: null, status: e.status ?? "attivo", hire_date: e.hireDate, skills: e.skills, hourly_cost: e.hourlyCost ?? 0, notes: e.notes ?? "",
       created_at: e.createdAt, updated_at: e.updatedAt,
     })),
     profiles: db.users.map((u) => ({
@@ -223,7 +243,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     })),
     sites: db.sites.map((s) => ({
       id: s.id, organization_id: org, code: s.code, name: s.name, client: s.client, address: s.address, city: s.city, description: s.description,
-      start_date: s.startDate, expected_end_date: s.expectedEndDate, budget: s.budget, contract_value: s.contractValue, foreman_id: s.foremanId,
+      start_date: s.startDate, expected_end_date: s.expectedEndDate, budget: s.budget ?? 0, contract_value: s.contractValue, foreman_id: s.foremanId,
       status: s.status, progress: s.progress, notes: s.notes, created_at: s.createdAt, updated_at: s.updatedAt, deleted_at: s.deletedAt,
     })),
     employeeSites: db.employees.filter((e) => e.siteId).map((e) => ({ id: e.id, site_id: e.siteId as string })),
@@ -232,7 +252,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     })),
     equipment: db.equipment.map((e) => ({
       id: e.id, organization_id: org, code: e.code, name: e.name, category: e.category, status: e.status, site_id: e.siteId, responsible_id: e.responsibleId,
-      purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
+      purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost ?? 0, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
     })),
     warehouses: db.warehouses.map((w) => ({
       id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain, kind: w.kind, active: w.active,
@@ -247,8 +267,12 @@ export function toRows(db: DemoDatabase): SeedRows {
       id: s.id, organization_id: org, name: s.name, contact_name: s.contactName, phone: s.phone, email: s.email, address: s.address, city: s.city,
       vat_number: s.vatNumber, categories: s.categories, notes: s.notes, active: s.active, created_at: s.createdAt, updated_at: s.updatedAt,
     })),
+    // Categorie: prima le principali, poi le sottocategorie.
+    product_categories: [...db.productCategories].sort((a, b) => Number(a.parentId !== null) - Number(b.parentId !== null)).map((c) => ({
+      id: c.id, organization_id: org, parent_id: c.parentId, name: c.name, active: c.active, created_at: c.createdAt,
+    })),
     products: db.products.map((p) => ({
-      id: p.id, organization_id: org, sku: p.sku, name: p.name, category: p.category, description: p.description, unit: p.unit, min_stock: p.minStock,
+      id: p.id, organization_id: org, sku: p.sku, name: p.name, category: p.category, category_id: p.categoryId, subcategory_id: p.subcategoryId, description: p.description, unit: p.unit, min_stock: p.minStock,
       unit_cost: p.unitCost ?? 0, supplier_id: p.supplierId, location: p.location, active: p.active, created_at: p.createdAt, updated_at: p.updatedAt,
     })),
     product_locations: db.productLocations.map((pl) => ({
@@ -258,6 +282,11 @@ export function toRows(db: DemoDatabase): SeedRows {
       id: o.id, organization_id: org, number: o.number, kind: o.kind, from_warehouse_id: o.fromWarehouseId, to_warehouse_id: o.toWarehouseId,
       site_id: o.siteId, supplier_id: o.supplierId, employee_id: o.employeeId, plate_snapshot: o.plateSnapshot, note: o.note, reason: o.reason,
       document_ref: o.documentRef, user_id: actor(o.userId), operation_key: o.operationKey, occurred_at: o.occurredAt, created_at: o.createdAt,
+      count_id: o.countId, adjustment_reason: o.adjustmentReason,
+    })),
+    stock_counts: db.stockCounts.map((c) => ({
+      id: c.id, organization_id: org, number: c.number, warehouse_id: c.warehouseId, employee_id: c.employeeId, user_id: actor(c.userId), count_key: c.countKey,
+      lines: c.lines.map((l) => ({ product_id: l.productId, expected: l.expected, counted: l.counted, reason: l.reason })), occurred_at: c.occurredAt, created_at: c.createdAt,
     })),
     activities: db.activities.map((a) => ({
       id: a.id, organization_id: org, site_id: a.siteId, title: a.title, category: a.category, description: a.description, assignee_id: a.assigneeId,
@@ -366,6 +395,11 @@ export interface CostRows {
   products: { product_id: string; unit_cost: number }[];
   movements: { movement_id: string; seq?: number; unit_cost: number }[];
   employees: { employee_id: string; hourly_cost: number }[];
+  /** Budget e importo contrattuale dei cantieri (`site_financials()`); `contract_value` null = non indicato. */
+  sites: { site_id: string; budget: number; contract_value: number | null }[];
+  equipment: { equipment_id: string; daily_cost: number }[];
+  /** Stato, data di assunzione e note dei dipendenti (`employee_private()`, migrazione 0011). */
+  employeePrivate: { employee_id: string; status: string; hire_date: string | null; notes: string }[];
 }
 
 export interface FromRowsContext {
@@ -373,6 +407,20 @@ export interface FromRowsContext {
   loadedAt: string;
   costs?: CostRows | null;
   stockLevels?: StockLevel[];
+  /** Righe di `people_directory()`; assente se la funzione non è disponibile. */
+  people?: PeopleRow[] | null;
+}
+
+/** Riga di `people_directory()` (migrazione 0010). */
+export interface PeopleRow {
+  profile_id: string | null;
+  employee_id: string | null;
+  display_name: string;
+  role: string | null;
+}
+
+export function personFromRow(r: PeopleRow): PersonRef {
+  return { profileId: r.profile_id, employeeId: r.employee_id, displayName: r.display_name, role: (r.role as AppRole | null) ?? null };
 }
 
 export const emptyReadRows = (): ReadRows =>
@@ -400,18 +448,40 @@ export function userFromRow(r: ReadRow<"profiles">): DemoUser {
   return { id: r.id, fullName: r.full_name, email: r.email, role: r.role as AppRole, employeeId: r.employee_id, title: r.title };
 }
 
-export function employeeFromRow(r: ReadRow<"employees">, hourlyCost: number | null): Employee {
+/**
+ * Dipendente. `status`, `hire_date` e `notes` non sono leggibili dalla tabella (0011): arrivano da
+ * `employee_private()` per il titolare; per gli altri restano assenti e vale la sola `availability`.
+ */
+export function employeeFromRow(
+  r: ReadRow<"employees">,
+  hourlyCost: number | null,
+  priv?: CostRows["employeePrivate"][number] | null,
+): Employee {
   return {
     id: r.id, firstName: r.first_name, lastName: r.last_name, jobTitle: r.job_title, phone: r.phone, email: r.email, siteId: r.site_id,
-    status: r.status as Employee["status"], hireDate: r.hire_date ?? "", skills: r.skills, hourlyCost, notes: r.notes,
+    status: (priv?.status as Employee["status"] | undefined) ?? null, availability: r.availability as Employee["availability"],
+    hireDate: priv?.hire_date ?? "", skills: r.skills, hourlyCost, notes: priv ? priv.notes : null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
 
 export function productFromRow(r: ReadRow<"products">, unitCost: number | null): Product {
   return {
-    id: r.id, sku: r.sku, name: r.name, category: r.category as Product["category"], description: r.description, unit: r.unit as Product["unit"],
+    id: r.id, sku: r.sku, name: r.name, category: r.category as Product["category"], categoryId: r.category_id, subcategoryId: r.subcategory_id, description: r.description, unit: r.unit as Product["unit"],
     minStock: Number(r.min_stock), unitCost, supplierId: r.supplier_id, location: r.location, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
+
+/** Conta di fine giornata: righe da `lines` (jsonb), quantità come numeri. */
+export function stockCountFromRow(r: ReadRow<"stock_counts">): StockCount {
+  const raw = Array.isArray(r.lines) ? (r.lines as Record<string, unknown>[]) : [];
+  return {
+    id: r.id, number: r.number, warehouseId: r.warehouse_id, employeeId: r.employee_id, userId: ref(r.user_id), countKey: r.count_key,
+    lines: raw.map((l) => ({
+      productId: String(l.product_id), expected: Number(l.expected), counted: Number(l.counted),
+      reason: (typeof l.reason === "string" ? l.reason : null) as StockCount["lines"][number]["reason"],
+    })),
+    occurredAt: r.occurred_at, createdAt: r.created_at,
   };
 }
 
@@ -446,7 +516,23 @@ export function costMaps(costs: CostRows | null | undefined) {
     products: costMap(costs?.products, (r) => r.product_id, (r) => r.unit_cost),
     movements: costMap(costs?.movements, (r) => r.movement_id, (r) => r.unit_cost),
     employees: costMap(costs?.employees, (r) => r.employee_id, (r) => r.hourly_cost),
+    equipment: costMap(costs?.equipment, (r) => r.equipment_id, (r) => r.daily_cost),
+    sites: costs?.sites ? new Map(costs.sites.map((r) => [r.site_id, r])) : null,
+    employeePrivate: costs?.employeePrivate ? new Map(costs.employeePrivate.map((r) => [r.employee_id, r])) : null,
   };
+}
+
+/**
+ * Budget e importo contrattuale del cantiere: `null` se non leggibili (capocantiere, operaio) o se il cantiere non
+ * compare ancora fra quelli letti con `site_financials()`. Per il titolare `contractValue` null = non indicato.
+ */
+export function siteFinancialsLookup(
+  map: Map<string, CostRows["sites"][number]> | null,
+  id: string,
+): { budget: number | null; contractValue: number | null } {
+  const r = map?.get(id);
+  if (!r) return { budget: null, contractValue: null };
+  return { budget: Number(r.budget), contractValue: r.contract_value === null ? null : Number(r.contract_value) };
 }
 
 export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
@@ -481,7 +567,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
       workers: (workers.get(r.id) ?? []).map((w) => ({ employeeId: w.employee_id, hours: Number(w.hours) })),
       works: (works.get(r.id) ?? []).map((w) => ({ id: w.id, description: w.description, activityId: w.activity_id, quantity: w.quantity === null ? null : Number(w.quantity), unit: w.unit })),
       materials: (materials.get(r.id) ?? []).map((m) => ({
-        id: m.id, productId: m.product_id, quantity: Number(m.quantity), source: m.source as DailyReport["materials"][number]["source"], warehouseId: m.warehouse_id, movementId: m.movement_id,
+        id: m.id, productId: m.product_id, quantity: Number(m.quantity), source: m.source as DailyReport["materials"][number]["source"], warehouseId: m.warehouse_id, movementId: m.movement_id, employeeId: (m as { employee_id?: string | null }).employee_id ?? null,
       })),
       problems: r.problems, delays: r.delays, incident: { occurred: inc?.occurred ?? false, description: inc?.description ?? "" }, notes: r.notes,
       photoIds: (photosByReport.get(r.id) ?? []).map((p) => p.id),
@@ -538,13 +624,13 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     seededAt: ctx.loadedAt,
     organization: organizationFromRow(org),
     users: rows.profiles.map(userFromRow),
-    employees: rows.employees.map((e) => employeeFromRow(e, costLookup(cost.employees, e.id))),
+    employees: rows.employees.map((e) => employeeFromRow(e, costLookup(cost.employees, e.id), cost.employeePrivate?.get(e.id) ?? null)),
     siteAssignments: rows.site_assignments.map((a) => ({
       id: a.id, employeeId: a.employee_id, siteId: a.site_id, startDate: a.start_date, endDate: a.end_date, note: a.note, createdBy: ref(a.created_by),
     })),
     sites: rows.sites.map((s) => ({
       id: s.id, code: s.code, name: s.name, client: s.client, address: s.address, city: s.city, description: s.description, startDate: s.start_date,
-      expectedEndDate: s.expected_end_date, budget: Number(s.budget), contractValue: s.contract_value === null ? null : Number(s.contract_value), foremanId: s.foreman_id,
+      expectedEndDate: s.expected_end_date, ...siteFinancialsLookup(cost.sites, s.id), foremanId: s.foreman_id,
       status: s.status as DemoDatabase["sites"][number]["status"], progress: Number(s.progress), notes: s.notes, createdAt: s.created_at, updatedAt: s.updated_at, deletedAt: s.deleted_at,
     })),
     issues,
@@ -564,12 +650,15 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     locations: rows.warehouse_locations.map((l) => ({ id: l.id, warehouseId: l.warehouse_id, parentId: l.parent_id, name: l.name, active: l.active, createdAt: l.created_at })),
     productLocations: rows.product_locations.map((pl) => ({ productId: pl.product_id, warehouseId: pl.warehouse_id, locationId: pl.location_id })),
     products: rows.products.map((p) => productFromRow(p, costLookup(cost.products, p.id))),
+    productCategories: rows.product_categories.map((c) => ({ id: c.id, parentId: c.parent_id, name: c.name, active: c.active, createdAt: c.created_at })),
     movements: rows.stock_movements.map((m) => movementFromRow(m, costLookup(cost.movements, m.id))),
     stockOperations: rows.stock_operations.map((o) => ({
       id: o.id, number: o.number, kind: o.kind as DemoDatabase["stockOperations"][number]["kind"], fromWarehouseId: o.from_warehouse_id, toWarehouseId: o.to_warehouse_id,
       siteId: o.site_id, supplierId: o.supplier_id, employeeId: o.employee_id, plateSnapshot: o.plate_snapshot, note: o.note, reason: o.reason, documentRef: o.document_ref,
       userId: ref(o.user_id), operationKey: o.operation_key, occurredAt: o.occurred_at, createdAt: o.created_at,
+      countId: o.count_id ?? null, adjustmentReason: (o.adjustment_reason ?? null) as DemoDatabase["stockOperations"][number]["adjustmentReason"],
     })),
+    stockCounts: rows.stock_counts.map(stockCountFromRow),
     materialRequests,
     suppliers: rows.suppliers.map((s) => ({
       id: s.id, name: s.name, contactName: s.contact_name, phone: s.phone, email: s.email, address: s.address, city: s.city, vatNumber: s.vat_number,
@@ -578,7 +667,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     purchaseOrders,
     equipment: rows.equipment.map((e) => ({
       id: e.id, code: e.code, name: e.name, category: e.category as DemoDatabase["equipment"][number]["category"], status: e.status as DemoDatabase["equipment"][number]["status"],
-      siteId: e.site_id, responsibleId: e.responsible_id, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: Number(e.daily_cost),
+      siteId: e.site_id, responsibleId: e.responsible_id, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: costLookup(cost.equipment, e.id),
       notes: e.notes, createdAt: e.created_at, updatedAt: e.updated_at,
     })),
     equipmentAssignments: rows.equipment_assignments.map((a) => ({
@@ -600,5 +689,6 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     // `document_counters` non è leggibile: la numerazione la assegna il server.
     counters: {},
     stockLevels: ctx.stockLevels,
+    people: ctx.people ? ctx.people.map(personFromRow) : undefined,
   };
 }

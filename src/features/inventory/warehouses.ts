@@ -11,6 +11,7 @@ import { type Action, DomainError, addAudit, assertCan, findOrThrow, guard, iso,
 import { isPermanentWarehouse, stockIndexOf } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { WAREHOUSE_KIND } from "@/config/labels";
+import { availabilityOf, knownEmployee } from "@/lib/domain/people";
 
 /**
  * Anagrafica dei magazzini e delle ubicazioni (solo titolare, permesso `warehouses.manage`).
@@ -19,10 +20,11 @@ import { WAREHOUSE_KIND } from "@/config/labels";
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("it-IT") === b.trim().toLocaleLowerCase("it-IT");
 
+/** Responsabile del magazzino: anche di altri cantieri, dall'elenco dei nomi (l'attività la verifica il server). */
 function assertActiveEmployee(db: DemoDatabase, id: ID) {
-  const e = db.employees.find((x) => x.id === id);
-  if (!e) throw new DomainError("Responsabile non trovato: scegli una persona dall'elenco.");
-  if (e.status === "non_attivo") throw new DomainError(`${e.firstName} ${e.lastName} non è attivo: scegli un altro responsabile.`);
+  const known = knownEmployee(db, id);
+  if (!known) throw new DomainError("Responsabile non trovato: scegli una persona dall'elenco.");
+  if (known.employee && availabilityOf(known.employee) === "non_attivo") throw new DomainError(`${known.name} non è attivo: scegli un altro responsabile.`);
 }
 
 function activeWarehouse(db: DemoDatabase, id: ID): Warehouse {
@@ -60,6 +62,9 @@ export const createWarehouse: Action<WarehouseInput, ID> = (db, input, ctx) =>
       if (linked) throw new DomainError(`${eq.name} è già collegato a ${linked.name}.`);
     }
     if (v.plate && db.warehouses.some((w) => w.active && w.plate === v.plate)) throw new DomainError(`La targa ${v.plate} è già usata da un altro furgone.`);
+    // Un nuovo furgone nasce da un mezzo della categoria Veicoli e ha sempre la targa (come guard_new_van).
+    if (v.kind === "furgone" && !v.equipmentId) throw new DomainError("Furgone: scegli il mezzo dall'elenco dei veicoli.");
+    if (v.kind === "furgone" && !v.plate) throw new DomainError("Furgone: indica la targa.");
 
     // Cantiere: obbligatorio per il magazzino di cantiere (uno solo aperto per cantiere), facoltativo per furgone e squadra.
     if (permanent && v.siteId) throw new DomainError("Un magazzino fisso non è legato a un cantiere.");
@@ -124,7 +129,13 @@ export const setWarehouseResponsible: Action<{ id: ID; employeeId: ID | null }> 
     if (employeeId) assertActiveEmployee(db, employeeId);
     if (w.responsibleEmployeeId === employeeId) return ok(db, undefined);
     let next: DemoDatabase = { ...db, warehouses: replaceById(db.warehouses, { ...w, responsibleEmployeeId: employeeId }) };
-    next = addAudit(next, ctx, { action: "magazzino.responsabile", entityType: "warehouse", entityId: w.id, summary: `Cambiato il responsabile di ${w.name}` });
+    const nameOf = (eid: ID | null) => (eid ? (knownEmployee(db, eid)?.name ?? "—") : "nessuno");
+    next = addAudit(next, ctx, {
+      action: "magazzino.responsabile",
+      entityType: "warehouse",
+      entityId: w.id,
+      summary: `Responsabile di ${w.name}: ${nameOf(w.responsibleEmployeeId)} → ${nameOf(employeeId)}`,
+    });
     return ok(next, undefined);
   });
 

@@ -14,6 +14,7 @@ import type {
   MaterialRequestItem,
   PhotoRecord,
   Product,
+  ProductCategoryNode,
   ProductLocation,
   PurchaseOrder,
   ReportMaterialLine,
@@ -31,8 +32,8 @@ import { applyMovements, type MovementDraft } from "@/lib/domain/inventory";
 import { syncAlerts } from "@/features/notifications/alerts";
 import { EMP, EQ_FURGONE, ORG_ID, SITE, SUP, TABLE, USER, WH, demoId, p } from "./ids";
 
-/** Versione dello schema demo. v3: magazzini con tipo, ubicazioni e operazioni di magazzino. */
-export const SCHEMA_VERSION = 3;
+/** Versione dello schema demo. v3: magazzini con tipo, ubicazioni e operazioni; v4: categorie; v5: conte di fine giornata. */
+export const SCHEMA_VERSION = 5;
 
 /**
  * Crea il database dimostrativo di "Impresa Edile Demo".
@@ -214,8 +215,38 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
     ["ATT-001", "Disco diamantato 230 mm", "attrezzature", "pz", 5, 24, SUP.colori, "Scaffale I1", "Disco per smerigliatrice, taglio laterizi e calcestruzzo."],
     ["VAR-001", "Telo in polietilene 4×5 m", "varie", "pz", 15, 5.6, SUP.colori, "Scaffale I3", "Telo di protezione."],
   ];
+  // Categorie a due livelli con la stessa struttura di un'anagrafica ERP (solo nomi di categorie, dati inventati).
+  const CATEGORY_TREE: [string, string[]][] = [
+    ["ATTREZZATURA", ["CARTELLI", "LAMPEGGIANTI", "STRUMENTI"]],
+    ["COMPONENTI", ["BARILOTTI", "BATTERIE", "BULLONI", "PASSANTI a SIGILLO", "PRESE a STAFFA", "RACCORDI", "TUBI", "VALVOLE"]],
+    ["DISPOSITIVI", ["CONTATORI", "MANOMETRI", "PISTONI"]],
+    ["DPI-VESTIARIO", ["ABBIGLIAMENTO", "MASCHERINE"]],
+  ];
+  const productCategories: ProductCategoryNode[] = [];
+  let catN = 0;
+  for (const [main, subs] of CATEGORY_TREE) {
+    const parent: ProductCategoryNode = { id: demoId(TABLE.categories, ++catN), parentId: null, name: main, active: true, createdAt: at(-400) };
+    productCategories.push(parent);
+    for (const sub of subs) productCategories.push({ id: demoId(TABLE.categories, ++catN), parentId: parent.id, name: sub, active: true, createdAt: at(-400) });
+  }
+  const catId = (path: string) => {
+    const [main, sub] = path.split(" › ");
+    const parent = productCategories.find((c) => !c.parentId && c.name === main) as ProductCategoryNode;
+    const child = sub ? (productCategories.find((c) => c.parentId === parent.id && c.name === sub) as ProductCategoryNode) : null;
+    return { categoryId: parent.id, subcategoryId: child?.id ?? null };
+  };
+  const classification: Record<string, string> = {
+    "FER-001": "COMPONENTI › BULLONI",
+    "IDR-001": "COMPONENTI › TUBI",
+    "IDR-002": "COMPONENTI › RACCORDI",
+    "IMP-001": "COMPONENTI",
+    "ATT-001": "ATTREZZATURA › STRUMENTI",
+    "DPI-001": "DPI-VESTIARIO › ABBIGLIAMENTO",
+    "DPI-002": "DPI-VESTIARIO › ABBIGLIAMENTO",
+  };
   const products: Product[] = pdefs.map(([sku, name, category, unit, minStock, unitCost, supplierId, location, description], i) => ({
     id: p(i + 1), sku, name, category, unit, minStock, unitCost, supplierId, location, description,
+    ...(classification[sku] ? catId(classification[sku]) : { categoryId: null, subcategoryId: null }),
     active: true, createdAt: at(-215, 8), updatedAt: at(-30, 8),
   }));
 
@@ -235,8 +266,8 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
       email: "info@impresaedile-demo.example",
     },
     users, employees, siteAssignments, sites,
-    issues: [], activities: [], dailyReports: [], workEntries: [], photos: [], warehouses, locations, productLocations, products,
-    movements: [], stockOperations: [], materialRequests: [], suppliers, purchaseOrders: [], equipment: [],
+    issues: [], activities: [], dailyReports: [], workEntries: [], photos: [], warehouses, locations, productLocations, products, productCategories,
+    movements: [], stockOperations: [], stockCounts: [], materialRequests: [], suppliers, purchaseOrders: [], equipment: [],
     equipmentAssignments: [], documents: [], expenses: [], notifications: [], auditLogs: [],
     counters,
   };

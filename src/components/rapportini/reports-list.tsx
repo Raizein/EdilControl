@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingOperations } from "@/components/outbox/pending-operations";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -145,6 +146,8 @@ export function ReportsList() {
           )
         }
       />
+
+      <PendingOperations area="rapportini" className="mb-4" />
 
       <div role="group" aria-label="Filtri rapidi per stato" className={cn("mb-4 grid gap-3 sm:flex sm:flex-wrap md:gap-4", QUICK_COLS[quick.length])}>
         {quick.map((t) => (

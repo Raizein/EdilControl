@@ -14,9 +14,11 @@ import { Combobox } from "@/components/shared/combobox";
 import { consumptionSchema, type ConsumptionInput } from "@/lib/validation/schemas";
 import { registerConsumption } from "@/features/inventory/service";
 import { reportUnloadsOnDay, siteDeliveredBalance } from "@/features/reports/direct-unload-check";
-import { defaultWarehouse, movementEffects, selectableWarehouses, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
+import { movementEffects, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
+import { appStore } from "@/store/app-store";
 import { precisionHint, quantityError, quantityInputProps } from "@/lib/domain/quantity";
-import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
+import { useActions, useCurrentUser, useDb, useVisibleSiteIds } from "@/store/hooks";
+import { availabilityOf } from "@/lib/domain/people";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { toISODate } from "@/lib/utils/dates";
@@ -33,23 +35,36 @@ export function ConsumptionDialog({
   defaultSiteId,
   defaultProductId,
   trigger,
+  correction,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   defaultSiteId?: string | null;
   defaultProductId?: string | null;
   trigger?: React.ReactNode;
+  /** «Correggi e rinvia» di un consumo rifiutato: stessi dati e stessa chiave della voce in coda. */
+  correction?: { values: ConsumptionInput; operationKey: string };
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const db = useDb();
   const siteIds = useVisibleSiteIds();
-  const { run } = useActions();
-  const [open, setOpen] = useState(false);
+  const { runAsync, pending } = useActions();
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (o: boolean) => (onOpenChange ?? setInternalOpen)(o);
   const [savedKey, setSavedKey] = useState<string | null>(null);
-  const [opKey, renewKey] = useOperationKey();
+  const [opKey, renewKey, reuseKey] = useOperationKey();
   const doneRef = useRef<HTMLHeadingElement>(null);
 
   const sites = db.sites.filter((s) => !s.deletedAt && (s.status === "attivo" || s.status === "in_ritardo" || s.status === "sospeso") && (siteIds === null || siteIds.has(s.id)));
-  // Solo magazzini permanenti attivi finché non ci sono le schermate per i temporanei.
-  const pickable = selectableWarehouses(db);
-  const mainWh = defaultWarehouse(db) ?? pickable[0];
+  // 0017: si consuma solo da un magazzino temporaneo ammesso per il cantiere (furgone, squadra, magazzino del
+  // cantiere), mai da un magazzino fisso. L'elenco viene dalle stesse regole del server.
+  const [allowedIds, setAllowedIds] = useState<string[]>([]);
+  const me = useCurrentUser();
+  const people = db.employees.filter((x) => availabilityOf(x) !== "non_attivo");
+  const pickable = allowedIds.map((id) => db.warehouses.find((w) => w.id === id)).filter((w): w is NonNullable<typeof w> => Boolean(w));
+  const mainWh = pickable[0] ?? { id: "" };
   const singleWarehouse = pickable.length === 1;
   const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const initialSite = defaultSiteId && sites.some((s) => s.id === defaultSiteId) ? defaultSiteId : sites[0]?.id ?? "";
@@ -63,6 +78,22 @@ export function ConsumptionDialog({
   const productId = useWatch({ control, name: "productId" });
   const warehouseId = useWatch({ control, name: "warehouseId" });
   const siteId = useWatch({ control, name: "siteId" });
+  useEffect(() => {
+    if (!siteId) return;
+    let alive = true;
+    appStore
+      .materialSources(siteId, null, false)
+      .then((rows) => {
+        if (!alive) return;
+        const ids = [...new Set(rows.map((r) => r.warehouseId))];
+        setAllowedIds(ids);
+        if (ids.length && !ids.includes(getValues("warehouseId"))) form.setValue("warehouseId", ids[0]);
+      })
+      .catch(() => alive && setAllowedIds([]));
+    return () => {
+      alive = false;
+    };
+  }, [siteId, db.movements, getValues, form]);
   const quantity = useWatch({ control, name: "quantity" });
   const product = db.products.find((p) => p.id === productId);
   const unit = product ? UNIT[product.unit] : null;
@@ -94,6 +125,12 @@ export function ConsumptionDialog({
 
   /** Nuovo consumo: chiave nuova, cantiere e magazzino restano quelli dell'ultima registrazione. */
   const startNew = (keepContext: boolean) => {
+    if (correction) {
+      reset(correction.values);
+      reuseKey(correction.operationKey);
+      setSavedKey(null);
+      return;
+    }
     const current = getValues();
     reset({
       siteId: keepContext && sites.some((s) => s.id === current.siteId) ? current.siteId : initialSite,
@@ -106,7 +143,8 @@ export function ConsumptionDialog({
     setSavedKey(null);
   };
 
-  const onValid: SubmitHandler<ConsumptionInput> = (values) => {
+  const onValid: SubmitHandler<ConsumptionInput> = async (values) => {
+    if (pending) return;
     // Stessa regola del servizio: interi per pz, sacchi e confezioni; per le altre unità i decimali dichiarati.
     const precision = product ? quantityError(values.quantity, product.unit) : null;
     if (precision) {
@@ -117,15 +155,27 @@ export function ConsumptionDialog({
       setError("quantity", { message: `In ${whName(values.warehouseId)} ce ne sono solo ${formatQty(available ?? 0, product.unit)}` });
       return;
     }
-    const res = run(registerConsumption, { values, operationKey: opKey }, {
+    const res = await runAsync(registerConsumption, { values, operationKey: opKey }, {
       success: () => `Consumo registrato: ${formatQty(values.quantity, product!.unit)} di ${product!.name} per ${siteName(values.siteId)}.`,
     });
     // Il riepilogo compare solo se il salvataggio è riuscito; un errore lascia il modulo compilato.
-    if (res.ok) {
+    // In coda (senza campo): non è registrato, nessun riepilogo «registrato»; il consumo compare «In attesa di invio».
+    if (res.ok && res.queued) {
+      renewKey();
+      setOpen(false);
+    } else if (res.ok) {
       setSavedKey(opKey);
     }
   };
   const onSubmit = (ev: FormEvent<HTMLFormElement>) => handleSubmit(onValid)(ev);
+
+  // Apertura comandata dall'esterno (correzione dalla coda): si caricano i dati della voce.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (controlledOpen && !wasOpen.current) startNew(true);
+    wasOpen.current = Boolean(controlledOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo all'apertura
+  }, [controlledOpen]);
 
   return (
     <Dialog
@@ -135,13 +185,15 @@ export function ConsumptionDialog({
         setOpen(o);
       }}
     >
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline">
-            <PackageMinus /> Registra consumo
-          </Button>
-        )}
-      </DialogTrigger>
+      {controlledOpen === undefined && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="outline">
+              <PackageMinus /> Registra consumo
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         {saved && savedProduct ? (
           <>
@@ -287,6 +339,23 @@ export function ConsumptionDialog({
                     </div>
                   </div>
                 )}
+                {pickable.length === 0 && (
+                  <p role="status" className="text-sm text-muted-foreground">Nessun materiale affidato per questo cantiere: serve prima un affidamento al furgone, alla squadra o al magazzino del cantiere.</p>
+                )}
+                {me.role === "admin" && (
+                  <Field label="Usato da" required={!me.employeeId} hint="Chi ha usato il materiale: resta distinto da chi registra." htmlFor="cs-emp">
+                    <Controller
+                      control={control}
+                      name="employeeId"
+                      render={({ field }) => (
+                        <Select value={field.value ?? undefined} onValueChange={field.onChange}>
+                          <SelectTrigger id="cs-emp" className="w-full"><SelectValue placeholder="Scegli la persona" /></SelectTrigger>
+                          <SelectContent>{people.map((x) => <SelectItem key={x.id} value={x.id}>{x.firstName} {x.lastName}</SelectItem>)}</SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </Field>
+                )}
                 <Field label="Nota (facoltativa)" hint="Es. per quale lavoro o in quale stanza." htmlFor="cs-note">
                   <Textarea id="cs-note" rows={2} {...register("note")} />
                 </Field>
@@ -294,8 +363,8 @@ export function ConsumptionDialog({
             )}
             <DialogFooter>
               <Button variant="outline" type="button" onClick={() => setOpen(false)}>Annulla</Button>
-              <Button type="submit" form="consumption-form" disabled={sites.length === 0}>
-                <PackageMinus aria-hidden /> Scarica dal magazzino
+              <Button type="submit" form="consumption-form" disabled={sites.length === 0 || pending}>
+                <PackageMinus aria-hidden /> {pending ? "Invio…" : "Scarica dal magazzino"}
               </Button>
             </DialogFooter>
           </>

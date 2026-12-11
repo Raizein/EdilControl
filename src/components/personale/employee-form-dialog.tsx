@@ -28,11 +28,12 @@ function toInput(e?: Employee): EmployeeInput {
       phone: e.phone,
       email: e.email,
       siteId: e.siteId,
-      status: e.status,
+      // Il titolare legge stato e note (employee_private): il valore di ripiego non si presenta in pratica.
+      status: e.status ?? "attivo",
       hireDate: e.hireDate,
       skills: [...e.skills],
       hourlyCost: e.hourlyCost ?? Number.NaN,
-      notes: e.notes,
+      notes: e.notes ?? "",
     };
   }
   return {

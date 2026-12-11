@@ -4,6 +4,7 @@ import type { AppNotification, DailyReport, DemoDatabase, DemoUser, ID, Site } f
 import { consumptionValue, inventoryValue, lowStockProducts, stockIndexOf } from "./inventory";
 import { orderOpenValue } from "@/features/procurement/orders";
 import { inPeriod, isPastDate, type PeriodKey } from "@/lib/utils/dates";
+import { availabilityOf } from "@/lib/domain/people";
 
 /** Rapportini che contribuiscono alle ore/costi (inviati o approvati, non bozze o respinti). */
 export const COUNTED_REPORT_STATUSES: DailyReport["status"][] = ["inviato", "da_revisionare", "approvato"];
@@ -115,7 +116,7 @@ export function companyKpis(db: DemoDatabase, period: PeriodKey, now = new Date(
     lateSites: liveSites.filter((s) => isSiteLate(s, now)).length,
     completedSites: liveSites.filter((s) => s.status === "completato").length,
     planningSites: liveSites.filter((s) => s.status === "pianificazione").length,
-    activeEmployees: db.employees.filter((e) => e.status === "attivo").length,
+    activeEmployees: db.employees.filter((e) => availabilityOf(e) === "attivo").length,
     totalEmployees: db.employees.length,
     pendingRequests: db.materialRequests.filter((r) => r.status === "in_attesa").length,
     reportsToReview: db.dailyReports.filter((r) => r.status === "inviato" || r.status === "da_revisionare").length,

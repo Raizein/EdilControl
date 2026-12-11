@@ -28,10 +28,28 @@ export function seedToReadRows(db: DemoDatabase): { rows: ReadRows; costs: CostR
     products: rows.products.map((p) => ({ product_id: p.id as string, unit_cost: p.unit_cost as number })),
     employees: rows.employees.map((e) => ({ employee_id: e.id as string, hourly_cost: e.hourly_cost as number })),
     movements: rows.stock_movements.map((m) => ({ movement_id: m.id as string, seq: m.seq as number, unit_cost: m.unit_cost as number })),
+    sites: rows.sites.map((s) => ({ site_id: s.id as string, budget: s.budget as number, contract_value: s.contract_value as number | null })),
+    equipment: rows.equipment.map((e) => ({ equipment_id: e.id as string, daily_cost: e.daily_cost as number })),
+    employeePrivate: rows.employees.map((e) => ({
+      employee_id: e.id as string, status: e.status as string, hire_date: e.hire_date as string | null, notes: e.notes as string,
+    })),
   };
   // Come per `authenticated`: le colonne dei costi non sono leggibili dalle tabelle.
   for (const r of rows.products) delete r.unit_cost;
   for (const r of rows.stock_movements) delete r.unit_cost;
-  for (const r of rows.employees) delete r.hourly_cost;
+  for (const r of rows.employees) {
+    delete r.hourly_cost;
+    // 0011: stato, data di assunzione e note riservati; la disponibilità è una colonna generata dal server.
+    const s = r.status as string;
+    r.availability = s === "attivo" ? "attivo" : s === "non_attivo" ? "non_attivo" : "assente";
+    delete r.status;
+    delete r.notes;
+    delete r.hire_date;
+  }
+  for (const r of rows.sites) {
+    delete r.budget;
+    delete r.contract_value;
+  }
+  for (const r of rows.equipment) delete r.daily_cost;
   return { rows: rows as unknown as ReadRows, costs };
 }

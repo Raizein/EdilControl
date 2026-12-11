@@ -29,8 +29,10 @@ const storedSchema = z
     locations: collection,
     productLocations: z.array(z.object({ productId: z.string(), warehouseId: z.string(), locationId: z.string() }).loose()),
     products: collection,
+    productCategories: collection,
     movements: collection,
     stockOperations: collection,
+    stockCounts: collection,
     materialRequests: collection,
     suppliers: collection,
     purchaseOrders: collection,
@@ -52,6 +54,7 @@ const arrayOr = (value: unknown): unknown[] => (Array.isArray(value) ? value : [
  * v2 → v3 (magazzino): ogni magazzino riceve il tipo («principale» se `isMain`, altrimenti «deposito»), è attivo e
  *   senza responsabile, targa, cantiere o mezzo; nuove collezioni vuote (ubicazioni, ubicazioni degli articoli,
  *   operazioni). Movimenti e tutti gli altri dati restano INVARIATI: la giacenza non cambia.
+ * v3 → v4: collezione delle categorie degli articoli; ogni articolo riceve categoria e sottocategoria vuote.
  */
 const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string, unknown>> = {
   1: (db) => ({ ...db, schemaVersion: 2, workEntries: Array.isArray(db.workEntries) ? db.workEntries : [] }),
@@ -75,6 +78,26 @@ const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string,
     locations: arrayOr(db.locations),
     productLocations: arrayOr(db.productLocations),
     stockOperations: arrayOr(db.stockOperations),
+  }),
+  // v3 → v4: categorie a due livelli; gli articoli esistenti restano senza categoria (nessun altro dato cambia).
+  3: (db) => ({
+    ...db,
+    schemaVersion: 4,
+    productCategories: arrayOr(db.productCategories),
+    products: arrayOr(db.products).map((raw) => {
+      const pr = raw as Record<string, unknown>;
+      return { ...pr, categoryId: pr.categoryId ?? null, subcategoryId: pr.subcategoryId ?? null };
+    }),
+  }),
+  // v4 → v5: conte di fine giornata; le operazioni esistenti non nascono da una conta.
+  4: (db) => ({
+    ...db,
+    schemaVersion: 5,
+    stockCounts: arrayOr(db.stockCounts),
+    stockOperations: arrayOr(db.stockOperations).map((raw) => {
+      const o = raw as Record<string, unknown>;
+      return { ...o, countId: o.countId ?? null, adjustmentReason: o.adjustmentReason ?? null };
+    }),
   }),
 };
 

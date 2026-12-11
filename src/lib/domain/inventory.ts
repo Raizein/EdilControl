@@ -114,10 +114,32 @@ export function inventoryValue(db: DemoDatabase, index = stockIndexOf(db)): numb
   return db.products.reduce((sum, p) => sum + stockFromIndex(index, p.id) * (p.unitCost ?? 0), 0);
 }
 
+/**
+ * Giacenza nei soli magazzini fissi (principale e deposito) visibili: è quella che si confronta con la scorta minima.
+ * Il materiale affidato a furgoni, squadre e magazzini di cantiere non è più disponibile in magazzino.
+ */
+export function permanentStock(db: Pick<DemoDatabase, "warehouses">, index: StockIndex, productId: ID): number {
+  const byWh = index.get(productId);
+  if (!byWh) return 0;
+  let total = 0;
+  for (const w of db.warehouses) if (isPermanentWarehouse(w)) total += byWh.get(w.id) ?? 0;
+  return roundQty(total);
+}
+
+/** Giacenza nei magazzini temporanei visibili («In affidamento»). */
+export function entrustedStock(db: Pick<DemoDatabase, "warehouses">, index: StockIndex, productId: ID): number {
+  const byWh = index.get(productId);
+  if (!byWh) return 0;
+  let total = 0;
+  for (const w of db.warehouses) if (!isPermanentWarehouse(w)) total += byWh.get(w.id) ?? 0;
+  return roundQty(total);
+}
+
+/** Articoli attivi sotto la scorta minima, calcolata sui soli magazzini fissi (come l'avviso del server, 0013). */
 export function lowStockProducts(db: DemoDatabase, index = stockIndexOf(db)) {
   return db.products
     .filter((p) => p.active)
-    .map((p) => ({ product: p, stock: stockFromIndex(index, p.id) }))
+    .map((p) => ({ product: p, stock: permanentStock(db, index, p.id) }))
     .filter((x) => x.stock < x.product.minStock)
     .sort((a, b) => a.stock / (a.product.minStock || 1) - b.stock / (b.product.minStock || 1));
 }
@@ -216,7 +238,17 @@ export function validateDraftStructure(db: DemoDatabase, d: MovementDraft): void
   switch (d.type) {
     case "carico_iniziale":
     case "acquisto":
+      permanent(toWh, "la destinazione");
+      break;
     case "reso_cantiere":
+      // Il reso di una rettifica del rapportino torna al magazzino d'origine dello scarico, anche temporaneo
+      // (come `_post_movement` della migrazione 0017); un magazzino di cantiere solo dal suo cantiere.
+      if (d.sourceType === "rapportino" && toWh && isTemporaryWarehouse(toWh)) {
+        if (toWh.kind === "cantiere" && toWh.siteId !== d.siteId) {
+          throw new DomainError(`${label}: il materiale torna in ${toWh.name} solo dal suo cantiere.`);
+        }
+        break;
+      }
       permanent(toWh, "la destinazione");
       break;
     case "reso_fornitore":

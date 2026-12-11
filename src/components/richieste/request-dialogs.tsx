@@ -139,7 +139,7 @@ export function RejectRequestDialog({ request, trigger }: { request: MaterialReq
 /** Registra la consegna effettiva (anche parziale): genera uno scarico verso il cantiere per riga. */
 export function DeliverRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
   const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
@@ -170,8 +170,9 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
     return q > stockFromIndex(index, it.productId, warehouseId) || q > residualOf(it.id) || precisionOf(it.id, q) !== null;
   });
 
-  const save = () => {
-    const res = run(deliverRequest, { id: request.id, warehouseId, lines, note, operationKey: opKey }, {
+  const save = async () => {
+    if (pending) return;
+    const res = await runAsync(deliverRequest, { id: request.id, warehouseId, lines, note, operationKey: opKey }, {
       success: (v) => `Consegna registrata: ${v.movements} ${v.movements === 1 ? "scarico" : "scarichi"} verso il cantiere`,
     });
     if (res.ok) {
@@ -188,7 +189,8 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
           setWarehouseId(mainWh);
           setQty(initialQty(mainWh));
           setNote("");
-          renewKey();
+          // La chiave resta quella del modulo finché la consegna non riesce: riaprire dopo un errore di rete
+          // non crea una seconda consegna se il server l'aveva già registrata.
         }
         setOpen(o);
       }}
@@ -264,7 +266,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button onClick={save} disabled={blocked || lines.every((l) => l.quantity <= 0)}>Conferma consegna</Button>
+          <Button onClick={save} disabled={blocked || lines.every((l) => l.quantity <= 0) || pending}>{pending ? "Invio…" : "Conferma consegna"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

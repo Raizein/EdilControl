@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeftRight, ClipboardPlus, PackageMinus, PackagePlus, Plus, Scale } from "lucide-react";
+import { ArrowLeftRight, ClipboardPlus, FileUp, PackageMinus, PackagePlus, Plus, Scale, Truck, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,10 +11,11 @@ import { PageHeader } from "@/components/shared/page-header";
 import { MoreActions } from "@/components/shared/more-actions";
 import { AccessDenied } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
-import { useDb, usePermission } from "@/store/hooks";
+import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
+import { allowedOperationKinds } from "@/features/inventory/operation-lines";
 import { selectableWarehouses } from "@/lib/domain/inventory";
 import { ProductDialog } from "./product-dialog";
-import { MovementDialog } from "./movement-dialog";
+import { OperationDialog } from "./operation-dialog";
 import { ProductsTab } from "./products-tab";
 import { MovementsTab } from "./movements-tab";
 import { WarehouseOverview } from "./warehouse-overview";
@@ -40,6 +41,7 @@ function tabFrom(params: URLSearchParams): Tab {
 export function InventoryPage() {
   const db = useDb();
   const can = usePermission();
+  const user = useCurrentUser();
   const params = useSearchParams();
 
   // Ricorda scheda e filtri: la scheda articolo li ripropone con «Magazzino».
@@ -62,6 +64,7 @@ export function InventoryPage() {
   const request = can("requests.create");
   // Il trasferimento è tra magazzini fissi: si propone solo se ce n'è più d'uno aperto.
   const warehouses = selectableWarehouses(db).length;
+  const operationKinds = allowedOperationKinds(user);
 
   return (
     <>
@@ -75,22 +78,31 @@ export function InventoryPage() {
         actions={
           manage ? (
             <>
-              <MovementDialog trigger={<Button><ArrowLeftRight /> Registra movimento</Button>} />
+              <OperationDialog trigger={<Button><ArrowLeftRight /> Registra operazione</Button>} />
+              <Button asChild variant="outline"><Link href="/magazzino/furgoni"><Warehouse /> Furgoni e squadre</Link></Button>
               <MoreActions showLabel label="Altre azioni di magazzino">
-                <MovementDialog defaultType="acquisto" title="Carico merce" trigger={<DropdownMenuItem onSelect={keepMenu}><PackagePlus /> Carico merce</DropdownMenuItem>} />
+                <OperationDialog defaultKind="acquisto" title="Carico merce" trigger={<DropdownMenuItem onSelect={keepMenu}><PackagePlus /> Carico merce</DropdownMenuItem>} />
                 {warehouses > 1 && (
-                  <MovementDialog defaultType="trasferimento" title="Trasferimento tra magazzini" trigger={<DropdownMenuItem onSelect={keepMenu}><ArrowLeftRight /> Trasferimento tra magazzini</DropdownMenuItem>} />
+                  <OperationDialog defaultKind="trasferimento" title="Trasferimento tra magazzini" trigger={<DropdownMenuItem onSelect={keepMenu}><ArrowLeftRight /> Trasferimento tra magazzini</DropdownMenuItem>} />
                 )}
-                <MovementDialog defaultType="rettifica" title="Rettifica inventario" trigger={<DropdownMenuItem onSelect={keepMenu}><Scale /> Rettifica inventario</DropdownMenuItem>} />
+                <OperationDialog defaultKind="affidamento" title="Affidamento" trigger={<DropdownMenuItem onSelect={keepMenu}><Truck /> Affida a furgone o squadra</DropdownMenuItem>} />
+                <OperationDialog defaultKind="rettifica" title="Rettifica inventario" trigger={<DropdownMenuItem onSelect={keepMenu}><Scale /> Rettifica inventario</DropdownMenuItem>} />
                 {unload && <ConsumptionDialog trigger={<DropdownMenuItem onSelect={keepMenu}><PackageMinus /> Registra consumo</DropdownMenuItem>} />}
                 <DropdownMenuSeparator />
                 <ProductDialog trigger={<DropdownMenuItem onSelect={keepMenu}><Plus /> Nuovo articolo</DropdownMenuItem>} />
+                {can("warehouses.manage") && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/magazzino/inventario-iniziale"><FileUp /> Inventario iniziale da file</Link>
+                  </DropdownMenuItem>
+                )}
               </MoreActions>
             </>
           ) : unload || request ? (
             // Capocantiere: registrare il materiale usato e chiedere quello che manca sono i suoi comandi.
             <>
               {unload && <ConsumptionDialog trigger={<Button><PackageMinus /> Registra consumo</Button>} />}
+              {operationKinds.length > 0 && <OperationDialog trigger={<Button variant="outline"><ArrowLeftRight /> Operazione</Button>} />}
+              <Button asChild variant="outline"><Link href="/magazzino/furgoni"><Warehouse /> Furgoni e squadre</Link></Button>
               {request && (
                 <Button asChild variant="outline">
                   <Link href="/richieste/nuova"><ClipboardPlus /> Richiedi materiale</Link>

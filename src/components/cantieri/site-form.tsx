@@ -17,6 +17,7 @@ import { createSite, updateSite } from "@/features/sites/service";
 import { useActions, useDb } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import type { Site, SiteStatus } from "@/types/domain";
+import { availabilityOf } from "@/lib/domain/people";
 
 const NONE = "__none__";
 
@@ -35,7 +36,7 @@ export function SiteForm({ site }: { site?: Site }) {
   const router = useRouter();
   const { run } = useActions();
 
-  const activeEmployees = db.employees.filter((e) => e.status !== "non_attivo");
+  const activeEmployees = db.employees.filter((e) => availabilityOf(e) !== "non_attivo");
   const foremen = activeEmployees.filter(
     (e) => e.jobTitle === "Capocantiere" || db.users.some((u) => u.employeeId === e.id && u.role === "capocantiere"),
   );
@@ -51,7 +52,8 @@ export function SiteForm({ site }: { site?: Site }) {
         description: site.description,
         startDate: site.startDate,
         expectedEndDate: site.expectedEndDate,
-        budget: site.budget,
+        // Non leggibile (null): campo vuoto, la validazione chiede di indicarlo.
+        budget: site.budget ?? Number.NaN,
         contractValue: site.contractValue,
         foremanId: site.foremanId,
         workerIds: db.employees.filter((e) => e.siteId === site.id).map((e) => e.id),
