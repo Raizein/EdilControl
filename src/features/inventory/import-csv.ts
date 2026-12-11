@@ -484,7 +484,7 @@ export const importInitialInventory: Action<InitialInventoryInput, InitialInvent
     const op: StockOperation = {
       id: operationId, number, kind: "carico", fromWarehouseId: null, toWarehouseId: w.id, siteId: null, supplierId: null, employeeId: null,
       plateSnapshot: null, note: "Inventario iniziale", reason: "", documentRef: "Inventario iniziale", userId: ctx.user.id,
-      operationKey: key, occurredAt: iso(ctx.now), createdAt: iso(ctx.now),
+      operationKey: key, occurredAt: iso(ctx.now), createdAt: iso(ctx.now), countId: null, adjustmentReason: null,
     };
     // Righe ordinate per articolo, numerate da 1: stesse chiavi del server.
     const sorted = [...lines].sort((a, b) => (a.product.id < b.product.id ? -1 : a.product.id > b.product.id ? 1 : 0));

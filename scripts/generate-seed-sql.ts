@@ -80,6 +80,7 @@ select set_config('edilcontrol.seeding', 'on', true);
   add(insert("product_categories", rows.product_categories));
   add(insert("products", rows.products));
   add(insert("product_locations", rows.product_locations));
+  add(insert("stock_counts", rows.stock_counts));
   add(insert("stock_operations", rows.stock_operations));
   add(insert("activities", rows.activities));
   add(insert("stock_movements", rows.stock_movements));

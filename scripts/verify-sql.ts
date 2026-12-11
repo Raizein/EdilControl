@@ -241,6 +241,7 @@ async function main() {
   await categoryChecks({ db, one, as, fails });
   await lowStockChecks({ db, one, as, fails });
   await importChecks({ db, one, as, fails });
+  await temporaryChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -1793,5 +1794,188 @@ async function importChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as
   await as(null);
   await db.exec("set role anon");
   check("anon: non esegue import_initial_inventory", (await fails("select public.import_initial_inventory($1::jsonb)", [payload()])) !== null);
+  await db.exec("reset role");
+}
+
+// =============================================================================
+// Migrazione 0016: magazzini temporanei (furgone nuovo, conta di fine giornata)
+// =============================================================================
+const MATTEO_AUTH = "a0000000-0000-4000-8000-000000000009";
+
+async function temporaryChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nMagazzini temporanei: furgone nuovo, conta di fine giornata, chiusura");
+  const count = async (sql: string, params: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params))!.n;
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const op = async (o: Record<string, unknown>) =>
+    (await one<{ r: { id: string } }>("select public.register_stock_operation($1::jsonb) as r", [JSON.stringify(o)]))!.r;
+  type CountResult = { id: string; number: string; duplicate: boolean; differences: number; operations: { id: string; number: string; reason: string }[] };
+  const countRpc = async (c: Record<string, unknown>) =>
+    (await one<{ r: CountResult }>("select public.register_stock_count($1::jsonb) as r", [JSON.stringify(c)]))!.r;
+  const countFails = (c: Record<string, unknown>) => fails("select public.register_stock_count($1::jsonb)", [JSON.stringify(c)]);
+  const asMatteo = async () => {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [MATTEO_AUTH]);
+    await db.exec("set role authenticated");
+  };
+
+  await db.exec("reset role");
+  // Secondo operaio di prova (Matteo, dati inventati del seed): non è responsabile del furgone nuovo.
+  await db.query("insert into auth.users (id) values ($1)", [MATTEO_AUTH]);
+  await db.query("insert into profiles (user_id, organization_id, full_name, role, employee_id) values ($1, $2, 'Matteo (verifica)', 'operaio', $3)",
+    [MATTEO_AUTH, ORG, EMP_MATTEO]);
+  const vehicle = (await one<{ id: string }>(
+    "insert into equipment (organization_id, code, name, category) values ($1, 'FUR-VER', 'Furgone di verifica', 'veicoli') returning id", [ORG]))!.id;
+  const product = (await one<{ id: string }>(
+    `select m.product_id as id from stock_movements m join products p on p.id = m.product_id
+     where (m.to_warehouse_id = $1 or m.from_warehouse_id = $1) and p.active and p.unit in ('pz','sacchi','conf')
+     group by m.product_id having sum(case when m.to_warehouse_id = $1 then m.quantity else -m.quantity end) >= 20
+     order by 1 limit 1`, [WH_CENTRAL]))!.id;
+  const total = async () => {
+    await db.exec("reset role");
+    return Number((await one<{ q: string }>(
+      `select (coalesce(sum(case when to_warehouse_id is not null then quantity end), 0)
+             - coalesce(sum(case when from_warehouse_id is not null then quantity end), 0))::text as q
+       from stock_movements where product_id = $1`, [product]))!.q);
+  };
+  const stockIn = async (wh: string) => {
+    await db.exec("reset role");
+    return Number((await one<{ q: string }>(
+      "select (coalesce(sum(case when to_warehouse_id = $1 then quantity end), 0) - coalesce(sum(case when from_warehouse_id = $1 then quantity end), 0))::text as q from stock_movements where product_id = $2",
+      [wh, product]))!.q);
+  };
+
+  // Creazione: targa e mezzo obbligatori per un nuovo furgone.
+  await as("admin");
+  const base = { name: "Furgone verifica", code: "FUR-VER", kind: "furgone", responsible_employee_id: EMP_GIUSEPPE };
+  const noPlate = await fails("select public.create_warehouse($1::jsonb)", [JSON.stringify({ ...base, equipment_id: vehicle })]);
+  const noVehicle = await fails("select public.create_warehouse($1::jsonb)", [JSON.stringify({ ...base, plate: "VE123RF" })]);
+  check("nuovo furgone senza targa o senza mezzo: rifiutato (EC_DATI)",
+    code(noPlate) === "EC_DATI" && code(noVehicle) === "EC_DATI", `${noPlate} / ${noVehicle}`);
+  const van = (await one<{ id: string }>("select public.create_warehouse($1::jsonb) as id",
+    [JSON.stringify({ ...base, plate: "VE123RF", equipment_id: vehicle })]))!.id;
+  check("nuovo furgone con mezzo Veicoli, targa e responsabile: creato", !!van);
+
+  // Affidamento 10: la somma delle giacenze non cambia.
+  const sum0 = await total();
+  await as("admin");
+  await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, to_warehouse_id: van,
+    lines: [{ product_id: product, quantity: 10 }] });
+  check("affidamento: la somma delle giacenze di tutti i magazzini non cambia", (await total()) === sum0 && (await stockIn(van)) === 10);
+
+  // Visibilità: il responsabile vede furgone e giacenza; un altro operaio no.
+  await as("giuseppe");
+  const gLevel = await one<{ q: string }>("select quantity::text as q from public.stock_levels() where warehouse_id = $1 and product_id = $2", [van, product]);
+  check("operaio responsabile: vede il furgone e la sua giacenza",
+    (await count("select 1 from warehouses where id = $1", [van])) === 1 && Number(gLevel?.q) === 10, JSON.stringify(gLevel));
+  await asMatteo();
+  check("altro operaio: non vede il furgone, la sua giacenza né i movimenti",
+    (await count("select 1 from warehouses where id = $1", [van])) === 0
+      && (await count("select 1 from public.stock_levels() where warehouse_id = $1", [van])) === 0
+      && (await count("select 1 from stock_movements where to_warehouse_id = $1 or from_warehouse_id = $1", [van])) === 0);
+
+  // Consumo 7 dal furgone, poi rabbocco «porta a 10» (residuo 3 → affida 7).
+  await as("giuseppe");
+  const cons = await fails("select public.register_stock_operation($1::jsonb)", [JSON.stringify({ kind: "consumo", operation_key: randomUUID(),
+    from_warehouse_id: van, site_id: SITE_VILLA, lines: [{ product_id: product, quantity: 7 }] })]);
+  check("operaio responsabile: consuma dal furgone", cons === null && (await stockIn(van)) === 3, cons ?? "");
+  await as("admin");
+  await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, to_warehouse_id: van, note: "Rabbocco",
+    lines: [{ product_id: product, quantity: 10 - 3 }] });
+  check("rabbocco porta a 10: residuo 3 + 7 = 10", (await stockIn(van)) === 10);
+
+  // Conta di fine giornata.
+  const key = randomUUID();
+  const good = { count_key: key, warehouse_id: van, lines: [{ product_id: product, expected: 10, counted: 9, reason: "ammanco" }] };
+  await asMatteo();
+  check("conta: un altro operaio riceve EC_PERMESSO", code(await countFails({ ...good, count_key: randomUUID() })) === "EC_PERMESSO");
+  await as("luca");
+  check("conta: un capocantiere non responsabile riceve EC_PERMESSO", code(await countFails({ ...good, count_key: randomUUID() })) === "EC_PERMESSO");
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: non esegue register_stock_count", (await countFails(good)) !== null);
+  await as("giuseppe");
+  const noReason = await countFails({ ...good, count_key: randomUUID(), lines: [{ product_id: product, expected: 10, counted: 9 }] });
+  const wrongDir = await countFails({ ...good, count_key: randomUUID(), lines: [{ product_id: product, expected: 10, counted: 9, reason: "eccedenza" }] });
+  check("conta: differenza senza motivo o con motivo nel verso sbagliato rifiutata (EC_DATI)",
+    code(noReason) === "EC_DATI" && code(wrongDir) === "EC_DATI", `${noReason} / ${wrongDir}`);
+  const stale = await countFails({ ...good, count_key: randomUUID(), lines: [{ product_id: product, expected: 3, counted: 2, reason: "rotto" }] });
+  await db.exec("reset role");
+  check("conta con giacenza attesa superata: EC_STATO e nessuna riga scritta",
+    code(stale) === "EC_STATO" && (await count("select 1 from stock_counts where warehouse_id = $1", [van])) === 0, stale ?? "");
+  await as("giuseppe");
+  const res = await countRpc(good);
+  await db.exec("reset role");
+  const adj = await one<{ kind: string; employee_id: string; adjustment_reason: string; count_id: string; from_wh: string; plate: string }>(
+    "select kind, employee_id, adjustment_reason, count_id, from_warehouse_id as from_wh, plate_snapshot as plate from stock_operations where id = $1",
+    [res.operations[0]?.id]);
+  const adjMov = await one<{ n: number; q: string }>("select count(*)::int n, sum(quantity)::text q from stock_movements where operation_id = $1 and from_warehouse_id = $2",
+    [res.operations[0]?.id, van]);
+  check("conta del responsabile: una rettifica con motivo ammanco, responsabile e collegamento alla conta",
+    !res.duplicate && res.differences === 1 && res.operations.length === 1 && adj?.kind === "rettifica" && adj.adjustment_reason === "ammanco"
+      && adj.employee_id === EMP_GIUSEPPE && adj.count_id === res.id && adj.from_wh === van && adj.plate === "VE123RF"
+      && adjMov!.n === 1 && Number(adjMov!.q) === 1 && (await stockIn(van)) === 9, JSON.stringify({ res, adj, adjMov }));
+  await as("giuseppe");
+  const again = await countRpc(good);
+  const changed = await countFails({ ...good, lines: [{ product_id: product, expected: 10, counted: 8, reason: "ammanco" }] });
+  await db.exec("reset role");
+  check("conta ripetuta: duplicate, nessun movimento in più; stessa chiave con dati diversi: EC_CHIAVE",
+    again.duplicate && again.id === res.id && code(changed) === "EC_CHIAVE"
+      && (await count("select 1 from stock_operations where count_id = $1", [res.id])) === 1 && (await stockIn(van)) === 9,
+    `${JSON.stringify(again)} / ${changed}`);
+  check("stock_counts è immutabile", (await fails("update stock_counts set lines = '[]'::jsonb where id = $1", [res.id])) !== null
+    && (await fails("delete from stock_counts where id = $1", [res.id])) !== null);
+  await as("giuseppe");
+  check("operaio responsabile: vede la propria conta", (await count("select 1 from stock_counts where id = $1", [res.id])) === 1);
+  await asMatteo();
+  check("altro operaio: non vede la conta", (await count("select 1 from stock_counts where id = $1", [res.id])) === 0);
+
+  // Cambio responsabile: nessun movimento, audit con i nomi.
+  await db.exec("reset role");
+  const movBefore = await count("select 1 from stock_movements");
+  const names = (await db.query<{ id: string; n: string }>("select id, first_name || ' ' || last_name as n from employees where id in ($1, $2)",
+    [EMP_GIUSEPPE, EMP_MATTEO])).rows;
+  const nameOf = (id: string) => names.find((r) => r.id === id)!.n;
+  await as("admin");
+  await one("select public.set_warehouse_responsible($1, $2)", [van, EMP_MATTEO]);
+  await db.exec("reset role");
+  const audit = await one<{ summary: string }>(
+    "select summary from audit_logs where action = 'magazzino.responsabile' and entity_id = $1 order by id desc limit 1", [van]);
+  check("cambio responsabile: nessun movimento e audit con i nomi (vecchio → nuovo)",
+    (await count("select 1 from stock_movements")) === movBefore
+      && (audit?.summary ?? "").includes(nameOf(EMP_GIUSEPPE)) && (audit?.summary ?? "").includes(nameOf(EMP_MATTEO)), audit?.summary ?? "");
+  await asMatteo();
+  check("dopo il cambio: il nuovo responsabile vede il furgone", (await count("select 1 from warehouses where id = $1", [van])) === 1);
+  await as("giuseppe");
+  check("dopo il cambio: il vecchio responsabile non lo vede più", (await count("select 1 from warehouses where id = $1", [van])) === 0);
+
+  // Chiusura: rifiutata con giacenza, riuscita dopo il rientro di tutto.
+  await as("admin");
+  check("chiusura con giacenza: EC_STATO", code(await fails("select public.close_warehouse($1)", [van])) === "EC_STATO");
+  const sum1 = await total();
+  await as("admin");
+  await op({ kind: "rientro", operation_key: randomUUID(), from_warehouse_id: van, to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: product, quantity: 9 }] });
+  check("rientro: la somma delle giacenze non cambia e il furgone è vuoto", (await total()) === sum1 && (await stockIn(van)) === 0);
+  await as("admin");
+  const closed = await fails("select public.close_warehouse($1)", [van]);
+  check("chiusura dopo il rientro di tutto: riuscita", closed === null, closed ?? "");
+
+  // Magazzino di cantiere creato una sola volta al primo affidamento.
+  await db.exec("reset role");
+  const freeSite = await one<{ id: string }>(
+    `select s.id from sites s where s.organization_id = $1 and s.deleted_at is null and s.status <> 'archiviato'
+       and not exists (select 1 from warehouses w where w.site_id = s.id and w.kind = 'cantiere' and w.active) order by s.code limit 1`, [ORG]);
+  if (!freeSite) {
+    check("cantiere senza magazzino disponibile per la verifica", false);
+  } else {
+    await as("admin");
+    const a1 = await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, site_id: freeSite.id, lines: [{ product_id: product, quantity: 1 }] });
+    await as("admin");
+    const a2 = await op({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL, site_id: freeSite.id, lines: [{ product_id: product, quantity: 1 }] });
+    await db.exec("reset role");
+    const whs = (await db.query<{ id: string }>("select to_warehouse_id as id from stock_operations where id in ($1, $2)", [a1.id, a2.id])).rows;
+    check("primo affidamento a un cantiere: magazzino di cantiere creato una sola volta",
+      (await count("select 1 from warehouses where site_id = $1 and kind = 'cantiere'", [freeSite.id])) === 1 && whs[0].id === whs[1].id);
+  }
   await db.exec("reset role");
 }

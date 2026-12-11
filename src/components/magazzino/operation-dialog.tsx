@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,8 @@ import {
 import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
 import { useActions, useCurrentUser, useDb } from "@/store/hooks";
+import { employeeName } from "@/lib/domain/core";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { STOCK_OPERATION_KIND, UNIT } from "@/config/labels";
 import type { StockOperationInput } from "@/lib/validation/schemas";
@@ -56,6 +58,10 @@ interface Header {
 const NEEDS_SITE: StockOperationKind[] = ["consumo", "reso_cantiere"];
 const NEEDS_SUPPLIER: StockOperationKind[] = ["acquisto", "reso_fornitore"];
 const HAS_DDT: StockOperationKind[] = ["carico", "acquisto"];
+/** Destinazione «nuovo magazzino di cantiere» dell'affidamento: il server lo crea al primo affidamento. */
+const SITE_PREFIX = "site:";
+/** Operazioni con il foglio di affidamento stampabile. */
+const PRINTABLE: StockOperationKind[] = ["affidamento", "rientro"];
 
 /**
  * Operazione di magazzino con più righe (testata + righe), al posto del vecchio movimento singolo.
@@ -69,6 +75,7 @@ export function OperationDialog({
   defaultKind,
   title,
   correction,
+  preset,
   open: controlledOpen,
   onOpenChange,
 }: {
@@ -78,6 +85,8 @@ export function OperationDialog({
   title?: string;
   /** «Correggi e rinvia» di un'operazione rifiutata: stessi dati e stessa chiave della voce in coda. */
   correction?: { values: StockOperationInput; operationKey: string };
+  /** Operazione precompilata (rabbocco, rientro dalla scheda del furgone): chiave nuova, si apre al riepilogo. */
+  preset?: { values: StockOperationInput; review?: boolean };
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -98,15 +107,33 @@ export function OperationDialog({
   const [notice, setNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [savedNumber, setSavedNumber] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<ID | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const errorsRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
 
   const options = header.kind ? operationWarehouseOptions(db, user, header.kind) : { from: null, to: null };
   const fromList = options.from;
   const toList = options.to?.filter((w) => header.kind !== "trasferimento" || w.id !== header.fromWarehouseId) ?? null;
+  // Affidamento a un cantiere che non ha ancora il suo magazzino: lo crea il server (responsabile il capocantiere).
+  const newSiteTargets =
+    header.kind === "affidamento"
+      ? db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato" && s.foremanId && !db.warehouses.some((w) => w.active && w.kind === "cantiere" && w.siteId === s.id))
+      : [];
+  const toSiteId = header.toWarehouseId?.startsWith(SITE_PREFIX) ? header.toWarehouseId.slice(SITE_PREFIX.length) : null;
   const withdrawFrom = header.kind ? withdrawalWarehouse(header.kind, header.fromWarehouseId, header.kind === "rettifica" ? header.adjustment : null) : null;
   const availability = lineAvailability(index, withdrawFrom, lines);
-  const whName = (id: ID | null) => db.warehouses.find((w) => w.id === id)?.name ?? "—";
+  const whName = (id: ID | null) =>
+    id?.startsWith(SITE_PREFIX)
+      ? `Magazzino ${db.sites.find((s) => `${SITE_PREFIX}${s.id}` === id)?.name ?? "di cantiere"} (nuovo)`
+      : (db.warehouses.find((w) => w.id === id)?.name ?? "—");
+  // A chi è affidato: il responsabile del magazzino di destinazione (o il capocantiere per un nuovo magazzino di cantiere).
+  const assignee =
+    header.kind === "affidamento"
+      ? toSiteId
+        ? db.sites.find((s) => s.id === toSiteId)?.foremanId ?? null
+        : db.warehouses.find((w) => w.id === header.toWarehouseId)?.responsibleEmployeeId ?? null
+      : null;
   const productOf = (id: ID) => db.products.find((p) => p.id === id);
   const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato");
   const suppliers = db.suppliers.filter((s) => s.active);
@@ -126,15 +153,20 @@ export function OperationDialog({
     setErrors([]);
     setNotice(null);
     setSavedNumber(null);
-    if (correction) {
-      const v = correction.values;
+    setSavedId(null);
+    setConfirmed(false);
+    const source = correction?.values ?? preset?.values;
+    if (source) {
+      const v = source;
       const fromOrTo = v.kind === "rettifica" ? (v.fromWarehouseId ?? v.toWarehouseId) : v.fromWarehouseId;
       setHeader({
         kind: v.kind, fromWarehouseId: fromOrTo ?? null, toWarehouseId: v.toWarehouseId ?? null, siteId: v.siteId ?? null, supplierId: v.supplierId ?? null,
         adjustment: v.adjustment ?? "diminuzione", reason: v.reason, note: v.note, ddtNumber: "", ddtDate: "", presetRef: v.documentRef || null,
       });
       setLines(v.lines.map((l) => ({ key: uuid(), productId: l.productId, quantity: l.quantity })));
-      reuseKey(correction.operationKey);
+      if (correction) reuseKey(correction.operationKey);
+      else renewKey();
+      if (preset?.review && v.lines.length > 0) setStep("review");
       return;
     }
     setHeader(emptyHeader(firstKind));
@@ -142,7 +174,7 @@ export function OperationDialog({
     renewKey();
   };
 
-  // Apertura comandata dall'esterno (correzione dalla coda): si caricano i dati della voce.
+  // Apertura comandata dall'esterno (correzione dalla coda, rabbocco, rientro): si caricano i dati.
   const wasOpen = useRef(false);
   useEffect(() => {
     if (controlledOpen && !wasOpen.current) startNew();
@@ -181,8 +213,8 @@ export function OperationDialog({
     return {
       kind: k,
       fromWarehouseId: fromList ? header.fromWarehouseId : null,
-      toWarehouseId: isRect ? null : toList ? header.toWarehouseId : null,
-      siteId: NEEDS_SITE.includes(k) ? header.siteId : null,
+      toWarehouseId: isRect || toSiteId ? null : toList ? header.toWarehouseId : null,
+      siteId: NEEDS_SITE.includes(k) ? header.siteId : toSiteId,
       supplierId: NEEDS_SUPPLIER.includes(k) ? header.supplierId : null,
       employeeId: null,
       adjustment: isRect ? header.adjustment : null,
@@ -198,7 +230,7 @@ export function OperationDialog({
     const problems: string[] = [];
     if (!k) return ["Non puoi registrare operazioni di magazzino."];
     if (fromList && !header.fromWarehouseId) problems.push(fromList.length ? "Scegli il magazzino di origine." : "Nessun magazzino di origine disponibile per questa operazione.");
-    if (toList && k !== "rettifica" && !header.toWarehouseId) problems.push(toList.length ? "Scegli il magazzino di destinazione." : "Nessun magazzino di destinazione disponibile per questa operazione.");
+    if (toList && k !== "rettifica" && !header.toWarehouseId) problems.push(toList.length || newSiteTargets.length ? "Scegli il magazzino di destinazione." : "Nessun magazzino di destinazione disponibile per questa operazione.");
     if (NEEDS_SITE.includes(k) && !header.siteId) problems.push("Scegli il cantiere.");
     if (NEEDS_SUPPLIER.includes(k) && !header.supplierId) problems.push("Scegli il fornitore.");
     if (k === "rettifica" && header.reason.trim().length < 3) problems.push("Scrivi il motivo della rettifica.");
@@ -233,6 +265,7 @@ export function OperationDialog({
       setOpen(false);
     } else if (res.ok) {
       setSavedNumber(res.value.number);
+      setSavedId(res.value.operationId);
       setStep("done");
     } else {
       setErrors([res.error]);
@@ -241,13 +274,14 @@ export function OperationDialog({
   };
 
   const kindLabel = header.kind ? STOCK_OPERATION_KIND[header.kind].label : "";
-  const whSelect = (id: string, label: string, list: typeof fromList, value: ID | null, onChange: (v: ID) => void) => (
+  const whSelect = (id: string, label: string, list: typeof fromList, value: ID | null, onChange: (v: ID) => void, siteTargets: typeof newSiteTargets = []) => (
     <Field label={label} htmlFor={id} required>
-      {list && list.length > 0 ? (
+      {(list && list.length > 0) || siteTargets.length > 0 ? (
         <Select value={value ?? undefined} onValueChange={onChange}>
           <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Scegli il magazzino" /></SelectTrigger>
           <SelectContent>
-            {list.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+            {list?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}{w.plate ? ` · ${w.plate}` : ""}</SelectItem>)}
+            {siteTargets.map((s) => <SelectItem key={s.id} value={`${SITE_PREFIX}${s.id}`}>Cantiere {s.name} (nuovo magazzino di cantiere)</SelectItem>)}
           </SelectContent>
         </Select>
       ) : (
@@ -279,6 +313,9 @@ export function OperationDialog({
               {lines.length} {lines.length === 1 ? "articolo" : "articoli"}. Lo trovi in Magazzino › Movimenti.
             </InlineNote>
             <DialogFooter>
+              {savedId && PRINTABLE.includes(header.kind) && (
+                <Button variant="outline" asChild><Link href={`/magazzino/operazioni/${savedId}/stampa`}><Printer /> Stampa foglio</Link></Button>
+              )}
               <Button variant="outline" asChild><Link href="/magazzino?tab=movimenti">Vai ai movimenti</Link></Button>
               <Button variant="outline" onClick={() => startNew()}>Nuova operazione</Button>
               <Button onClick={() => setOpen(false)}>Chiudi</Button>
@@ -302,12 +339,25 @@ export function OperationDialog({
               {header.reason && header.kind === "rettifica" && <div className="sm:col-span-2"><dt className="text-muted-foreground">Motivo</dt><dd>{header.reason}</dd></div>}
               {header.note && <div className="sm:col-span-2"><dt className="text-muted-foreground">Note</dt><dd>{header.note}</dd></div>}
             </dl>
+            {header.kind === "affidamento" && (
+              <div className="rounded-md border border-amber/40 bg-amber-soft/60 p-3 text-sm">
+                <p>
+                  Affidato a: <strong>{assignee ? employeeName(db, assignee) : "nessun responsabile"}</strong>
+                  {assignee && <> (responsabile di {whName(header.toWarehouseId)})</>}
+                </p>
+                <label className="mt-2 flex items-start gap-2">
+                  <Checkbox checked={confirmed} onCheckedChange={(c) => setConfirmed(c === true)} className="mt-0.5" aria-describedby="op-resp-hint" />
+                  <span>Confermo che il materiale è affidato a questa persona</span>
+                </label>
+                <p id="op-resp-hint" className="mt-1 text-xs text-muted-foreground">Da questo momento il materiale è a suo carico finché non viene usato, riportato o rettificato.</p>
+              </div>
+            )}
             <ul className="divide-y divide-border rounded-md border border-border">
               {lines.map((l) => {
                 const p = productOf(l.productId);
                 if (!p) return null;
                 const a = availability?.get(l.key);
-                const entryWh = header.kind === "rettifica" ? (header.adjustment === "aumento" ? header.fromWarehouseId : null) : toList ? header.toWarehouseId : null;
+                const entryWh = header.kind === "rettifica" ? (header.adjustment === "aumento" ? header.fromWarehouseId : null) : toList && !toSiteId ? header.toWarehouseId : null;
                 return (
                   <li key={l.key} className="flex flex-col gap-0.5 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
                     <span className="min-w-0 truncate font-medium">{p.name}</span>
@@ -322,7 +372,7 @@ export function OperationDialog({
             </ul>
             <DialogFooter>
               <Button variant="outline" onClick={() => setStep("edit")} disabled={pending}>Modifica</Button>
-              <Button onClick={() => void confirm()} disabled={pending}>{pending ? "Invio…" : "Conferma"}</Button>
+              <Button onClick={() => void confirm()} disabled={pending || (header.kind === "affidamento" && (!confirmed || !assignee))}>{pending ? "Invio…" : "Conferma"}</Button>
             </DialogFooter>
           </div>
         ) : (
@@ -344,7 +394,7 @@ export function OperationDialog({
                 </Select>
               </Field>
               {fromList && whSelect("op-from", header.kind === "rettifica" ? "Magazzino" : "Da", fromList, header.fromWarehouseId, (v) => setHeader((h) => ({ ...h, fromWarehouseId: v, toWarehouseId: h.kind === "trasferimento" && h.toWarehouseId === v ? null : h.toWarehouseId })))}
-              {toList && header.kind !== "rettifica" && whSelect("op-to", "A", toList, header.toWarehouseId, (v) => setHeader((h) => ({ ...h, toWarehouseId: v })))}
+              {toList && header.kind !== "rettifica" && whSelect("op-to", "A", toList, header.toWarehouseId, (v) => setHeader((h) => ({ ...h, toWarehouseId: v })), newSiteTargets)}
               {header.kind === "rettifica" && (
                 <Field label="Verso" htmlFor="op-adj" required>
                   <Select value={header.adjustment} onValueChange={(v) => setHeader((h) => ({ ...h, adjustment: v as Adjustment }))}>

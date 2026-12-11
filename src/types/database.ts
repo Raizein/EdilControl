@@ -2585,6 +2585,77 @@ export type Database = {
           },
         ];
       };
+      stock_counts: {
+        Row: {
+          id: string;
+          organization_id: string;
+          number: string;
+          warehouse_id: string;
+          employee_id: string | null;
+          user_id: string | null;
+          count_key: string;
+          lines: Json;
+          occurred_at: string;
+          client_recorded_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          number: string;
+          warehouse_id: string;
+          employee_id?: string | null;
+          user_id?: string | null;
+          count_key: string;
+          lines: Json;
+          occurred_at?: string;
+          client_recorded_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          number?: string;
+          warehouse_id?: string;
+          employee_id?: string | null;
+          user_id?: string | null;
+          count_key?: string;
+          lines?: Json;
+          occurred_at?: string;
+          client_recorded_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "stock_counts_employee_id_same_org";
+            columns: ["organization_id", "employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "stock_counts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_counts_user_id_same_org";
+            columns: ["organization_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "stock_counts_warehouse_id_same_org";
+            columns: ["organization_id", "warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
       stock_movements: {
         Row: {
           id: string;
@@ -2786,6 +2857,8 @@ export type Database = {
           occurred_at: string;
           client_recorded_at: string | null;
           created_at: string;
+          count_id: string | null;
+          adjustment_reason: string | null;
         };
         Insert: {
           id?: string;
@@ -2806,6 +2879,8 @@ export type Database = {
           occurred_at?: string;
           client_recorded_at?: string | null;
           created_at?: string;
+          count_id?: string | null;
+          adjustment_reason?: string | null;
         };
         Update: {
           id?: string;
@@ -2826,8 +2901,17 @@ export type Database = {
           occurred_at?: string;
           client_recorded_at?: string | null;
           created_at?: string;
+          count_id?: string | null;
+          adjustment_reason?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "stock_operations_count_id_same_org";
+            columns: ["organization_id", "count_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_counts";
+            referencedColumns: ["organization_id", "id"];
+          },
           {
             foreignKeyName: "stock_operations_employee_id_same_org";
             columns: ["organization_id", "employee_id"];
@@ -3124,6 +3208,10 @@ export type Database = {
       receive_purchase_order: {
         Args: { p_order: string; p_warehouse: string; p_ddt: string; p_lines: Json; p_note: string; p_operation_key: string };
         Returns: number;
+      };
+      register_stock_count: {
+        Args: { p_count: Json };
+        Returns: Json;
       };
       register_stock_movement: {
         Args: { p_movement: Json };

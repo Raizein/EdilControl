@@ -11,6 +11,9 @@ import type { ManualMovementInput } from "@/lib/validation/schemas";
 import type { Action } from "@/lib/domain/core";
 import { importInitialInventory } from "@/features/inventory/import-csv";
 import { createProductCategory } from "@/features/inventory/categories";
+import { registerStockCount } from "@/features/inventory/temporary";
+import { closeWarehouse, createWarehouse, setWarehouseResponsible } from "@/features/inventory/warehouses";
+import { stockCountPayload, warehousePayload } from "@/store/remote-commands";
 
 const db = createDemoDatabase(new Date("2026-12-10T08:00:00Z"));
 const product = db.products.find((p) => p.active)!;
@@ -125,7 +128,7 @@ describe("Payload delle scritture verso Supabase", () => {
   });
 
   it("lista bianca: solo magazzino, ubicazioni e rapportino", () => {
-    expect(REMOTE_COMMANDS.size).toBe(13);
+    expect(REMOTE_COMMANDS.size).toBe(17);
     for (const a of [createProduct, updateProduct, registerManualMovement, registerConsumption, saveReportDraft, submitReport] as Action<never, unknown>[]) {
       expect(remoteCommandFor(a)).not.toBeNull();
     }
@@ -168,10 +171,10 @@ describe("Comandi della coda offline", () => {
     return { input, local: { db: local.db, value: local.value }, before: db, user: qAdmin };
   };
 
-  it("in coda: consumo, movimento manuale, operazione, salvataggio e invio del rapportino; il resto solo online", () => {
+  it("in coda: consumo, movimento manuale, operazione, conta, salvataggio e invio del rapportino; il resto solo online", () => {
     const queued = [...REMOTE_COMMANDS.values()].filter((c) => c.queue).map((c) => c.name).sort();
-    expect(queued).toEqual(["reports.save", "reports.submit", "stock.consumption", "stock.manual", "stock.operation"]);
-    expect(Object.keys(QUEUED_COMMANDS).sort()).toEqual(["register_stock_movement", "register_stock_operation", "save_daily_report", "submit_daily_report"]);
+    expect(queued).toEqual(["reports.save", "reports.submit", "stock.consumption", "stock.count", "stock.manual", "stock.operation"]);
+    expect(Object.keys(QUEUED_COMMANDS).sort()).toEqual(["register_stock_count", "register_stock_movement", "register_stock_operation", "save_daily_report", "submit_daily_report"]);
   });
 
   it("consumo: register_stock_movement con la stessa chiave e l'ora di registrazione del telefono, senza costi né autore", () => {
@@ -193,5 +196,36 @@ describe("Comandi della coda offline", () => {
     const cmd = remoteCommandFor(submitReport)!;
     const call = cmd.queue!.build({ input: { id: draft.id }, local: { db: db, value: { movements: 0, corrections: 0 } }, before: db, user: qAdmin, operationKey: "k-1", clientRecordedAt: "2026-12-10T06:45:00.000Z" });
     expect(call).toMatchObject({ command: "submit_daily_report", payload: { report_id: draft.id, operation_key: "k-1" }, group: draft.id, area: "rapportini" });
+  });
+
+  it("conta di fine giornata: register_stock_count in coda, con la chiave del modulo e senza autore né costi", () => {
+    const key = "8d6a2f1e-1b2c-4d3e-8f4a-5b6c7d8e9f00";
+    const furgone = db.warehouses.find((w) => w.kind === "furgone")!;
+    const product = db.products[0];
+    const input = { values: { warehouseId: furgone.id, lines: [{ productId: product.id, expected: 0, counted: 0, reason: "ammanco" as const }] }, countKey: key };
+    const cmd = remoteCommandFor(registerStockCount)!;
+    expect(cmd.name).toBe("stock.count");
+    expect(cmd.queue!.key(input)).toBe(key);
+    const call = cmd.queue!.build({ ...ctxFor(registerStockCount, input), operationKey: key, clientRecordedAt: "2026-12-11T17:30:00.000Z" });
+    expect(call.command).toBe("register_stock_count");
+    // Nessuna differenza: il motivo non si invia.
+    expect(call.payload).toEqual({
+      count_key: key, warehouse_id: furgone.id, client_recorded_at: "2026-12-11T17:30:00.000Z",
+      lines: [{ product_id: product.id, expected: 0, counted: 0, reason: null }],
+    });
+    expect(call.summary).toMatch(/Conta di fine giornata · .* · 1 articoli, nessuna differenza/);
+    expect(stockCountPayload({ warehouseId: "w", lines: [{ productId: "x", expected: 5, counted: 3, reason: "rotto" }] }, "k").lines).toEqual([{ product_id: "x", expected: 5, counted: 3, reason: "rotto" }]);
+  });
+
+  it("anagrafica dei magazzini temporanei: solo online, payload di create_warehouse", () => {
+    for (const a of [createWarehouse, closeWarehouse, setWarehouseResponsible] as Action<never, unknown>[]) {
+      const cmd = remoteCommandFor(a);
+      expect(cmd).not.toBeNull();
+      expect(cmd!.queue).toBeUndefined();
+    }
+    expect(warehousePayload({ name: " Furgone AB123CD ", code: "fur-02", address: "", kind: "furgone", responsibleEmployeeId: "e1", plate: "AB123CD", siteId: "s1", equipmentId: "q1" })).toEqual({
+      name: "Furgone AB123CD", code: "FUR-02", address: "", kind: "furgone", responsible_employee_id: "e1", plate: "AB123CD", site_id: "s1", equipment_id: "q1",
+    });
+    expect(warehousePayload({ name: "Squadra", code: "SQ-01", address: "", kind: "squadra", responsibleEmployeeId: "e1", plate: "X", siteId: null, equipmentId: "q1" })).toMatchObject({ plate: null, equipment_id: null });
   });
 });

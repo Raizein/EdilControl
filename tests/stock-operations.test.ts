@@ -8,7 +8,7 @@ import { registerStockOperation } from "@/features/inventory/operations";
 import { closeWarehouse, createLocation, createWarehouse, setProductLocation, setWarehouseResponsible } from "@/features/inventory/warehouses";
 import { registerManualMovement } from "@/features/inventory/service";
 import type { StockOperationInput, WarehouseInput } from "@/lib/validation/schemas";
-import { EMP, SITE, SUP, USER, WH, demoId, TABLE, p } from "@/lib/seed/ids";
+import { EMP, EQ_FURGONE, SITE, SUP, USER, WH, demoId, TABLE, p } from "@/lib/seed/ids";
 
 const NOW = new Date("2026-12-03T10:00:00");
 
@@ -313,7 +313,11 @@ describe("Magazzini e ubicazioni", () => {
 
   it("creazione: regole per tipo", () => {
     const base = { name: "Nuovo", address: "", responsibleEmployeeId: null, plate: null, siteId: null, equipmentId: null };
-    const fur = h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, plate: "ab 123 cd" });
+    // Un nuovo furgone nasce da un veicolo libero e ha la targa: si libera il veicolo del furgone demo (vuoto).
+    expect(error(h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, plate: "ab 123 cd" }))).toMatch(/mezzo/);
+    expect(error(h.run(closeWarehouse, { id: WH.furgone }))).toBe("");
+    expect(error(h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, equipmentId: EQ_FURGONE }))).toMatch(/targa/);
+    const fur = h.run(createWarehouse, { ...base, kind: "furgone", code: "FUR-02", responsibleEmployeeId: EMP.paolo, plate: "ab 123 cd", equipmentId: EQ_FURGONE });
     expect(error(fur)).toBe("");
     expect(fur.ok && h.db.warehouses.find((w) => w.id === fur.value)).toMatchObject({ plate: "AB123CD", isMain: false, active: true, kind: "furgone" });
     expect(error(h.run(createWarehouse, { ...base, name: "Senza responsabile", kind: "squadra", code: "SQ-1" }))).toMatch(/responsabile/);

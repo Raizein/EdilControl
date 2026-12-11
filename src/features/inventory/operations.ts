@@ -6,6 +6,7 @@ import { parseInput } from "@/lib/domain/parse";
 import { canAccessSite, stockOperationPermission } from "@/lib/permissions";
 import { STOCK_OPERATION_KIND } from "@/config/labels";
 import { availabilityOf, knownEmployee } from "@/lib/domain/people";
+import { ensureSiteWarehouse } from "./temporary";
 
 /**
  * Operazioni di magazzino (testata + righe). Ogni riga diventa un movimento del tipo previsto per l'operazione;
@@ -125,6 +126,24 @@ export const registerStockOperation: Action<{ values: StockOperationInput; opera
   { values, operationKey },
   ctx,
 ) =>
+  guard(() => {
+    const parsed = parseInput(stockOperationSchema, values);
+    assertCan(ctx.user, stockOperationPermission(parsed.kind));
+    // Magazzino di cantiere: se manca per un affidamento (o un consumo) indicato col solo cantiere, lo crea il
+    // sistema, come `_site_warehouse` sul server. Il server riceve comunque il solo cantiere.
+    const autoSite =
+      parsed.siteId && ((parsed.kind === "affidamento" && !parsed.toWarehouseId) || (parsed.kind === "consumo" && !parsed.fromWarehouseId));
+    if (!autoSite) return registerOperation(db, { values: parsed, operationKey }, ctx);
+    const site = ensureSiteWarehouse(db, parsed.siteId!, ctx);
+    const resolved: StockOperationInput =
+      parsed.kind === "affidamento" ? { ...parsed, toWarehouseId: site.id, siteId: parsed.siteId } : { ...parsed, fromWarehouseId: site.id };
+    const res = registerOperation(site.db, { values: resolved, operationKey }, ctx);
+    // Operazione non registrata (errore o duplicato): il magazzino creato non resta.
+    if (!res.ok || res.value.duplicate) return res.ok ? ok(db, res.value, { duplicate: res.value.duplicate }) : res;
+    return res;
+  });
+
+const registerOperation: Action<{ values: StockOperationInput; operationKey: string }, StockOperationResult> = (db, { values, operationKey }, ctx) =>
   guard(() => {
     const v = parseInput(stockOperationSchema, values);
     assertCan(ctx.user, stockOperationPermission(v.kind));
@@ -269,6 +288,8 @@ export const registerStockOperation: Action<{ values: StockOperationInput; opera
       operationKey: headerKey,
       occurredAt: iso(ctx.now),
       createdAt: iso(ctx.now),
+      countId: null,
+      adjustmentReason: null,
     };
     const movementType = STOCK_OPERATION_KIND[v.kind].movement;
     // Righe ordinate per articolo, numerate da 1: stesso ordine e stesse chiavi del server.

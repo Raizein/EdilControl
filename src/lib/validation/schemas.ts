@@ -220,6 +220,23 @@ export const stockOperationSchema = z.object({
 });
 export type StockOperationInput = z.infer<typeof stockOperationSchema>;
 
+/** Conta di fine giornata di un magazzino temporaneo: per ogni articolo giacenza vista e quantità contata. */
+export const stockCountSchema = z.object({
+  warehouseId: req("Magazzino"),
+  lines: z
+    .array(
+      z.object({
+        productId: req("Articolo"),
+        expected: nonNegative("Giacenza"),
+        counted: nonNegative("Quantità contata"),
+        reason: z.enum(["ammanco", "rotto", "smarrito", "eccedenza"]).nullable(),
+      }),
+    )
+    .min(1, "Conta almeno un articolo")
+    .max(200, "Puoi contare al massimo 200 articoli alla volta"),
+});
+export type StockCountInput = z.infer<typeof stockCountSchema>;
+
 export const consumptionSchema = z.object({
   siteId: req("Cantiere"),
   warehouseId: req("Magazzino"),

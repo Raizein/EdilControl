@@ -770,12 +770,98 @@ select count(*) from product_categories;                                        
 3. In modalità aereo un consumo a due righe va in coda («In attesa di invio») e alla ripresa della rete diventa un solo MOV.
 4. La pagina dell'inventario iniziale non è nel menu. Aperta a mano, risponde che serve il permesso.
 
+## 12. Migrazione 0016: magazzini temporanei (furgoni, squadre, cantieri)
+
+`20261210000016_magazzini_temporanei.sql` si applica a mano dal SQL Editor, in un solo Run. Aggiunge solo strutture nuove e non modifica i dati esistenti:
+- la tabella `stock_counts` (conte di fine giornata), immutabile come il registro;
+- le colonne facoltative `stock_operations.count_id` e `stock_operations.adjustment_reason` (ammanco, rotto, smarrito, eccedenza);
+- il trigger `warehouses_01_new_van`, che agisce solo sugli **inserimenti**: un nuovo furgone richiede targa e mezzo, mentre i furgoni esistenti non vengono toccati;
+- l'RPC `register_stock_count`;
+- `set_warehouse_responsible` ricreata: cambia solo il testo dell'audit, che ora contiene i nomi («Responsabile di X: A → B»).
+
+Verifica nel SQL Editor:
+
+```sql
+select has_function_privilege('anon', 'public.register_stock_count(jsonb)', 'execute');            -- false
+select has_function_privilege('authenticated', 'public.register_stock_count(jsonb)', 'execute');   -- true
+select has_function_privilege('anon', 'public.set_warehouse_responsible(uuid,uuid)', 'execute');   -- false
+select has_function_privilege('authenticated', 'public._count_qty(text,text)', 'execute');         -- false
+select count(*) from stock_counts;                                                                 -- 0
+select count(*) from stock_operations where count_id is not null or adjustment_reason is not null; -- 0
+```
+
+### Mezzo da usare per il furgone di prova
+
+Nel seed c'è **un solo mezzo della categoria Veicoli**, `FUR-01 Furgone cassonato 35 q`, ed è già collegato al furgone del seed `FUR-01` (targa `XX000EC`), il cui responsabile è già Giuseppe. Un mezzo può essere collegato a un solo magazzino aperto, quindi **non c'è un veicolo libero** per creare un furgone nuovo.
+
+Con Supabase la scheda *Mezzi* non salva ancora («Disponibile a breve»). Il veicolo di prova va quindi creato dal SQL Editor, con dati inventati:
+
+```sql
+insert into public.equipment (organization_id, code, name, category, status, notes)
+values ('de000000-0012-4000-8000-000000000001', 'FUR-02', 'Furgone di prova', 'veicoli', 'disponibile',
+        'Mezzo inventato per il collaudo dei magazzini temporanei.')
+on conflict (organization_id, code) do nothing;
+```
+
+In alternativa si può fare la prova sul furgone `FUR-01` del seed, che ha già Giuseppe come responsabile. In quel caso si saltano i passi 1–2 qui sotto.
+
+### Prova a mano su Vercel
+
+**Come titolare:**
+1. Magazzino › *Furgoni e squadre* › *Nuovo* › Furgone:
+   - mezzo `FUR-02 Furgone di prova`, targa `ZZ999EC` (inventata);
+   - responsabile **Giuseppe Esposito**, codice proposto;
+   - *Crea*: si apre la scheda del furgone, vuota.
+2. Prima di questo, prova *Crea* senza targa: compare l'errore «Furgone: indica la targa.» e non viene creato nulla. Anche il server rifiuta un nuovo furgone senza targa o senza mezzo.
+3. *Affida*: dal Magazzino centrale aggiungi due articoli, per esempio 10 sacchi di un articolo e 5 pezzi di un altro.
+   - Nel passo *Controlla* compare «Affidato a: Giuseppe Esposito (responsabile di …)».
+   - *Conferma* resta disabilitato finché non spunti la casella.
+   - Conferma, poi *Stampa foglio*: un A4 con numero MOV, da → a, targa, responsabile, righe, firme e «Documento interno, non è un DDT». Prova *Salva come PDF*.
+4. *Cambia responsabile*: scegli un'altra persona e poi rimetti Giuseppe. Nello storico compaiono i due cambi con i nomi e non c'è nessun movimento nuovo.
+
+**Come operaio Giuseppe** (telefono, 375 px):
+1. Nella home compare la scheda «Materiale affidato a te» con il furgone `FUR-02`.
+2. Aprila: vedi la giacenza (10 e 5) e lo storico dell'affidamento.
+3. *Consumo*: scarica 7 sacchi sul cantiere Villa Rossi e conferma. La giacenza diventa 3.
+4. In modalità aereo, ripeti un consumo di 1: va in coda («In attesa di invio»). Alla ripresa della rete diventa un MOV.
+5. *Conta di fine giornata*:
+   - inserisci un numero diverso dal residuo per un articolo, per esempio 1 in meno;
+   - il motivo diventa obbligatorio: scegli «Ammanco»;
+   - *Controlla* mostra il responsabile; conferma.
+   - Compare «Conta CONTA-… registrata» e, nello storico, una rettifica con motivo «Ammanco».
+6. Il furgone di un altro e i magazzini fissi non compaiono, senza errori.
+
+**Come titolare, dopo la conta:**
+1. Nella scheda del furgone compaiono la conta e la rettifica con il motivo.
+2. In *Furgoni e squadre* › «Ammanchi e rettifiche per responsabile», Giuseppe ha l'ammanco nel periodo corrente. Il capocantiere e l'operaio non vedono questa sezione.
+3. *Rabbocca*: dal Magazzino centrale imposta «deve avere» 10 sull'articolo con residuo. L'anteprima mostra la differenza; al *Controlla* l'operazione è una sola, con la nota «Rabbocco».
+4. *Chiudi*: con materiale dentro, il dialog elenca gli articoli e propone *Fai il rientro di tutto*.
+   - Esegui il rientro, controlla e conferma.
+   - Riapri *Chiudi*: ora il furgone si chiude e sparisce dall'elenco, salvo con «Mostra chiusi».
+5. *Affida* a un cantiere senza magazzino («Cantiere X – nuovo magazzino di cantiere»): il server crea il magazzino `CANT-…` una sola volta. Un secondo affidamento allo stesso cantiere va nello stesso magazzino.
+
+**Come capocantiere Luca:**
+1. *Furgoni e squadre* elenca solo i magazzini temporanei dei suoi cantieri. Il furgone di Giuseppe non c'è e non ci sono errori.
+2. Non ha *Nuovo*, *Affida*, *Cambia responsabile* né *Chiudi*. Il *Rientro* c'è solo sui magazzini dei suoi cantieri.
+3. Aprendo a mano l'indirizzo della scheda del furgone di Giuseppe compare «magazzino non trovato», senza errori né dati.
+
+Verifica dal SQL Editor dopo la prova:
+
+```sql
+select c.number, w.code, e.first_name || ' ' || e.last_name as responsabile, jsonb_array_length(c.lines) as righe
+  from stock_counts c join warehouses w on w.id = c.warehouse_id join employees e on e.id = c.employee_id;
+select o.number, o.kind, o.adjustment_reason, o.employee_id, o.document_ref
+  from stock_operations o where o.count_id is not null;
+select summary from audit_logs where action = 'magazzino.responsabile' order by id desc limit 3;
+```
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi
-  pronti, senza schermata), operazioni e movimenti di magazzino, consumi, ricevimento degli ordini,
-  consegna delle richieste, bozza e invio del rapportino. Tutto il resto risponde «Disponibile a breve».
-  Senza rete vanno in coda solo consumi, movimenti e operazioni di magazzino e il rapportino; articoli,
+  pronti, senza schermata), operazioni e movimenti di magazzino, magazzini temporanei (creazione,
+  responsabile, chiusura) e conte, consumi, ricevimento degli ordini, consegna delle richieste, bozza e
+  invio del rapportino. Tutto il resto (compresi i Mezzi) risponde «Disponibile a breve».
+  Senza rete vanno in coda solo consumi, movimenti, operazioni di magazzino, conte e il rapportino; articoli,
   ricevimenti e consegne richiedono la connessione.
 - **Niente apertura offline**: senza service worker l'app non si apre in modalità aereo; la coda parte se la
   pagina era già aperta o alla riapertura con la rete.
