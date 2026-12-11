@@ -34,6 +34,7 @@ const RPC_FUNCTIONS = [
   "set_product_location",
   "create_product_category",
   "import_initial_inventory",
+  "register_stock_count",
   "product_costs",
   "movement_costs",
   "employee_costs",

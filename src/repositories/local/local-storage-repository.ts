@@ -32,6 +32,7 @@ const storedSchema = z
     productCategories: collection,
     movements: collection,
     stockOperations: collection,
+    stockCounts: collection,
     materialRequests: collection,
     suppliers: collection,
     purchaseOrders: collection,
@@ -86,6 +87,16 @@ const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string,
     products: arrayOr(db.products).map((raw) => {
       const pr = raw as Record<string, unknown>;
       return { ...pr, categoryId: pr.categoryId ?? null, subcategoryId: pr.subcategoryId ?? null };
+    }),
+  }),
+  // v4 → v5: conte di fine giornata; le operazioni esistenti non nascono da una conta.
+  4: (db) => ({
+    ...db,
+    schemaVersion: 5,
+    stockCounts: arrayOr(db.stockCounts),
+    stockOperations: arrayOr(db.stockOperations).map((raw) => {
+      const o = raw as Record<string, unknown>;
+      return { ...o, countId: o.countId ?? null, adjustmentReason: o.adjustmentReason ?? null };
     }),
   }),
 };

@@ -15,9 +15,10 @@ import type { DemoDatabase, DemoUser, ID } from "@/types/domain";
 import type { StockOperationResult as StockOperationResultT } from "@/features/inventory/operations";
 import type { Action } from "@/lib/domain/core";
 import type { ReadTable } from "@/repositories/supabase/mappers";
-import type { ManualMovementInput, StockOperationInput } from "@/lib/validation/schemas";
+import type { ManualMovementInput, StockCountInput, StockOperationInput, WarehouseInput } from "@/lib/validation/schemas";
 import { createProduct, updateProduct, registerConsumption, registerManualMovement } from "@/features/inventory/service";
-import { createLocation, setProductLocation } from "@/features/inventory/warehouses";
+import { closeWarehouse, createLocation, createWarehouse, setProductLocation, setWarehouseResponsible } from "@/features/inventory/warehouses";
+import { registerStockCount, type StockCountResult } from "@/features/inventory/temporary";
 import { registerStockOperation } from "@/features/inventory/operations";
 import { createProductCategory } from "@/features/inventory/categories";
 import { importInitialInventory, importPayload, type InitialInventoryResult } from "@/features/inventory/import-csv";
@@ -266,6 +267,48 @@ const locationCreate: CommandFor<typeof createLocation> = {
   },
 };
 
+/** Payload di `create_warehouse`: codice in maiuscolo, targa normalizzata dal server (come plateSchema). */
+export function warehousePayload(v: WarehouseInput): Record<string, unknown> {
+  return {
+    name: v.name.trim(),
+    code: v.code.trim().toUpperCase(),
+    address: v.address.trim(),
+    kind: v.kind,
+    responsible_employee_id: orNull(v.responsibleEmployeeId),
+    plate: v.kind === "furgone" ? orNull(v.plate) : null,
+    site_id: v.kind === "principale" || v.kind === "deposito" ? null : orNull(v.siteId),
+    equipment_id: v.kind === "furgone" ? orNull(v.equipmentId) : null,
+  };
+}
+
+/** Anagrafica dei magazzini: online (operazioni del titolare, non in coda), come le ubicazioni. */
+const warehouseCreate: CommandFor<typeof createWarehouse> = {
+  name: "warehouses.create",
+  reload: ["warehouses"],
+  async send(w, { input, local }) {
+    const id = await w.rpc("create_warehouse", { p_warehouse: warehousePayload(input) });
+    return { value: typeof id === "string" ? id : local.value };
+  },
+};
+
+const warehouseClose: CommandFor<typeof closeWarehouse> = {
+  name: "warehouses.close",
+  reload: ["warehouses"],
+  async send(w, { input }) {
+    const already = await w.rpc("close_warehouse", { p_warehouse: input.id });
+    return { value: { duplicate: already === true }, duplicate: already === true };
+  },
+};
+
+const warehouseResponsible: CommandFor<typeof setWarehouseResponsible> = {
+  name: "warehouses.responsible",
+  reload: ["warehouses", "audit_logs"],
+  async send(w, { input }) {
+    await w.rpc("set_warehouse_responsible", { p_warehouse: input.id, p_employee: orNull(input.employeeId) });
+    return { value: undefined };
+  },
+};
+
 const productLocationSet: CommandFor<typeof setProductLocation> = {
   name: "locations.product",
   reload: ["product_locations"],
@@ -344,6 +387,42 @@ const stockOperation = queued<{ values: StockOperationInput; operationKey: strin
   value: ({ local }, res) => {
     const data = (res?.data ?? null) as { id?: string; number?: string; duplicate?: boolean } | null;
     return data?.id ? { operationId: data.id, number: data.number ?? local.value.number, duplicate: data.duplicate === true } : { ...local.value, duplicate: false };
+  },
+});
+
+/** Conta di fine giornata: payload di `register_stock_count` (chiave conta:{uuid} aggiunta dal server). */
+export function stockCountPayload(v: StockCountInput, countKey: string): Record<string, unknown> {
+  return {
+    count_key: countKey,
+    warehouse_id: v.warehouseId,
+    lines: v.lines.map((l) => ({ product_id: l.productId, expected: l.expected, counted: l.counted, reason: l.counted !== l.expected ? l.reason : null })),
+  };
+}
+
+const stockCount = queued<{ values: StockCountInput; countKey: string }, StockCountResult>("stock.count", ["stock_operations", "stock_counts"], {
+  key: (input) => input.countKey,
+  build: ({ input, before, clientRecordedAt }) => {
+    const v = input.values;
+    const wh = before.warehouses.find((x) => x.id === v.warehouseId)?.name ?? "Magazzino";
+    const diffs = v.lines.filter((l) => l.counted !== l.expected).length;
+    return {
+      command: "register_stock_count",
+      payload: withRecordedAt(stockCountPayload(v, input.countKey), clientRecordedAt),
+      summary: `Conta di fine giornata · ${wh} · ${v.lines.length} articoli, ${diffs === 0 ? "nessuna differenza" : `${diffs} ${diffs === 1 ? "differenza" : "differenze"}`}`,
+      area: "magazzino",
+      group: null,
+    };
+  },
+  value: ({ local }, res) => {
+    const data = (res?.data ?? null) as { id?: string; number?: string; duplicate?: boolean; differences?: number; operations?: { id: string; number: string; reason: string }[] } | null;
+    if (!data?.id) return { ...local.value, duplicate: false };
+    return {
+      countId: data.id,
+      number: data.number ?? local.value.number,
+      duplicate: data.duplicate === true,
+      differences: Number(data.differences ?? local.value.differences) || 0,
+      operations: (data.operations ?? []).map((o) => ({ id: o.id, number: o.number, reason: o.reason as StockCountResult["operations"][number]["reason"] })),
+    };
   },
 });
 
@@ -472,6 +551,10 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [createProduct, productCreate],
   [updateProduct, productUpdate],
   [createLocation, locationCreate],
+  [createWarehouse, warehouseCreate],
+  [closeWarehouse, warehouseClose],
+  [setWarehouseResponsible, warehouseResponsible],
+  [registerStockCount, stockCount],
   [setProductLocation, productLocationSet],
   [createProductCategory, categoryCreate],
   [importInitialInventory, inventoryImport],

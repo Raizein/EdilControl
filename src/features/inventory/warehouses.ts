@@ -62,6 +62,9 @@ export const createWarehouse: Action<WarehouseInput, ID> = (db, input, ctx) =>
       if (linked) throw new DomainError(`${eq.name} è già collegato a ${linked.name}.`);
     }
     if (v.plate && db.warehouses.some((w) => w.active && w.plate === v.plate)) throw new DomainError(`La targa ${v.plate} è già usata da un altro furgone.`);
+    // Un nuovo furgone nasce da un mezzo della categoria Veicoli e ha sempre la targa (come guard_new_van).
+    if (v.kind === "furgone" && !v.equipmentId) throw new DomainError("Furgone: scegli il mezzo dall'elenco dei veicoli.");
+    if (v.kind === "furgone" && !v.plate) throw new DomainError("Furgone: indica la targa.");
 
     // Cantiere: obbligatorio per il magazzino di cantiere (uno solo aperto per cantiere), facoltativo per furgone e squadra.
     if (permanent && v.siteId) throw new DomainError("Un magazzino fisso non è legato a un cantiere.");
@@ -126,7 +129,13 @@ export const setWarehouseResponsible: Action<{ id: ID; employeeId: ID | null }> 
     if (employeeId) assertActiveEmployee(db, employeeId);
     if (w.responsibleEmployeeId === employeeId) return ok(db, undefined);
     let next: DemoDatabase = { ...db, warehouses: replaceById(db.warehouses, { ...w, responsibleEmployeeId: employeeId }) };
-    next = addAudit(next, ctx, { action: "magazzino.responsabile", entityType: "warehouse", entityId: w.id, summary: `Cambiato il responsabile di ${w.name}` });
+    const nameOf = (eid: ID | null) => (eid ? (knownEmployee(db, eid)?.name ?? "—") : "nessuno");
+    next = addAudit(next, ctx, {
+      action: "magazzino.responsabile",
+      entityType: "warehouse",
+      entityId: w.id,
+      summary: `Responsabile di ${w.name}: ${nameOf(w.responsibleEmployeeId)} → ${nameOf(employeeId)}`,
+    });
     return ok(next, undefined);
   });
 

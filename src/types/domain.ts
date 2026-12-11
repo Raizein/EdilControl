@@ -551,6 +551,40 @@ export interface StockOperation {
   operationKey: string;
   occurredAt: ISODateTime;
   createdAt: ISODateTime;
+  /** Conta di fine giornata da cui nasce la rettifica (null per le altre operazioni). */
+  countId: ID | null;
+  /** Motivo strutturato della rettifica da conta. */
+  adjustmentReason: AdjustmentReason | null;
+}
+
+/** Motivo di una differenza di conta: in calo ammanco, rotto, smarrito; in aumento eccedenza. */
+export type AdjustmentReason = "ammanco" | "rotto" | "smarrito" | "eccedenza";
+
+export interface StockCountLine {
+  productId: ID;
+  /** Giacenza vista all'inizio della conta. */
+  expected: number;
+  counted: number;
+  /** Solo se counted ≠ expected. */
+  reason: AdjustmentReason | null;
+}
+
+/**
+ * Conta di fine giornata di un magazzino temporaneo (registro immutabile). Le differenze diventano rettifiche
+ * (una per motivo) collegate con `StockOperation.countId`; una conta senza differenze resta solo qui.
+ */
+export interface StockCount {
+  id: ID;
+  /** CONTA-2026-001 */
+  number: string;
+  warehouseId: ID;
+  /** Responsabile del magazzino al momento della conta. */
+  employeeId: ID | null;
+  userId: ID;
+  countKey: string;
+  lines: StockCountLine[];
+  occurredAt: ISODateTime;
+  createdAt: ISODateTime;
 }
 
 // ---------------------------------------------------------------------------
@@ -870,6 +904,7 @@ export interface DemoDatabase {
   movements: StockMovement[];
   /** Testate delle operazioni di magazzino (dalla versione 3). */
   stockOperations: StockOperation[];
+  stockCounts: StockCount[];
   materialRequests: MaterialRequest[];
   suppliers: Supplier[];
   purchaseOrders: PurchaseOrder[];

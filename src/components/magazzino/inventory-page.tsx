@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeftRight, ClipboardPlus, FileUp, PackageMinus, PackagePlus, Plus, Scale, Truck } from "lucide-react";
+import { ArrowLeftRight, ClipboardPlus, FileUp, PackageMinus, PackagePlus, Plus, Scale, Truck, Warehouse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -79,6 +79,7 @@ export function InventoryPage() {
           manage ? (
             <>
               <OperationDialog trigger={<Button><ArrowLeftRight /> Registra operazione</Button>} />
+              <Button asChild variant="outline"><Link href="/magazzino/furgoni"><Warehouse /> Furgoni e squadre</Link></Button>
               <MoreActions showLabel label="Altre azioni di magazzino">
                 <OperationDialog defaultKind="acquisto" title="Carico merce" trigger={<DropdownMenuItem onSelect={keepMenu}><PackagePlus /> Carico merce</DropdownMenuItem>} />
                 {warehouses > 1 && (
@@ -101,6 +102,7 @@ export function InventoryPage() {
             <>
               {unload && <ConsumptionDialog trigger={<Button><PackageMinus /> Registra consumo</Button>} />}
               {operationKinds.length > 0 && <OperationDialog trigger={<Button variant="outline"><ArrowLeftRight /> Operazione</Button>} />}
+              <Button asChild variant="outline"><Link href="/magazzino/furgoni"><Warehouse /> Furgoni e squadre</Link></Button>
               {request && (
                 <Button asChild variant="outline">
                   <Link href="/richieste/nuova"><ClipboardPlus /> Richiedi materiale</Link>

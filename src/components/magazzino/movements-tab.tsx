@@ -3,7 +3,7 @@
 import { PendingOperations } from "@/components/outbox/pending-operations";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Download, Info } from "lucide-react";
+import { ChevronDown, Download, Info, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ALL, FilterBar, FilterSelect, SearchInput } from "@/components/shared/filters";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -216,6 +216,13 @@ export function MovementsTab() {
                 {open && (
                   <ul className="divide-y divide-border border-t border-border bg-muted/20">
                     {g.movements.map((m) => <li key={m.id}><MovementLine m={m} view={view} productOf={productOf} /></li>)}
+                    {(op.kind === "affidamento" || op.kind === "rientro") && (
+                      <li className="px-4 py-1.5 pl-9">
+                        <Button asChild variant="ghost" size="sm">
+                          <Link href={`/magazzino/operazioni/${op.id}/stampa`}><Printer /> Stampa foglio {op.kind === "rientro" ? "di rientro" : "di affidamento"}</Link>
+                        </Button>
+                      </li>
+                    )}
                   </ul>
                 )}
               </li>

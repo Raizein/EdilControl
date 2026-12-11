@@ -536,6 +536,37 @@ Regole dell'import:
 - Un secondo import sullo stesso magazzino viene rifiutato, salvo il reinvio identico, che risponde `duplicate`.
 - Viene rifiutato anche l'import di articoli che hanno già movimenti in quel magazzino: per correggere si usa una rettifica.
 
+## 6septies. Magazzini temporanei: furgoni, squadre, cantieri (0016)
+
+**Pagine.**
+- `/magazzino/furgoni` («Furgoni e squadre»): elenco dei temporanei visibili, con tipo, targa, responsabile, cantiere, numero di articoli e ultimo movimento; filtro per responsabile; «Mostra chiusi» per il titolare.
+- `/magazzino/furgoni/[id]`: giacenza attuale e storico (operazioni, movimenti sciolti, conte, cambi di responsabile dall'audit per il titolare).
+- `/magazzino/operazioni/[id]/stampa`: foglio di affidamento o rientro in A4.
+
+L'operaio non ha `inventory.view`: arriva alla scheda dalla card «Materiale affidato a te» della sua home. Gli elenchi sono già filtrati: in SQL da `can_access_warehouse`, in TypeScript da `canUseTemporaryWarehouse` / `visibleTemporaryWarehouses` (`src/features/inventory/temporary.ts`).
+
+**Creazione.**
+- Furgone: un mezzo della categoria Veicoli non collegato ad altri magazzini, targa e responsabile obbligatori. Il trigger `warehouses_01_new_van` lo impone sui soli inserimenti, così i furgoni esistenti senza targa restano modificabili.
+- Squadra: nome e responsabile.
+- Magazzino di cantiere: uno per cantiere. Lo crea anche il server al primo affidamento con il solo `site_id` (`_site_warehouse`); in demo lo fa `ensureSiteWarehouse`, con lo stesso codice `CANT-…` e il capocantiere come responsabile.
+
+**Operazioni.** Affidamento, rabbocco e rientro sono `stock.operation` (in coda offline) aperti da `OperationDialog` con la prop `preset`.
+- Affidamento: il passo *Controlla* mostra il responsabile del magazzino di destinazione e richiede una casella di conferma.
+- Rabbocco «porta a»: `topUpPlan(residui, obiettivi)` affida solo obiettivo − residuo quando è positivo; le righe già sopra l'obiettivo sono segnalate. Una sola operazione con nota «Rabbocco».
+- Rientro: `returnPlan` propone tutto il residuo, modificabile.
+- Cambio responsabile e chiusura: online (`warehouses.responsible`, `warehouses.close`). Il cambio non muove merce e finisce nell'audit con i nomi. La chiusura riesce solo a giacenza zero; altrimenti il dialog propone il rientro di tutto.
+
+**Conta di fine giornata (`register_stock_count`, comando `stock.count` in coda).**
+- La registrano solo il titolare o il responsabile del magazzino; il magazzino deve essere temporaneo e aperto.
+- Ogni riga porta la giacenza attesa: se nel frattempo è cambiata, la conta è rifiutata (`EC_STATO`, «rifai la conta») e non scrive nulla. Prima di contare, la schermata avvisa se in coda ci sono operazioni non inviate su quel magazzino.
+- Ogni differenza richiede un motivo coerente col verso: ammanco, rotto o smarrito per i cali, eccedenza per gli aumenti.
+- Scrive una riga in `stock_counts` (immutabile) e **una rettifica per motivo**, con `employee_id` = responsabile, `count_id` e `adjustment_reason`. Chiavi: `conta:{uuid}`, `conta:{uuid}:{motivo}`, righe `…:line:n`. I movimenti passano da `_post_movement`.
+- Stessa chiave e stesso contenuto → `duplicate`; contenuto diverso → `EC_CHIAVE`.
+
+**«Ammanchi e rettifiche per responsabile».** Solo titolare (`warehouses.manage`). `shortageSummary(db, periodo, mostraValori)` raggruppa per persona le rettifiche per motivo (le rettifiche manuali finiscono in «altro»), con quantità e, con `costs.view`, il valore.
+
+**Foglio di affidamento.** La pagina resta nella shell dell'app: barra laterale, intestazione, banner demo e navigazione mobile hanno `print:hidden`. Il foglio usa `@page { size: A4 }`, nessuna libreria. Contiene numero, data, da → a, targa (`plate_snapshot`), responsabile, cantiere, righe, spazi firma e «Documento interno, non è un DDT». Un'operazione non visibile mostra «non trovata», senza errori.
+
 ## 7. Messa in produzione
 
 ### GitHub

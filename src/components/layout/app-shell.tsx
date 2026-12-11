@@ -53,7 +53,7 @@ function MobileNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const matches = items.flatMap((i) => (i.kind === "link" ? [i.match] : []));
 
   return (
-    <nav className="pb-safe px-safe fixed inset-x-0 bottom-0 z-30 border-t bg-card lg:hidden" aria-label="Navigazione rapida">
+    <nav className="pb-safe px-safe fixed inset-x-0 bottom-0 z-30 border-t bg-card lg:hidden print:hidden" aria-label="Navigazione rapida">
       <ul className="grid h-[var(--mobile-nav-h)]" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((i) => {
           const Icon = i.icon;
@@ -214,24 +214,24 @@ export function AppShell({ children, authUser = null }: { children: React.ReactN
       >
         Vai al contenuto
       </a>
-      <div className="fixed inset-y-0 left-0 z-40 hidden w-60 lg:block">
+      <div className="fixed inset-y-0 left-0 z-40 hidden w-60 lg:block print:hidden">
         <SidebarNav />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-60 print:pl-0">
         {/* Testata fissa (safe area superiore nell'app installata); la striscia demo sotto scorre via. */}
-        <div className="pt-safe px-safe sticky top-0 z-30 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85">
+        <div className="pt-safe px-safe sticky top-0 z-30 border-b bg-card/95 print:hidden backdrop-blur supports-[backdrop-filter]:bg-card/85">
           <Header menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
         </div>
-        <div className="px-safe border-b border-amber/25 bg-amber-soft/70">
+        <div className="px-safe border-b border-amber/25 bg-amber-soft/70 print:hidden">
           <DemoBanner />
         </div>
         {/* Testata, striscia demo e contenuto condividono la stessa larghezza massima e gli stessi margini. */}
         <main
           id="contenuto"
           tabIndex={-1}
-          className="pb-mobile-nav px-safe mx-auto w-full max-w-content flex-1 outline-none lg:pb-14"
+          className="pb-mobile-nav px-safe mx-auto w-full max-w-content flex-1 outline-none lg:pb-14 print:max-w-none print:p-0"
         >
-          <div className="px-3 pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-7">{children}</div>
+          <div className="px-3 pt-4 md:px-6 md:pt-6 lg:px-8 lg:pt-7 print:p-0">{children}</div>
         </main>
       </div>
       <MobileNav onOpenMenu={() => setMenuOpen(true)} />

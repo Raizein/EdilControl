@@ -34,6 +34,7 @@ import type {
   Product,
   PurchaseOrder,
   SiteIssue,
+  StockCount,
   StockLevel,
   StockMovement,
 } from "@/types/domain";
@@ -83,6 +84,7 @@ export const READ_TABLES = [
   "products",
   "product_locations",
   "stock_operations",
+  "stock_counts",
   "stock_movements",
   "activities",
   "daily_reports",
@@ -127,7 +129,8 @@ export const COLUMNS: Record<ReadTable, string> = {
   products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
   product_locations: "id, product_id, warehouse_id, location_id",
   stock_operations:
-    "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at",
+    "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at, count_id, adjustment_reason",
+  stock_counts: "id, number, warehouse_id, employee_id, user_id, count_key, lines, occurred_at, created_at",
   stock_movements:
     "id, seq, product_id, quantity, type, occurred_at, user_id, from_warehouse_id, to_warehouse_id, site_id, supplier_id, reason, document_ref, source_type, source_id, operation_key, operation_id, employee_id, created_at",
   activities:
@@ -196,6 +199,7 @@ export interface SeedRows {
   products: Row[];
   product_locations: Row[];
   stock_operations: Row[];
+  stock_counts: Row[];
   activities: Row[];
   stock_movements: Row[];
   daily_reports: Row[];
@@ -278,6 +282,11 @@ export function toRows(db: DemoDatabase): SeedRows {
       id: o.id, organization_id: org, number: o.number, kind: o.kind, from_warehouse_id: o.fromWarehouseId, to_warehouse_id: o.toWarehouseId,
       site_id: o.siteId, supplier_id: o.supplierId, employee_id: o.employeeId, plate_snapshot: o.plateSnapshot, note: o.note, reason: o.reason,
       document_ref: o.documentRef, user_id: actor(o.userId), operation_key: o.operationKey, occurred_at: o.occurredAt, created_at: o.createdAt,
+      count_id: o.countId, adjustment_reason: o.adjustmentReason,
+    })),
+    stock_counts: db.stockCounts.map((c) => ({
+      id: c.id, organization_id: org, number: c.number, warehouse_id: c.warehouseId, employee_id: c.employeeId, user_id: actor(c.userId), count_key: c.countKey,
+      lines: c.lines.map((l) => ({ product_id: l.productId, expected: l.expected, counted: l.counted, reason: l.reason })), occurred_at: c.occurredAt, created_at: c.createdAt,
     })),
     activities: db.activities.map((a) => ({
       id: a.id, organization_id: org, site_id: a.siteId, title: a.title, category: a.category, description: a.description, assignee_id: a.assigneeId,
@@ -463,6 +472,19 @@ export function productFromRow(r: ReadRow<"products">, unitCost: number | null):
   };
 }
 
+/** Conta di fine giornata: righe da `lines` (jsonb), quantità come numeri. */
+export function stockCountFromRow(r: ReadRow<"stock_counts">): StockCount {
+  const raw = Array.isArray(r.lines) ? (r.lines as Record<string, unknown>[]) : [];
+  return {
+    id: r.id, number: r.number, warehouseId: r.warehouse_id, employeeId: r.employee_id, userId: ref(r.user_id), countKey: r.count_key,
+    lines: raw.map((l) => ({
+      productId: String(l.product_id), expected: Number(l.expected), counted: Number(l.counted),
+      reason: (typeof l.reason === "string" ? l.reason : null) as StockCount["lines"][number]["reason"],
+    })),
+    occurredAt: r.occurred_at, createdAt: r.created_at,
+  };
+}
+
 export function movementFromRow(r: ReadRow<"stock_movements">, unitCost: number | null): StockMovement {
   return {
     id: r.id, productId: r.product_id, quantity: Number(r.quantity), type: r.type as StockMovement["type"], occurredAt: r.occurred_at, userId: ref(r.user_id),
@@ -634,7 +656,9 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
       id: o.id, number: o.number, kind: o.kind as DemoDatabase["stockOperations"][number]["kind"], fromWarehouseId: o.from_warehouse_id, toWarehouseId: o.to_warehouse_id,
       siteId: o.site_id, supplierId: o.supplier_id, employeeId: o.employee_id, plateSnapshot: o.plate_snapshot, note: o.note, reason: o.reason, documentRef: o.document_ref,
       userId: ref(o.user_id), operationKey: o.operation_key, occurredAt: o.occurred_at, createdAt: o.created_at,
+      countId: o.count_id ?? null, adjustmentReason: (o.adjustment_reason ?? null) as DemoDatabase["stockOperations"][number]["adjustmentReason"],
     })),
+    stockCounts: rows.stock_counts.map(stockCountFromRow),
     materialRequests,
     suppliers: rows.suppliers.map((s) => ({
       id: s.id, name: s.name, contactName: s.contact_name, phone: s.phone, email: s.email, address: s.address, city: s.city, vatNumber: s.vat_number,

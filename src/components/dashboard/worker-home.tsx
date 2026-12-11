@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { Camera, ChevronRight, ClipboardPen, HardHat, PencilLine, TriangleAlert } from "lucide-react";
+import { Camera, ChevronRight, ClipboardPen, HardHat, PencilLine, TriangleAlert, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -17,6 +17,9 @@ import { ACTIVITY_STATUS, WORKER_ENTRY_STATE } from "@/config/labels";
 import { formatDate, formatDateLong, formatRelative } from "@/lib/utils/format";
 import { todayISO } from "@/lib/utils/dates";
 import { workLog, workerEntryState } from "@/features/worker/service";
+import { residualLines } from "@/features/inventory/temporary";
+import { stockIndexOf } from "@/lib/domain/inventory";
+import { WAREHOUSE_KIND } from "@/config/labels";
 import { cn } from "@/lib/utils";
 import type { Activity } from "@/types/domain";
 import {
@@ -85,6 +88,13 @@ export function WorkerHome() {
     .sort((a, b) => Number(b.status === "da_correggere") - Number(a.status === "da_correggere") || b.createdAt.localeCompare(a.createdAt));
   const toFix = entries.filter((w) => w.status === "da_correggere");
   const titleOf = (id: string) => db.activities.find((x) => x.id === id)?.title ?? "Lavoro";
+  // Materiale affidato a lui: furgoni, squadre o magazzini di cantiere di cui è responsabile.
+  const stockIndex = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
+  const myStores = user.employeeId
+    ? db.warehouses
+        .filter((w) => w.active && w.kind !== "principale" && w.kind !== "deposito" && w.responsibleEmployeeId === user.employeeId)
+        .map((w) => ({ w, articles: residualLines(db, stockIndex, w.id).length }))
+    : [];
 
   const activityRow = (a: Activity, timing: ActivityTiming, i: number, phone = 2) => {
     const isBlocked = a.status === "bloccata";
@@ -168,6 +178,24 @@ export function WorkerHome() {
           ) : (
             <p className="-mt-2 mb-4 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground-strong shadow-xs">Non hai ancora un cantiere assegnato. Chiedi al capocantiere.</p>
           )}
+
+          {myStores.map(({ w, articles }) => (
+            <Link
+              key={w.id}
+              href={`/magazzino/furgoni/${w.id}`}
+              className="mb-4 flex min-h-14 items-center gap-3 rounded-lg border bg-card px-3 py-2 shadow-xs outline-none hover:border-navy/30 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-navy">
+                <Truck className="size-5" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={cn("block", SECONDARY)}>Materiale affidato a te · {WAREHOUSE_KIND[w.kind].label}</span>
+                <span className="block text-sm leading-5 font-semibold break-words text-navy">{w.name}{w.plate ? ` · ${w.plate}` : ""}</span>
+                <span className={cn("block", SECONDARY)}>{articles === 0 ? "Vuoto" : `${articles} ${articles === 1 ? "articolo" : "articoli"}`} · conta di fine giornata</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </Link>
+          ))}
 
           {/* 1. Correzioni chieste dal capocantiere: vengono prima di tutto. */}
           {toFix.length > 0 && (
