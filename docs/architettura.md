@@ -243,6 +243,19 @@ non li deve vedere.
 - **Ordine dei movimenti.** Ogni RPC che scrive movimenti esegue come prima istruzione
   `pg_advisory_xact_lock(hashtext('mov:' || org))`, poi blocca gli articoli `FOR UPDATE` in ordine di id: i
   movimenti di un'organizzazione si registrano uno alla volta e `seq` cresce nell'ordine di commit.
+  **Ordine dei lock (0017/0018):** chi prende entrambi prende `lav:` (lavori degli operai, 0018) **prima** di
+  `mov:`; nessuna funzione prende `lav:` dopo `mov:` (controllo da catalogo in `db:verify`).
+- **Consumi solo da materiale affidato (0017).** Uno `scarico_cantiere` parte solo da un magazzino temporaneo
+  attivo (furgone, squadra, magazzino del cantiere) ammesso da `_consume_allowed` nel contesto (`rapportino`,
+  `consumo`, `lavoro`); replica TS in `src/lib/domain/allowed-sources.ts`, con matrice di coerenza in
+  `db:verify`. Il movimento conserva `user_id` (chi esegue, sempre `auth_profile_id()`) ed `employee_id` (chi ha
+  usato il materiale). Nel consumo capocantiere e operaio indicano solo sé stessi; il titolare indica una persona
+  attiva. Le altre operazioni (affidamento, rientro…) non hanno questa regola. I resi del rapportino ricostruiscono
+  origine e utilizzatore dai movimenti immutabili, mai dal client. Le consegne delle richieste sono affidamenti al
+  magazzino del cantiere. «Affida e consuma» (titolare) registra affidamento + consumo, anche a più righe, in una
+  transazione con una sola chiave (`affcons:{k}:aff` / `:con`).
+- **Righe storiche del rapportino** (scaricate prima della 0017 con chiave non canonica, es. `:submit:`): restano
+  bloccate come prima (quantità e rimozione → `EC_STATO`); l'invio le salta.
 - **Chiavi non dirottabili.** Il client invia solo un UUID; il server verifica il formato e aggiunge il prefisso.
   Confronti esatti (le consegne e i ricevimenti usavano `LIKE`). In `_post_movement` una chiave esistente con
   articolo, quantità, tipo o magazzini diversi è `EC_CHIAVE`; identica restituisce il movimento esistente. Un

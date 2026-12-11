@@ -855,6 +855,39 @@ select o.number, o.kind, o.adjustment_reason, o.employee_id, o.document_ref
 select summary from audit_logs where action = 'magazzino.responsabile' order by id desc limit 3;
 ```
 
+## 13. Migrazione 0017: consumi solo da materiale affidato
+
+**Ordine:** applica la 0017 dal SQL Editor **prima** di pubblicare l'app: il client legge `daily_report_materials.employee_id`.
+La 0018 (lavori degli operai) viene dopo.
+
+Controlli dopo l'applicazione:
+
+```sql
+select proname, prosecdef, proconfig from pg_proc
+ where proname in ('report_material_sources','regularize_report_return','assign_and_consume','_consume_allowed','_authorized_people','_material_user');
+select polname, pg_get_expr(polqual, polrelid) from pg_policy where polname like 'drm_%';
+select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'daily_report_materials'::regclass and contype = 'c';
+```
+
+Prova (dati dimostrativi):
+
+1. Titolare: affida 6 sacchi di cemento a FUR-01 (Giuseppe).
+2. Luca: rapportino su Villa Rossi con Giuseppe presente, riga «Materiale affidato» da FUR-01, «Chi l'ha usato» Giuseppe, invia.
+   Una riga in `stock_movements` con `user_id` = profilo di Luca ed `employee_id` = Giuseppe.
+3. **Caso di collaudo:** il titolare respinge, Luca riapre, porta la quantità da 4 a 2 e reinvia → **un solo**
+   `reso_cantiere` da 2 verso FUR-01, `employee_id` = Giuseppe, chiave `…:line:{riga}:rettifica:1`. Un reinvio identico non scrive nulla.
+4. Facoltativo, origine chiusa: rientra tutto da FUR-01 e chiudilo; riduci di nuovo la riga e reinvia → errore
+   «Avvisa il titolare…». Il titolare usa «Regolarizza reso» nella scheda del rapportino; poi il reinvio passa senza movimenti.
+5. «Affida e consuma» (Magazzino › Furgoni e squadre) con due articoli: due operazioni, quattro movimenti, `user_id` titolare.
+6. Una bozza vecchia con riga «Dal magazzino fisso» si apre e si salva; l'invio chiede di sostituirla con materiale affidato.
+
+```sql
+select operation_key, type, quantity, from_warehouse_id, to_warehouse_id, employee_id, user_id
+  from stock_movements where source_type = 'rapportino' order by seq desc limit 5;
+```
+
+**Rollback:** `docs/rollback/0017_consumi_affidati.sql` (si rifiuta se esistono dati nuovi non rappresentabili prima della 0017).
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni (comandi
