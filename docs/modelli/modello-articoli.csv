@@ -1,0 +1,4 @@
+﻿codice;descrizione;categoria;sottocategoria;unità;scorta minima;costo;codice fornitore;magazzino;ubicazione;sotto-ubicazione
+ESE-001;"Valvola a sfera 1/2"" (esempio)";COMPONENTI;VALVOLE;PZ;5;4,50;;;Scaffale A;Ripiano 1
+ESE-002;Tubo flessibile (esempio);COMPONENTI;TUBI;MT;20;1,20;;;Scaffale A;
+ESE-003;Articolo senza categoria (esempio);;;PZ;0;;;;;

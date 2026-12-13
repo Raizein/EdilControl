@@ -1,0 +1,27 @@
+# =============================================================================
+# EDILCONTROL — crontab di esempio (utente di servizio, es. «edilbackup»): crontab -e
+# =============================================================================
+# Orari nel fuso del server (controlla con `date`). Un backup completo dura da pochi secondi a qualche minuto
+# con un database di queste dimensioni; non si sovrappongono (c'è un blocco).
+#
+# QUANTO SI PUÒ PERDERE: al massimo il tempo tra due backup. Con questo calendario, in giornata di lavoro
+# al massimo 3 ore di movimenti; la notte e la domenica fino a ~12 ore (nessuno lavora). Per perdere meno,
+# aggiungi orari (per esempio ogni ora: 0 7-19 * * 1-6): le copie «recent» costano spazio, vedi la ritenzione
+# in docs/backup-server-interno.md.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Lunedì–sabato, ogni 3 ore in orario di lavoro (07, 10, 13, 16, 19)
+0 7,10,13,16,19 * * 1-6  /opt/edilcontrol/scripts/backup/edilcontrol-backup.sh >> /var/backups/edilcontrol/cron.log 2>&1
+
+# Ogni notte (anche domenica: è la copia che diventa «settimanale»)
+30 2 * * *               /opt/edilcontrol/scripts/backup/edilcontrol-backup.sh >> /var/backups/edilcontrol/cron.log 2>&1
+
+# Seconda copia fuori dal server: dopo ogni backup (qui 15 minuti dopo)
+15 7,10,13,16,19 * * 1-6 /opt/edilcontrol/scripts/backup/edilcontrol-offsite-sync.sh >> /var/backups/edilcontrol/cron.log 2>&1
+45 2 * * *               /opt/edilcontrol/scripts/backup/edilcontrol-offsite-sync.sh >> /var/backups/edilcontrol/cron.log 2>&1
+
+# Controllo: ogni mattina alle 07:45 e a metà giornata (avvisa se il backup non gira, è rovinato o manca spazio).
+# NON copre il server spento (vedi docs/backup-server-interno.md).
+45 7 * * *               /opt/edilcontrol/scripts/backup/edilcontrol-backup-check.sh >> /var/backups/edilcontrol/cron.log 2>&1
+5 14 * * 1-6             /opt/edilcontrol/scripts/backup/edilcontrol-backup-check.sh >> /var/backups/edilcontrol/cron.log 2>&1

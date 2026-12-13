@@ -199,6 +199,41 @@ export interface ParsedFile<R> {
 }
 
 const SKU_RE = /^[A-Z0-9-]+$/;
+/** Righe per file: lo stesso limite di `import_initial_inventory` (0015), controllato prima dell'invio. */
+export const MAX_IMPORT_ROWS = 5000;
+const tooManyRows = (table: string[][]) =>
+  table.length - 1 > MAX_IMPORT_ROWS ? `Il file ha ${table.length - 1} righe: al massimo ${MAX_IMPORT_ROWS} per file. Dividilo in più file.` : null;
+
+/** Forma «confrontabile» di un nome: senza maiuscole, accenti, punteggiatura e spazi in più. */
+const looseKey = (v: string) =>
+  v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("it-IT").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Distanza di modifica (inserimento, cancellazione, sostituzione) per nomi corti. */
+function editDistance(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+/**
+ * Due ubicazioni dello stesso livello che differiscono solo per maiuscole/accenti/spazi sono la STESSA ubicazione (il
+ * server le unisce). Che differiscano per UNA lettera dentro una parola di almeno 4 caratteri («Scaffale» / «Scafale»)
+ * è quasi sempre un refuso: errore. Sigle e numeri brevi («A» / «B», «Ripiano 1» / «Ripiano 2») sono ubicazioni diverse.
+ */
+function nearDuplicate(a: string, b: string): boolean {
+  const ta = looseKey(a).split(" ");
+  const tb = looseKey(b).split(" ");
+  if (ta.length !== tb.length) return false;
+  const diff = ta.map((t, i) => [t, tb[i]]).filter(([x, y]) => x !== y);
+  if (diff.length !== 1) return false;
+  const [x, y] = diff[0];
+  return x.length >= 4 && y.length >= 4 && editDistance(x, y) === 1;
+}
 const cell = (row: string[], i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
 const sameText = (a: string, b: string) => a.trim().toLocaleLowerCase("it-IT") === b.trim().toLocaleLowerCase("it-IT");
 
@@ -222,6 +257,8 @@ function skuError(sku: string): string | null {
  */
 export function validateArticles(db: Pick<DemoDatabase, "products" | "suppliers">, table: string[][], warehouse: Warehouse): ParsedFile<ArticleRow> {
   if (table.length === 0) return { rows: [], fileError: "Il file è vuoto." };
+  const big = tooManyRows(table);
+  if (big) return { rows: [], fileError: big };
   const { index, error } = mapHeaders(table[0], ARTICLE_HEADERS, ["sku", "name", "unit"], {
     sku: "codice", name: "descrizione (o nome prodotto)", category: "categoria", subcategory: "sottocategoria", unit: "unità (o UM)",
     minStock: "scorta minima", unitCost: "costo", supplier: "codice fornitore", warehouse: "magazzino", location: "ubicazione", sublocation: "sotto-ubicazione",
@@ -282,8 +319,51 @@ export function validateArticles(db: Pick<DemoDatabase, "products" | "suppliers"
     if (errors.length) row.status = "errore";
     return row;
   });
+  flagNearDuplicateLocations(rows);
   return { rows, fileError: rows.length === 0 ? "Il file non contiene righe dopo l'intestazione." : null };
 }
+
+/** Segna come errore le righe con un'ubicazione quasi uguale (un refuso) a quella di un'altra riga dello stesso file. */
+function flagNearDuplicateLocations(rows: ArticleRow[]): void {
+  const seen: { name: string; parent: string; line: number }[] = [];
+  const check = (row: ArticleRow, name: string, parent: string, label: string) => {
+    if (!name) return;
+    const same = seen.find((x) => x.parent === parent && x.name === name);
+    if (same) return;
+    const near = seen.find((x) => x.parent === parent && nearDuplicate(x.name, name));
+    if (near) {
+      row.errors.push(`${label} «${name}» è quasi uguale a «${near.name}» (riga ${near.line}): sono la stessa ${label.toLowerCase()}? Scrivi lo stesso nome.`);
+      row.status = "errore";
+    }
+    seen.push({ name, parent, line: row.line });
+  };
+  for (const r of rows) {
+    if (r.status === "esistente") continue;
+    // Confronto per livello: le sotto-ubicazioni solo dentro la stessa ubicazione (per forma normalizzata).
+    check(r, r.location, "", "Ubicazione");
+    check(r, r.sublocation, looseKey(r.location), "Sotto-ubicazione");
+  }
+}
+
+/** Ubicazioni create dall'import (da mostrare in anteprima): percorso e numero di articoli nuovi. */
+export function newLocations(rows: ArticleRow[]): { path: string; articles: number }[] {
+  const byKey = new Map<string, { path: string; articles: number }>();
+  for (const r of rows) {
+    if (r.status !== "nuovo" || !r.location) continue;
+    const path = [r.location, r.sublocation].filter(Boolean).join(" › ");
+    const key = looseKey(path);
+    const cur = byKey.get(key);
+    if (cur) cur.articles += 1;
+    else byKey.set(key, { path, articles: 1 });
+  }
+  return [...byKey.values()].sort((a, b) => a.path.localeCompare(b.path, "it"));
+}
+
+/** Righe del file degli errori (per correggere in Excel): file, riga, codice, messaggio. */
+export function errorRows(files: { file: string; rows: { line: number; sku: string; errors: string[] }[] }[]): string[][] {
+  return files.flatMap((f) => f.rows.flatMap((r) => r.errors.map((e) => [f.file, String(r.line), r.sku, e])));
+}
+export const ERROR_FILE_HEADERS = ["file", "riga", "codice", "errore"];
 
 /**
  * File inventario: «codice;magazzino;quantità». Il codice deve essere in anagrafica o tra i nuovi articoli senza
@@ -296,6 +376,8 @@ export function validateInventory(
   articles: ArticleRow[] = [],
 ): ParsedFile<InventoryRow> {
   if (table.length === 0) return { rows: [], fileError: "Il file è vuoto." };
+  const big = tooManyRows(table);
+  if (big) return { rows: [], fileError: big };
   const { index, error } = mapHeaders(table[0], INVENTORY_HEADERS, ["sku", "quantity"], { sku: "codice", warehouse: "magazzino", quantity: "quantità" });
   if (error) return { rows: [], fileError: error };
   const seen = new Map<string, number>();

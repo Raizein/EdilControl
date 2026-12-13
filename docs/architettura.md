@@ -624,6 +624,22 @@ L'operaio non ha `inventory.view`: arriva alla scheda dalla card «Materiale aff
 
 **Etichette e stampa.** `operationLabel(op)` (`src/config/labels.ts`) è l'unico nome delle operazioni nelle schermate: `carico` → «Carico cliente», salvo l'inventario iniziale (riferimento «Inventario iniziale») → «Inventario iniziale». Il foglio `/magazzino/operazioni/[id]/stampa` porta in basso a destra «Generato il gg/mm/aaaa hh:mm» (`formatGeneratedAt`, Europe/Rome), aggiornato all'apertura e a ogni stampa.
 
+## 6nonies. Avvio con dati veri (pacchetto «Partenza»)
+
+Nessuna nuova migrazione. Un progetto senza seed non ha azienda, titolare né magazzino: li crea
+`supabase/avvio/01-azienda-e-titolare.sql` (modello con segnaposto, eseguito a mano, mai dallo script).
+
+- **Progetto pulito e migrazioni**: `docs/avvio-progetto-pulito.md`, `npm run db:verify:clean` (PGlite, senza seed).
+- **Inventario iniziale da CSV** (controlli riga per riga, ubicazioni nuove in anteprima, limite 5000 righe, «Scarica errori»):
+  `docs/inventario-iniziale.md`, `docs/modelli/`.
+- **Esportazione di sicurezza** (solo titolare, Impostazioni): ZIP con giacenze, movimenti, operazioni, articoli, magazzini e
+  `controllo.csv` (righe, somme, SHA-256). In modalità Supabase rilegge tutto e **blocca il download** se i conteggi del
+  server (`count exact`) o le giacenze (`stock_levels`) non coincidono con quanto letto. `src/features/inventory/safety-export.ts`.
+- **Backup e ripristino** (`pg_dump` cifrato con age, ritenzione a livelli, copia fuori dal server, avviso email, ripristino su
+  database vuoto con confronto dei conteggi): `scripts/backup/`, `docs/backup-server-interno.md`, `npm run db:verify:backup`
+  (PostgreSQL 16 reale; **non** provato dentro un progetto Supabase).
+- **Giorno di avvio**: `docs/primo-giorno.md`.
+
 ## 7. Messa in produzione
 
 ### GitHub

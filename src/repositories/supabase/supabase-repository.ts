@@ -323,6 +323,20 @@ export class SupabaseDataRepository implements DataRepository {
     return { products, employees, movements, sites, equipment, employeePrivate };
   }
 
+  /**
+   * Conteggi esatti letti dal server (solo lettura, senza scaricare righe): servono all'esportazione di sicurezza per
+   * confrontare quanto è stato letto con quanto c'è davvero.
+   */
+  async serverCounts(): Promise<{ movements: number; operations: number }> {
+    const count = async (table: "stock_movements" | "stock_operations") => {
+      const { count: n, error } = await (this.client as unknown as SupabaseClient).from(table).select("id", { count: "exact", head: true });
+      if (error || n === null) throw new Error(`Non riesco a contare le righe di ${table} sul server.`);
+      return n;
+    };
+    const [movements, operations] = await Promise.all([count("stock_movements"), count("stock_operations")]);
+    return { movements, operations };
+  }
+
   /** Scritture verso il database (RPC e insert/update consentiti da RLS), usate da `AppStore.dispatchRemote`. */
   writer(): RemoteWriter {
     return new SupabaseWriter(this.client);
