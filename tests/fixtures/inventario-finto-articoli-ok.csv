@@ -1,0 +1,6 @@
+codice;descrizione;categoria;sottocategoria;unità;scorta minima;costo;codice fornitore;magazzino;ubicazione;sotto-ubicazione
+ESE-101;Vite autoforante 4x40 (esempio);FERRAMENTA;VITI;CONF;10;6,50;;;Scaffale A;Ripiano 1
+ESE-102;Cavo elettrico 3x1,5 (esempio);ELETTRICO;CAVI;MT;100;0,85;;;Scaffale B;
+ESE-103;Sacco di cemento 25 kg (esempio);LEGANTI;;SACCHI;20;4,90;;;Piazzale;
+ESE-104;Guanti da lavoro (esempio);DPI;;PZ;12;2,10;;;scaffale a;Ripiano 2
+ESE-105;Vernice murale (esempio);VERNICI;;LT;;;;;Scaffale B;Ripiano 1

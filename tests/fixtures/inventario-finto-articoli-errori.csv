@@ -1,0 +1,15 @@
+codice;descrizione;categoria;sottocategoria;unità;scorta minima;costo;codice fornitore;magazzino;ubicazione;sotto-ubicazione
+ESE-201;Valvola a sfera (esempio);COMPONENTI;;PZ;5;4,50;;;Scaffale A;Ripiano 1
+ESE-201;Valvola ripetuta (esempio);COMPONENTI;;PZ;5;4,50;;;Scaffale A;
+ese-203;Codice in minuscolo (esempio);;;PZ;;;;;;
+ESE-204;;COMPONENTI;;PZ;;;;;;
+ESE-205;Unità strana (esempio);;;XYZ;;;;;;
+ESE-206;Costo ambiguo (esempio);;;PZ;;1.234;;;;
+ESE-207;Sotto-ubicazione senza ubicazione (esempio);;;PZ;;;;;;Ripiano 9
+ESE-208;Magazzino diverso (esempio);;;PZ;;;;ALTRO;;
+ESE-209;Refuso nell'ubicazione (esempio);;;PZ;;;;;Scafale A;Ripiano 1
+ESE-211;Articolo buono 1 (esempio);;;PZ;;;;;;
+ESE-212;Articolo buono 2 (esempio);;;PZ;;;;;;
+ESE-213;Articolo buono 3 (esempio);;;PZ;;;;;;
+ESE-214;Articolo buono 4 (esempio);;;PZ;;;;;;
+ESE-215;Articolo buono 5 (esempio);;;PZ;;;;;;

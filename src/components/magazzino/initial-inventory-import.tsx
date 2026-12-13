@@ -12,6 +12,9 @@ import { AccessDenied } from "@/components/shared/misc";
 import { Field } from "@/components/shared/form-field";
 import {
   ARTICLE_TEMPLATE_HEADERS,
+  ERROR_FILE_HEADERS,
+  errorRows as errorFileRows,
+  newLocations,
   ARTICLE_TEMPLATE_ROWS,
   INVENTORY_TEMPLATE_HEADERS,
   INVENTORY_TEMPLATE_ROWS,
@@ -79,6 +82,16 @@ export function InitialInventoryImport() {
 
   const errorRows = [...(articles?.rows ?? []), ...(inventory?.rows ?? [])].filter((r) => r.status === "errore").length;
   const fileErrors = [articles?.fileError, inventory?.fileError].filter(Boolean) as string[];
+  const locations = articles ? newLocations(articles.rows) : [];
+  const downloadErrors = () =>
+    downloadCsv(
+      "errori-import.csv",
+      ERROR_FILE_HEADERS,
+      errorFileRows([
+        ...(articles ? [{ file: articlesFile?.name ?? "articoli", rows: articles.rows }] : []),
+        ...(inventory ? [{ file: inventoryFile?.name ?? "inventario", rows: inventory.rows }] : []),
+      ]).concat(fileErrors.map((e) => ["", "", "", e])),
+    );
   const newArticles = articles?.rows.filter((r) => r.status === "nuovo").length ?? 0;
   const lines = inventory?.rows.filter((r) => r.status === "ok").length ?? 0;
   const ready = Boolean(warehouse) && (articles || inventory) && errorRows === 0 && fileErrors.length === 0 && newArticles + lines > 0;
@@ -162,8 +175,20 @@ export function InitialInventoryImport() {
                 {errorRows > 0 && <span className="font-semibold text-danger"> · {errorRows} {errorRows === 1 ? "riga con errori" : "righe con errori"}</span>}
               </p>
               {errorRows > 0 && (
-                <InlineNote tone="danger" alert title="Nulla verrà scritto finché ci sono errori">
+                <InlineNote
+                  tone="danger"
+                  alert
+                  title="Nulla verrà scritto finché ci sono errori"
+                  action={<Button variant="outline" size="sm" onClick={downloadErrors}><Download /> Scarica errori</Button>}
+                >
                   Correggi le righe segnalate nel file e caricalo di nuovo.
+                </InlineNote>
+              )}
+              {locations.length > 0 && (
+                <InlineNote tone="info" title={`${locations.length} ${locations.length === 1 ? "ubicazione nuova verrà creata" : "ubicazioni nuove verranno create"} in ${warehouse?.name ?? "magazzino"}`}>
+                  <ul className="list-disc pl-4">
+                    {locations.map((l) => <li key={l.path}>{l.path}: {l.articles} {l.articles === 1 ? "articolo" : "articoli"}</li>)}
+                  </ul>
                 </InlineNote>
               )}
               {articles && articles.rows.length > 0 && <ArticlesPreview rows={articles.rows} />}

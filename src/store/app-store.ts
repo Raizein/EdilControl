@@ -65,6 +65,8 @@ export interface RemoteRepository {
   clear(): Promise<void>;
   /** Scritture (RPC e insert/update consentiti da RLS). */
   writer(): RemoteWriter;
+  /** Conteggi esatti di movimenti e operazioni sul server (esportazione di sicurezza). */
+  serverCounts?(): Promise<{ movements: number; operations: number }>;
 }
 
 export interface StoreDeps {
@@ -336,6 +338,22 @@ export class AppStore {
   /** Nuovo tentativo dopo un errore di lettura (modalità Supabase). */
   async retry(): Promise<void> {
     if (this.isRemote && this.state.status === "error" && this.authUser) await this.loadRemote();
+  }
+
+  /**
+   * Rilettura COMPLETA per l'esportazione di sicurezza: aggiorna tutto e, in modalità Supabase, legge anche i
+   * conteggi esatti del server. Un errore di rilettura NON si ignora (a differenza di `refresh`): l'esportazione si ferma.
+   */
+  async freshForExport(): Promise<{ db: DemoDatabase; server: { movements: number; operations: number } | null }> {
+    if (!this.isRemote || !this.remote) {
+      if (!this.state.db) throw new Error("Dati non ancora caricati.");
+      return { db: this.state.db, server: null };
+    }
+    const remote = this.remote;
+    const db = this.withAuthUser(await remote.refresh("completo"));
+    const server = remote.serverCounts ? await remote.serverCounts() : null;
+    if (remote === this.remote) this.setState({ db, refreshError: null, lastUpdatedAt: new Date().toISOString() });
+    return { db, server };
   }
 
   /**

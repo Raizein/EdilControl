@@ -10,6 +10,9 @@ ricevimenti, consegne, bozza e invio del rapportino. Ogni registrazione è confe
 messaggio «Registrato». Tutte le altre modifiche rispondono «Disponibile a breve» e non cambiano nulla. In alto
 c'è la striscia «Database aziendale».
 
+> **Avvio con dati veri** (progetto nuovo e pulito, inventario vero, backup, primo giorno): non è questa guida, che usa il seed. Vedi
+> `docs/avvio-progetto-pulito.md`, `docs/inventario-iniziale.md`, `docs/backup-server-interno.md` e `docs/primo-giorno.md`.
+
 > Dati: usare solo il seed (dati fittizi). Chiavi: solo in `.env.local` sul proprio PC e nelle variabili di
 > Vercel, mai nei file del repository. La chiave `service_role` non serve all'app e non va mai in
 > `.env.local` con il prefisso `NEXT_PUBLIC_`.

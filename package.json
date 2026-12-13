@@ -14,7 +14,9 @@
     "db:verify": "tsx scripts/verify-sql.ts",
     "db:types": "tsx scripts/generate-db-types.ts",
     "db:verify:rollback": "tsx scripts/verify-rollback.ts",
-    "db:verify:concurrency": "tsx scripts/verify-concurrency.ts"
+    "db:verify:concurrency": "tsx scripts/verify-concurrency.ts",
+    "db:verify:clean": "tsx scripts/verify-clean-start.ts",
+    "db:verify:backup": "tsx scripts/verify-backup.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",

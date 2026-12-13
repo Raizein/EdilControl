@@ -1,0 +1,73 @@
+# Inventario iniziale da CSV
+
+Solo il titolare. Pagina: Magazzino → «Importa inventario iniziale». Si importa **un magazzino fisso alla volta**; **una sola volta per magazzino**: dopo, le correzioni si fanno con le rettifiche (il registro dei movimenti non si modifica).
+
+I modelli sono scaricabili dalla pagina («Scarica modello») e sono qui in `docs/modelli/modello-articoli.csv` e `docs/modelli/modello-inventario.csv`. I dati dei modelli sono inventati (`ESE-…`).
+
+## Due file
+
+1. **Articoli** (anagrafica, facoltativo se gli articoli esistono già): una riga per articolo.
+2. **Inventario** (quantità): una riga per articolo con la quantità presente **in quel magazzino**.
+
+Si possono caricare insieme (gli articoli nuovi vengono creati nella stessa operazione) o solo l'inventario.
+
+### File articoli — colonne (ordine libero, maiuscole indifferenti)
+
+| Colonna (alternative accettate) | Obbligatoria | Regola |
+|---|---|---|
+| `codice` (codice articolo) | sì | Solo **lettere MAIUSCOLE, cifre e trattino**, max 30. Non viene modificato. Univoco nel file. Un articolo già in anagrafica non si modifica. |
+| `descrizione` (nome prodotto, nome) | sì | Max 160 caratteri. |
+| `categoria` | no | Max 80. Se non esiste viene creata. |
+| `sottocategoria` | no | Richiede la categoria. Max 80. |
+| `unità` (UM) | sì | Vedi tabella sotto. |
+| `scorta minima` | no | Numero ≥ 0, con la precisione dell'unità. |
+| `costo` (costo unitario) | no | ≥ 0, al massimo due decimali. Dato riservato: lo vede solo il titolare. |
+| `codice fornitore` (fornitore) | no | Nome o partita IVA di un fornitore **già in anagrafica**. |
+| `magazzino` | no | Se scritto deve essere il magazzino scelto (codice o nome); vuoto = va bene. |
+| `ubicazione` | no | Max 40. Se non esiste **viene creata** (l'anteprima la elenca). |
+| `sotto-ubicazione` | no | Richiede l'ubicazione. Max 40. |
+
+### File inventario — colonne
+
+| Colonna | Obbligatoria | Regola |
+|---|---|---|
+| `codice` | sì | Deve esistere in anagrafica o nel file articoli senza errori. |
+| `magazzino` | no | Come sopra: vuoto o uguale al magazzino scelto. |
+| `quantità` (qta, giacenza) | sì | ≥ 0, con la precisione dell'unità. Zero ammesso. |
+
+## Unità di misura
+
+| Scrivi | Unità | Decimali ammessi |
+|---|---|---|
+| PZ (pezzi, nr, n) | pezzi | nessuno (intero) |
+| MT (m, ml, metri) | metri | 1 |
+| KG | chilogrammi | 2 |
+| T (ton) | tonnellate | 2 |
+| LT (l, litri) | litri | 1 |
+| MQ (m2, m²) | metri quadrati | 2 |
+| MC (m3, m³) | metri cubi | 2 |
+| SACCHI (sacco, sc) | sacchi | nessuno |
+| CONF (cf, confezioni) | confezioni | nessuno |
+
+## Formato del file
+
+- CSV con separatore **punto e virgola** (è quello che produce Excel in italiano con «Salva con nome → CSV»; un file separato da virgole non viene letto) e codifica UTF-8 (anche Windows-1252: viene riconosciuta).
+- **Virgola decimale** (`12,5`). Un valore come `1.234` è **ambiguo** (milleduecentotrentaquattro o uno virgola due?) e viene rifiutato: scrivi `1234` oppure `1,234`.
+- Una cella che inizia con `=`, `+`, `-` o `@` viene considerata testo.
+- **Al massimo 5000 righe per file**: oltre, il file viene rifiutato con il messaggio di dividerlo.
+
+## Controlli prima dell'invio (messaggi in italiano, riga per riga)
+
+Codice mancante, ripetuto o non valido · descrizione o unità mancante o sconosciuta · quantità negativa, non numerica, ambigua o con troppi decimali · magazzino diverso da quello scelto · sottocategoria senza categoria · sotto-ubicazione senza ubicazione · codice dell'inventario che non esiste · articolo che ha già movimenti in quel magazzino · **ubicazioni quasi uguali** («Scaffale A» e «Scafale A») · più di 5000 righe.
+
+Se c'è anche un solo errore **non si importa niente**. Il pulsante «Scarica errori» salva `errori-import.csv` (file, riga, codice, errore) per correggere in Excel.
+
+## Ubicazioni nuove
+
+Le ubicazioni e sotto-ubicazioni che non esistono **vengono create** dall'import. L'anteprima le elenca prima dell'invio («2 ubicazioni nuove verranno create in …», con il numero di articoli). Se un nome è sbagliato correggi il file prima di importare: una volta creata, un'ubicazione si rinomina in Impostazioni › Magazzino, ma i movimenti restano.
+
+## L'invio
+
+- Tutto o niente: una sola operazione, tutte le righe o nessuna.
+- Inviare **due volte lo stesso file** non raddoppia le quantità (stessa chiave: la seconda volta compare «Inventario iniziale già registrato … nulla di nuovo»). Un file con quantità diverse sullo stesso magazzino viene rifiutato.
+- Prima dei dati veri: **prova generale su un progetto di prova** con i file finti (`tests/fixtures/inventario-finto-*.csv`) — vedi `docs/primo-giorno.md`. Sul progetto vero non c'è modo di annullare.

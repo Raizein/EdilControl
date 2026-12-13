@@ -192,6 +192,24 @@ Esiti nella sezione «Impostazioni › Magazzino» del riepilogo di consegna; qu
 
 **Nessuna prova su Supabase reale.**
 
+## Pacchetto «Partenza lunedì» — avvio con dati veri (13 dicembre 2026)
+
+Nessuna nuova migrazione, nessuna migrazione modificata. Distinguiamo **dove** è stato provato ciascun controllo.
+
+| Controllo | Dove | Esito |
+|---|---|---|
+| `npm run typecheck`, `npm run lint` | locale | 0 errori, 0 avvisi |
+| `npm test` (Vitest) | locale | 435 superati su 435 (baseline 409 + inventario-avvio 12, zip 4, safety-export 6, documentazione-avvio 4) |
+| `npm run db:verify` | PGlite | 465 superati, 0 falliti (invariato) |
+| `npm run db:verify:clean` | PGlite, senza seed | 63 superati, 0 falliti: 19 migrazioni su database vuoto, tabelle a zero, file `supabase/avvio/` con dati finti, import dei CSV finti (tutto o niente, duplicato, EC_STATO, EC_CHIAVE, EC_PERMESSO, registro immutabile), controllo di fine giornata `03`; con la 0019 saltata il controllo fallisce (prova della prova) |
+| `npm run db:verify:backup` | **PostgreSQL 16.15 reale** (cluster temporaneo, age, rsync) | 52 superati, 0 falliti: backup, ripristino su database vuoto con conteggi, impronta del registro, struttura e **permessi** identici, registro ancora immutabile, file alterato / chiave sbagliata / destinazione non vuota / destinazione di produzione / set incompleto rifiutati, ritenzione a livelli, copia fuori dal server, avvisi |
+| `npm run build` | locale | riuscita |
+| Chromium 375 px, demo, server di produzione | browser | pagina import (errori con «Scarica errori», anteprima con ubicazioni nuove) e Impostazioni › Esportazione di sicurezza: nessuno sbordo, ZIP scaricato e riaperto, `controllo.csv` coincide con gli SHA-256 dei file |
+
+**Problema trovato e corretto dalla prova su PostgreSQL 16:** ripristinando in un database con i privilegi predefiniti di Supabase (`grant all on functions to anon…`), le funzioni ripristinate restavano eseguibili da `anon`/`authenticated` anche se nell'originale non lo erano (il dump scrive i soli GRANT espliciti). `edilcontrol-restore.sh` ora dà prima gli stessi `alter default privileges … revoke` della migrazione 0004; il test confronta i permessi di tabelle, colonne e funzioni.
+
+**Non verificato:** un progetto Supabase reale (migrazioni nel SQL Editor, `01`/`02` con Auth vero, RLS dei tre ruoli, `count exact` e `stock_levels` via PostgREST, versione di PostgreSQL); un server interno vero (cron, posta in uscita, IPv4/IPv6/pooler, versione di `pg_dump`); il ripristino **dentro** un progetto Supabase (da provare su un progetto di prova prima dei dati veri: `docs/primo-giorno.md`); il formato reale del file dell'ERP; lo scarico dello ZIP su un telefono vero. Il controllo delle 26 ore **non** copre il server spento.
+
 ## Non verificato
 
 - Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite

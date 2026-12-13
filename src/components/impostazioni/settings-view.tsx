@@ -19,6 +19,7 @@ import { signOut } from "@/lib/auth/actions";
 import { useSignOutGuard } from "@/components/auth/sign-out-guard";
 import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { ROLE_LABELS, type Tone } from "@/config/labels";
+import { SafetyExportCard } from "./safety-export";
 import { downloadBlob } from "@/lib/utils/csv";
 import { formatBytes, formatDateTime, initials } from "@/lib/utils/format";
 import { toISODate } from "@/lib/utils/dates";
@@ -265,6 +266,8 @@ export function SettingsView() {
             </p>
           )}
         </SectionCard>
+
+        <SafetyExportCard />
 
         <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><PlugZap className="size-4" /> Integrazioni</span>} description="Stato dei servizi esterni collegati al gestionale." contentClassName="p-0">
           <ul className="divide-y">
