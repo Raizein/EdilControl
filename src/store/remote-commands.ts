@@ -27,6 +27,8 @@ import {
   renameLocation,
   renameWarehouse,
   setLocationActive,
+  deleteLocation,
+  moveLocation,
   setProductLocation,
   setWarehouseResponsible,
 } from "@/features/inventory/warehouses";
@@ -381,6 +383,46 @@ const locationActive: CommandFor<typeof setLocationActive> = {
   },
 };
 
+/** 0023: eliminazione (online, idempotente sulla chiave). */
+export function deleteLocationPayload(input: Parameters<typeof deleteLocation>[1]): Record<string, unknown> {
+  return {
+    operation_key: input.operationKey,
+    location_id: input.id,
+    confirm_branch: input.confirmBranch,
+    articles: input.articles ?? null,
+    target_location_id: input.articles === "move" ? orNull(input.targetId) : null,
+  };
+}
+
+const locationDelete: CommandFor<typeof deleteLocation> = {
+  name: "locations.delete",
+  reload: ["warehouse_locations", "product_locations"],
+  async send(w, { input, local }) {
+    const res = (await w.rpc("delete_location", { p: deleteLocationPayload(input) })) as
+      | { deleted?: number; path?: string; articles?: number; duplicate?: boolean }
+      | null;
+    const value = {
+      deleted: Number(res?.deleted ?? local.value.deleted),
+      path: res?.path ?? local.value.path,
+      articles: Number(res?.articles ?? local.value.articles),
+      duplicate: Boolean(res?.duplicate),
+    };
+    return { value, duplicate: value.duplicate };
+  },
+};
+
+const locationMove: CommandFor<typeof moveLocation> = {
+  name: "locations.move",
+  reload: ["warehouse_locations"],
+  async send(w, { input, local }) {
+    const res = (await w.rpc("move_location", { p: { operation_key: input.operationKey, location_id: input.id, parent_id: orNull(input.parentId) } })) as
+      | { changed?: boolean; old_path?: string; new_path?: string; duplicate?: boolean }
+      | null;
+    const value = { changed: res?.changed ?? local.value.changed, oldPath: res?.old_path ?? local.value.oldPath, newPath: res?.new_path ?? local.value.newPath };
+    return { value, duplicate: Boolean(res?.duplicate) };
+  },
+};
+
 const categoryRename: CommandFor<typeof renameProductCategory> = {
   name: "categories.rename",
   reload: ["product_categories"],
@@ -404,7 +446,7 @@ const inventoryImport: CommandFor<typeof importInitialInventory> = {
   name: "inventory.import",
   reload: ["products", "product_categories", "warehouse_locations", "product_locations", "stock_operations"],
   async send(w, { input }) {
-    const res = (await w.rpc("import_initial_inventory", { p_payload: importPayload(input) })) as
+    const res = (await w.rpc("import_initial_inventory_v2", { p_payload: importPayload(input) })) as
       | { id: string | null; number: string | null; duplicate: boolean; created_products: number }
       | null;
     const value: InitialInventoryResult = {
@@ -805,6 +847,8 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [renameWarehouse, warehouseRename],
   [renameLocation, locationRename],
   [setLocationActive, locationActive],
+  [deleteLocation, locationDelete],
+  [moveLocation, locationMove],
   [renameProductCategory, categoryRename],
   [setProductCategoryActive, categoryActive],
   [importInitialInventory, inventoryImport],

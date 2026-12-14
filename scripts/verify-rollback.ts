@@ -70,6 +70,15 @@ const CASES: Case[] = [
       insert into public.equipment_assignment_log (organization_id, number, kind, equipment_id, operation_key, content_hash)
       values ('${ORG}', 'ASS-PROVA-001', 'assegnazione', 'de000000-000b-4000-8000-000000000006', 'ass:prova-rollback', 'x');`,
   },
+  {
+    migration: "20261216000023",
+    rollback: "docs/rollback/0023_ubicazioni_livelli.sql",
+    // Un'ubicazione al terzo livello: la versione precedente ne ammette due, il rollback deve rifiutarsi.
+    data: `
+      insert into public.warehouse_locations (organization_id, warehouse_id, parent_id, name)
+      select l.organization_id, l.warehouse_id, l.id, 'Terzo livello' from public.warehouse_locations l
+       where l.organization_id = '${ORG}' and l.parent_id is not null limit 1;`,
+  },
 ];
 
 let passed = 0;

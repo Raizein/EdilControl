@@ -16,6 +16,8 @@ import {
   errorRows as errorFileRows,
   newLocations,
   ARTICLE_TEMPLATE_ROWS,
+  ARTICLE_PATH_TEMPLATE_HEADERS,
+  ARTICLE_PATH_TEMPLATE_ROWS,
   INVENTORY_TEMPLATE_HEADERS,
   INVENTORY_TEMPLATE_ROWS,
   buildImportInput,
@@ -82,7 +84,7 @@ export function InitialInventoryImport() {
 
   const errorRows = [...(articles?.rows ?? []), ...(inventory?.rows ?? [])].filter((r) => r.status === "errore").length;
   const fileErrors = [articles?.fileError, inventory?.fileError].filter(Boolean) as string[];
-  const locations = articles ? newLocations(articles.rows) : [];
+  const locations = articles ? newLocations(articles.rows, db, warehouse?.id) : [];
   const downloadErrors = () =>
     downloadCsv(
       "errori-import.csv",
@@ -147,6 +149,9 @@ export function InitialInventoryImport() {
                 <Button variant="outline" size="sm" onClick={() => downloadCsv("modello-articoli.csv", ARTICLE_TEMPLATE_HEADERS, ARTICLE_TEMPLATE_ROWS)}>
                   <Download /> Modello articoli
                 </Button>
+                <Button variant="outline" size="sm" onClick={() => downloadCsv("modello-articoli-percorso.csv", ARTICLE_PATH_TEMPLATE_HEADERS, ARTICLE_PATH_TEMPLATE_ROWS)}>
+                  <Download /> Modello articoli (percorso)
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => downloadCsv("modello-inventario.csv", INVENTORY_TEMPLATE_HEADERS, INVENTORY_TEMPLATE_ROWS)}>
                   <Download /> Modello inventario
                 </Button>
@@ -155,6 +160,7 @@ export function InitialInventoryImport() {
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             Il file articoli accetta anche il layout dell&apos;anagrafica ERP: «Codice», «Nome prodotto», «UM», «Categoria», «Sottocategoria», in qualsiasi ordine.
+            L&apos;ubicazione si indica con le colonne «livello 1» … «livello 6» oppure con una colonna «percorso ubicazione» (es. «Scaffale 1 &gt; Piano 2 &gt; Posizione C»); «ubicazione» e «sotto-ubicazione» valgono come livello 1 e 2.
             Codifica UTF-8 o Windows-1252 (Excel), numeri con la virgola decimale. Il codice è la chiave: un articolo già in anagrafica non viene modificato.
           </p>
         </SectionCard>
@@ -187,7 +193,11 @@ export function InitialInventoryImport() {
               {locations.length > 0 && (
                 <InlineNote tone="info" title={`${locations.length} ${locations.length === 1 ? "ubicazione nuova verrà creata" : "ubicazioni nuove verranno create"} in ${warehouse?.name ?? "magazzino"}`}>
                   <ul className="list-disc pl-4">
-                    {locations.map((l) => <li key={l.path}>{l.path}: {l.articles} {l.articles === 1 ? "articolo" : "articoli"}</li>)}
+                    {locations.map((l) => (
+                      <li key={l.path} className="break-words">
+                        {l.path} <span className="text-muted-foreground">(livello {l.depth})</span>: {l.articles} {l.articles === 1 ? "articolo" : "articoli"}
+                      </li>
+                    ))}
                   </ul>
                 </InlineNote>
               )}
@@ -247,7 +257,7 @@ function ArticlesPreview({ rows }: { rows: ArticleRow[] }) {
               <span className="min-w-0 truncate">{r.name}</span>
             </p>
             <p className="text-xs text-muted-foreground">
-              {[r.unit ? UNIT[r.unit].short : null, [r.category, r.subcategory].filter(Boolean).join(" › ") || null, [r.location, r.sublocation].filter(Boolean).join(" › ") || null].filter(Boolean).join(" · ")}
+              {[r.unit ? UNIT[r.unit].short : null, [r.category, r.subcategory].filter(Boolean).join(" › ") || null, r.locationPath.join(" › ") || null].filter(Boolean).join(" · ")}
             </p>
             <p className={cn("text-xs", statusClass(r.status))}>{STATUS_LABEL[r.status]}</p>
             {r.errors.length > 0 && <ul className="list-disc pl-4 text-xs text-danger">{r.errors.map((e) => <li key={e}>{e}</li>)}</ul>}

@@ -14,15 +14,9 @@ import { InlineNote } from "@/components/shared/inline-note";
 import { Field } from "@/components/shared/form-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { AccessDenied, Mono } from "@/components/shared/misc";
-import {
-  activeSublocations,
-  closeWarehouse,
-  createLocation,
-  createWarehouse,
-  renameLocation,
-  renameWarehouse,
-  setLocationActive,
-} from "@/features/inventory/warehouses";
+import { closeWarehouse, createWarehouse, renameWarehouse } from "@/features/inventory/warehouses";
+import { LocationTree } from "@/components/impostazioni/location-tree";
+import { NameDialog } from "@/components/impostazioni/name-dialog";
 import { activeSubcategories, createProductCategory, findCategory, renameProductCategory, setProductCategoryActive } from "@/features/inventory/categories";
 import { isPermanentWarehouse } from "@/lib/domain/inventory";
 import { WAREHOUSE_KIND } from "@/config/labels";
@@ -45,7 +39,7 @@ interface TreeNode {
 
 /**
  * Impostazioni › Magazzino (solo titolare). Magazzini fissi, ubicazioni e categorie: si creano, si rinominano,
- * si disattivano e si riattivano; non si cancellano mai. In modalità Supabase ogni modifica va subito al server
+ * si disattivano e si riattivano; magazzini e categorie non si cancellano, le ubicazioni sì (0023). In modalità Supabase ogni modifica va subito al server
  * (non passa dalla coda offline): senza connessione i pulsanti restano disattivati.
  */
 export function WarehouseSettings() {
@@ -60,7 +54,7 @@ export function WarehouseSettings() {
         eyebrow="Impostazioni"
         title="Magazzino"
         back={{ href: "/impostazioni", label: "Impostazioni" }}
-        description="Magazzini fissi, ubicazioni e categorie degli articoli. Nulla si cancella: ciò che non serve più si disattiva e resta leggibile nello storico."
+        description="Magazzini fissi, ubicazioni e categorie degli articoli. Magazzini e categorie non si cancellano: si disattivano e restano leggibili nello storico. Le ubicazioni si possono anche eliminare (il registro conserva percorso e articoli)."
       />
       {offline && (
         <InlineNote tone="warning" icon={WifiOff} title="Serve la connessione" className="mb-4">
@@ -268,23 +262,21 @@ function RenameWarehouseDialog({ warehouse, offline }: { warehouse: Warehouse; o
 }
 
 // ---------------------------------------------------------------------------
-// Ubicazioni e categorie: alberi a due livelli con gli stessi comandi
+// Ubicazioni (albero fino a 6 livelli, location-tree.tsx) e categorie (due livelli)
 // ---------------------------------------------------------------------------
 
 function Locations({ offline }: { offline: boolean }) {
   const db = useDb();
-  const { runAsync } = useActions();
   const candidates = db.warehouses.filter((w) => w.active).sort((a, b) => Number(isPermanentWarehouse(b)) - Number(isPermanentWarehouse(a)) || byName(a, b));
   const [chosen, setChosen] = useState<ID | null>(null);
   const warehouseId = chosen && candidates.some((w) => w.id === chosen) ? chosen : (candidates.find((w) => w.kind === "principale") ?? candidates[0])?.id ?? null;
   const warehouse = candidates.find((w) => w.id === warehouseId) ?? null;
-  const nodes = db.locations.filter((l) => l.warehouseId === warehouseId);
 
   return (
     <SectionCard
       className="min-w-0"
       title={<span className="flex items-center gap-2"><MapPin className="size-4" aria-hidden /> Ubicazioni</span>}
-      description="Dove si trova la merce in un magazzino: ubicazione e, se serve, sotto-ubicazione (es. «Scaffale A» › «A1»)."
+      description="Dove si trova la merce in un magazzino, fino a 6 livelli (es. «Scaffale 1» › «Piano 2» › «Posizione C»). Dal menu ⋯ di ogni voce: rinomina, sposta sotto un'altra, disattiva o elimina."
       contentClassName="p-0"
     >
       <div className="border-b px-4 py-3">
@@ -299,17 +291,7 @@ function Locations({ offline }: { offline: boolean }) {
           </Select>
         </Field>
       </div>
-      {warehouse && (
-        <Tree
-          nodes={nodes}
-          offline={offline}
-          labels={{ one: "ubicazione", child: "sotto-ubicazione", children: "sotto-ubicazioni", max: 40, newTop: "Nuova ubicazione", empty: `Nessuna ubicazione in ${warehouse.name}.` }}
-          childrenOf={(id) => activeSublocations(db, id)}
-          onCreate={(parentId, name) => runAsync(createLocation, { warehouseId: warehouse.id, parentId, name }, { success: `Ubicazione «${name.trim()}» creata` })}
-          onRename={(id, name) => runAsync(renameLocation, { id, name }, { success: (v) => (v.changed ? `Ubicazione rinominata: ${name.trim()}` : "Nessuna modifica") })}
-          onSetActive={(id, active) => runAsync(setLocationActive, { id, active }, { success: (v) => activeMessage("Ubicazione", active, v) })}
-        />
-      )}
+      {warehouse && <LocationTree warehouse={warehouse} offline={offline} />}
     </SectionCard>
   );
 }
@@ -499,78 +481,5 @@ function NodeRow({
       </div>
       {blockedByParent && <p className="text-xs">Per riattivarla riattiva prima «{parent?.name}».</p>}
     </div>
-  );
-}
-
-function NameDialog({
-  trigger,
-  title,
-  description,
-  initial,
-  max,
-  submitLabel,
-  offline,
-  onSubmit,
-}: {
-  trigger: React.ReactNode;
-  title: string;
-  description: string;
-  initial: string;
-  max: number;
-  submitLabel: string;
-  offline: boolean;
-  onSubmit: (name: string) => Promise<ActionResult<unknown>>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async () => {
-    setBusy(true);
-    try {
-      const res = await onSubmit(name);
-      if (res.ok) setOpen(false);
-      else setError(res.error);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          setName(initial);
-          setError(null);
-        }
-        setOpen(o);
-      }}
-    >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="break-words">{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {error && <InlineNote tone="danger" alert title="Non salvato">{error}</InlineNote>}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-          className="grid gap-4"
-        >
-          <Field label="Nome" htmlFor="nd-name" required>
-            <Input id="nd-name" value={name} maxLength={max} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus />
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>Annulla</Button>
-            <Button type="submit" disabled={busy || offline || !name.trim() || name.trim() === initial}>{busy ? "Salvataggio…" : submitLabel}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

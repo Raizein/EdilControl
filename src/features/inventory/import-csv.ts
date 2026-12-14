@@ -125,7 +125,10 @@ const normalizeHeader = (h: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-type ArticleField = "sku" | "name" | "category" | "subcategory" | "unit" | "minStock" | "unitCost" | "supplier" | "warehouse" | "location" | "sublocation";
+type ArticleField =
+  | "sku" | "name" | "category" | "subcategory" | "unit" | "minStock" | "unitCost" | "supplier" | "warehouse"
+  | "level1" | "level2" | "level3" | "level4" | "level5" | "level6" | "locationPath";
+const LEVEL_FIELDS = ["level1", "level2", "level3", "level4", "level5", "level6"] as const;
 type InventoryField = "sku" | "warehouse" | "quantity";
 
 const ARTICLE_HEADERS: Record<ArticleField, string[]> = {
@@ -138,8 +141,13 @@ const ARTICLE_HEADERS: Record<ArticleField, string[]> = {
   unitCost: ["costo", "costo unitario"],
   supplier: ["codice fornitore", "fornitore"],
   warehouse: ["magazzino"],
-  location: ["ubicazione"],
-  sublocation: ["sotto ubicazione", "sottoubicazione"],
+  level1: ["livello 1", "ubicazione"],
+  level2: ["livello 2", "sotto ubicazione", "sottoubicazione"],
+  level3: ["livello 3"],
+  level4: ["livello 4"],
+  level5: ["livello 5"],
+  level6: ["livello 6"],
+  locationPath: ["percorso ubicazione", "percorso"],
 };
 const INVENTORY_HEADERS: Record<InventoryField, string[]> = {
   sku: ["codice", "codice articolo"],
@@ -158,7 +166,16 @@ function mapHeaders<F extends string>(header: string[], aliases: Record<F, strin
   return { index, error: missing.length ? `Mancano le colonne: ${missing.join(", ")}.` : null };
 }
 
-export const ARTICLE_TEMPLATE_HEADERS = ["codice", "descrizione", "categoria", "sottocategoria", "unità", "scorta minima", "costo", "codice fornitore", "magazzino", "ubicazione", "sotto-ubicazione"];
+/**
+ * Ubicazione nel modello: colonne «livello 1» … «livello 6» (i file vecchi con «ubicazione» e «sotto-ubicazione»
+ * valgono come livello 1 e 2) oppure una colonna «percorso ubicazione» con i livelli separati da «>»
+ * (es. «Scaffale 1 > Piano 2 > Posizione C»). Se c'è il percorso, le colonne dei livelli sono ignorate.
+ */
+export const ARTICLE_TEMPLATE_HEADERS = ["codice", "descrizione", "categoria", "sottocategoria", "unità", "scorta minima", "costo", "codice fornitore", "magazzino", "livello 1", "livello 2", "livello 3", "livello 4", "livello 5", "livello 6"];
+/** Separatori accettati nella colonna «percorso ubicazione». */
+const PATH_SPLIT = /\s*[>›]\s*/;
+/** Livelli massimi (come MAX_LOCATION_DEPTH e il trigger della 0023). */
+const MAX_LEVELS = 6;
 export const INVENTORY_TEMPLATE_HEADERS = ["codice", "magazzino", "quantità"];
 
 // ---------------------------------------------------------------------------
@@ -178,8 +195,8 @@ export interface ArticleRow {
   supplierId: ID | null;
   category: string;
   subcategory: string;
-  location: string;
-  sublocation: string;
+  /** Livelli dell'ubicazione dal primo (vuoto = nessuna ubicazione). */
+  locationPath: string[];
   status: ImportRowStatus;
   errors: string[];
 }
@@ -261,7 +278,8 @@ export function validateArticles(db: Pick<DemoDatabase, "products" | "suppliers"
   if (big) return { rows: [], fileError: big };
   const { index, error } = mapHeaders(table[0], ARTICLE_HEADERS, ["sku", "name", "unit"], {
     sku: "codice", name: "descrizione (o nome prodotto)", category: "categoria", subcategory: "sottocategoria", unit: "unità (o UM)",
-    minStock: "scorta minima", unitCost: "costo", supplier: "codice fornitore", warehouse: "magazzino", location: "ubicazione", sublocation: "sotto-ubicazione",
+    minStock: "scorta minima", unitCost: "costo", supplier: "codice fornitore", warehouse: "magazzino",
+    level1: "livello 1", level2: "livello 2", level3: "livello 3", level4: "livello 4", level5: "livello 5", level6: "livello 6", locationPath: "percorso ubicazione",
   });
   if (error) return { rows: [], fileError: error };
   const seen = new Map<string, number>();
@@ -272,8 +290,11 @@ export function validateArticles(db: Pick<DemoDatabase, "products" | "suppliers"
     const row: ArticleRow = {
       line, sku, name: cell(r, index.name), unit: null, minStock: 0, unitCost: 0, supplierId: null,
       category: cell(r, index.category), subcategory: cell(r, index.subcategory),
-      location: cell(r, index.location), sublocation: cell(r, index.sublocation), status: "nuovo", errors,
+      locationPath: [], status: "nuovo", errors,
     };
+    const loc = readLocationPath(r, index);
+    row.locationPath = loc.path;
+    if (loc.error) errors.push(loc.error);
     const skuErr = skuError(sku);
     if (skuErr) errors.push(skuErr);
     else if (seen.has(sku)) errors.push(`Codice ${sku} ripetuto (riga ${seen.get(sku)}).`);
@@ -314,13 +335,31 @@ export function validateArticles(db: Pick<DemoDatabase, "products" | "suppliers"
     }
     if (row.subcategory && !row.category) errors.push("Sottocategoria senza categoria.");
     if (row.category.length > 80 || row.subcategory.length > 80) errors.push("Categoria e sottocategoria: al massimo 80 caratteri.");
-    if (row.sublocation && !row.location) errors.push("Sotto-ubicazione senza ubicazione.");
-    if (row.location.length > 40 || row.sublocation.length > 40) errors.push("Ubicazione e sotto-ubicazione: al massimo 40 caratteri.");
     if (errors.length) row.status = "errore";
     return row;
   });
   flagNearDuplicateLocations(rows);
   return { rows, fileError: rows.length === 0 ? "Il file non contiene righe dopo l'intestazione." : null };
+}
+
+/** Livelli dell'ubicazione di una riga: dalla colonna «percorso ubicazione» o dalle colonne «livello N». */
+function readLocationPath(r: string[], index: Record<ArticleField, number>): { path: string[]; error: string | null } {
+  let path: string[];
+  const raw = cell(r, index.locationPath);
+  if (index.locationPath >= 0 && raw) {
+    path = raw.split(PATH_SPLIT).map((x) => x.trim());
+    if (path.some((x) => !x)) return { path: [], error: `Percorso ubicazione «${raw}»: c'è un livello vuoto (separa i livelli con «>»).` };
+  } else {
+    const levels = LEVEL_FIELDS.map((f) => cell(r, index[f]));
+    const last = levels.reduce((m, v, i) => (v ? i : m), -1);
+    path = levels.slice(0, last + 1);
+    const gap = path.findIndex((x) => !x);
+    if (gap >= 0) return { path: [], error: `Ubicazione: manca il livello ${gap + 1} prima del livello ${last + 1}.` };
+  }
+  if (path.length > MAX_LEVELS) return { path: [], error: `Ubicazione: al massimo ${MAX_LEVELS} livelli.` };
+  const long = path.find((x) => x.length > 40);
+  if (long) return { path, error: `Ubicazione «${long}»: al massimo 40 caratteri per livello.` };
+  return { path, error: null };
 }
 
 /** Segna come errore le righe con un'ubicazione quasi uguale (un refuso) a quella di un'altra riga dello stesso file. */
@@ -339,24 +378,42 @@ function flagNearDuplicateLocations(rows: ArticleRow[]): void {
   };
   for (const r of rows) {
     if (r.status === "esistente") continue;
-    // Confronto per livello: le sotto-ubicazioni solo dentro la stessa ubicazione (per forma normalizzata).
-    check(r, r.location, "", "Ubicazione");
-    check(r, r.sublocation, looseKey(r.location), "Sotto-ubicazione");
+    // Confronto per livello: ogni livello solo dentro lo stesso percorso superiore (per forma normalizzata).
+    r.locationPath.forEach((name, i) => check(r, name, looseKey(r.locationPath.slice(0, i).join(" > ")), i === 0 ? "Ubicazione" : "Sotto-ubicazione"));
   }
 }
 
-/** Ubicazioni create dall'import (da mostrare in anteprima): percorso e numero di articoli nuovi. */
-export function newLocations(rows: ArticleRow[]): { path: string; articles: number }[] {
-  const byKey = new Map<string, { path: string; articles: number }>();
+/**
+ * Ubicazioni create dall'import (da mostrare in anteprima): ogni livello che non esiste ancora nel magazzino, con
+ * il percorso completo, il livello e il numero di articoli nuovi che finiscono lì o più in basso.
+ */
+export function newLocations(
+  rows: ArticleRow[],
+  db?: Pick<DemoDatabase, "locations">,
+  warehouseId?: ID,
+): { path: string; depth: number; articles: number }[] {
+  const byKey = new Map<string, { path: string; depth: number; articles: number }>();
   for (const r of rows) {
-    if (r.status !== "nuovo" || !r.location) continue;
-    const path = [r.location, r.sublocation].filter(Boolean).join(" › ");
-    const key = looseKey(path);
-    const cur = byKey.get(key);
-    if (cur) cur.articles += 1;
-    else byKey.set(key, { path, articles: 1 });
+    if (r.status !== "nuovo" || r.locationPath.length === 0) continue;
+    let parentId: ID | null = null;
+    let existing = Boolean(db && warehouseId);
+    r.locationPath.forEach((name, i) => {
+      if (existing && db && warehouseId) {
+        const found = db.locations.find((l) => l.warehouseId === warehouseId && (l.parentId ?? null) === parentId && sameText(l.name, name));
+        if (found) {
+          parentId = found.id;
+          return;
+        }
+        existing = false;
+      }
+      const path = r.locationPath.slice(0, i + 1).join(" › ");
+      const key = looseKey(path);
+      const cur = byKey.get(key);
+      if (cur) cur.articles += 1;
+      else byKey.set(key, { path, depth: i + 1, articles: 1 });
+    });
   }
-  return [...byKey.values()].sort((a, b) => a.path.localeCompare(b.path, "it"));
+  return [...byKey.values()].sort((a, b) => a.path.localeCompare(b.path, "it", { numeric: true }));
 }
 
 /** Righe del file degli errori (per correggere in Excel): file, riga, codice, messaggio. */
@@ -435,8 +492,8 @@ export interface ImportArticle {
   supplierId: ID | null;
   category: string;
   subcategory: string;
-  location: string;
-  sublocation: string;
+  /** Livelli dell'ubicazione dal primo (vuoto = nessuna). */
+  locationPath: string[];
 }
 
 export interface InitialInventoryInput {
@@ -463,20 +520,20 @@ export function buildImportInput(warehouse: Warehouse, articles: ArticleRow[], i
       .filter((a) => a.status === "nuovo")
       .map((a) => ({
         sku: a.sku, name: a.name, unit: a.unit as Unit, minStock: a.minStock, unitCost: a.unitCost, supplierId: a.supplierId,
-        category: a.category, subcategory: a.subcategory, location: a.location, sublocation: a.sublocation,
+        category: a.category, subcategory: a.subcategory, locationPath: a.locationPath,
       })),
     lines: inventory.filter((l) => l.status === "ok").map((l) => ({ sku: l.sku, quantity: l.quantity })),
   };
 }
 
-/** Payload di `import_initial_inventory` (quantità come testo, come le altre RPC). */
+/** Payload di `import_initial_inventory_v2` (quantità come testo, come le altre RPC; ubicazione come percorso). */
 export function importPayload(input: InitialInventoryInput): Record<string, unknown> {
   return {
     warehouse_id: input.warehouseId,
     operation_key: input.operationKey,
     articles: input.articles.map((a) => ({
       sku: a.sku, name: a.name, unit: a.unit, min_stock: a.minStock, unit_cost: a.unitCost, supplier_id: a.supplierId,
-      category: a.category, subcategory: a.subcategory, location: a.location, sublocation: a.sublocation,
+      category: a.category, subcategory: a.subcategory, location_path: a.locationPath,
     })),
     lines: input.lines.map((l) => ({ sku: l.sku, quantity: String(l.quantity) })),
   };
@@ -530,7 +587,8 @@ export const importInitialInventory: Action<InitialInventoryInput, InitialInvent
       if (!a.name.trim()) throw new DomainError(`Articolo ${a.sku}: manca la descrizione.`);
       if (!UNIT[a.unit]) throw new DomainError(`Articolo ${a.sku}: unità non valida.`);
       if (a.subcategory && !a.category) throw new DomainError(`Articolo ${a.sku}: sottocategoria senza categoria.`);
-      if (a.sublocation && !a.location) throw new DomainError(`Articolo ${a.sku}: sotto-ubicazione senza ubicazione.`);
+      if (a.locationPath.length > MAX_LEVELS) throw new DomainError(`Articolo ${a.sku}: al massimo ${MAX_LEVELS} livelli di ubicazione.`);
+      if (a.locationPath.some((x) => !x.trim() || x.trim().length > 40)) throw new DomainError(`Articolo ${a.sku}: ogni livello dell'ubicazione va da 1 a 40 caratteri.`);
       const categoryId = a.category ? ensureCategory(null, a.category) : null;
       const subcategoryId = categoryId && a.subcategory ? ensureCategory(categoryId, a.subcategory) : null;
       const product: Product = {
@@ -539,10 +597,10 @@ export const importInitialInventory: Action<InitialInventoryInput, InitialInvent
       };
       next = { ...next, products: [...next.products, product] };
       created += 1;
-      if (a.location) {
-        let locId = ensureLocation(null, a.location);
-        if (a.sublocation) locId = ensureLocation(locId, a.sublocation);
-        next = { ...next, productLocations: [...next.productLocations, { productId: product.id, warehouseId: w.id, locationId: locId }] };
+      if (a.locationPath.length > 0) {
+        let locId: ID | null = null;
+        for (const name of a.locationPath) locId = ensureLocation(locId, name);
+        next = { ...next, productLocations: [...next.productLocations, { productId: product.id, warehouseId: w.id, locationId: locId as ID }] };
       }
     }
 
@@ -587,9 +645,18 @@ export const importInitialInventory: Action<InitialInventoryInput, InitialInvent
 
 /** Righe dei modelli CSV scaricabili (dati di esempio inventati). */
 export const ARTICLE_TEMPLATE_ROWS: string[][] = [
-  ["ESE-001", "Valvola a sfera 1/2\" (esempio)", "COMPONENTI", "VALVOLE", "PZ", "5", "4,50", "", "", "Scaffale A", "Ripiano 1"],
-  ["ESE-002", "Tubo flessibile (esempio)", "COMPONENTI", "TUBI", "MT", "20", "1,20", "", "", "Scaffale A", ""],
-  ["ESE-003", "Articolo senza categoria (esempio)", "", "", "PZ", "0", "", "", "", "", ""],
+  ["ESE-001", "Valvola a sfera 1/2\" (esempio)", "COMPONENTI", "VALVOLE", "PZ", "5", "4,50", "", "", "Scaffale 1", "Piano 2", "Posizione C", "", "", ""],
+  ["ESE-002", "Tubo flessibile (esempio)", "COMPONENTI", "TUBI", "MT", "20", "1,20", "", "", "Scaffale 1", "Piano 2", "Posizione C", "Cassetto 4", "", ""],
+  ["ESE-003", "Raccordo a T (esempio)", "COMPONENTI", "RACCORDI", "PZ", "10", "0,80", "", "", "Scaffale A", "Ripiano 1", "", "", "", ""],
+  ["ESE-004", "Articolo senza categoria (esempio)", "", "", "PZ", "0", "", "", "", "", "", "", "", "", ""],
+];
+/** Variante con l'ubicazione in una sola colonna, livelli separati da «>». */
+export const ARTICLE_PATH_TEMPLATE_HEADERS = ["codice", "descrizione", "categoria", "sottocategoria", "unità", "scorta minima", "costo", "codice fornitore", "magazzino", "percorso ubicazione"];
+export const ARTICLE_PATH_TEMPLATE_ROWS: string[][] = [
+  ["ESE-001", "Valvola a sfera 1/2\" (esempio)", "COMPONENTI", "VALVOLE", "PZ", "5", "4,50", "", "", "Scaffale 1 > Piano 2 > Posizione C"],
+  ["ESE-002", "Tubo flessibile (esempio)", "COMPONENTI", "TUBI", "MT", "20", "1,20", "", "", "Scaffale 1 > Piano 2 > Posizione C > Cassetto 4"],
+  ["ESE-003", "Raccordo a T (esempio)", "COMPONENTI", "RACCORDI", "PZ", "10", "0,80", "", "", "Scaffale A > Ripiano 1"],
+  ["ESE-004", "Articolo senza categoria (esempio)", "", "", "PZ", "0", "", "", "", ""],
 ];
 export const INVENTORY_TEMPLATE_ROWS: string[][] = [
   ["ESE-001", "", "12"],

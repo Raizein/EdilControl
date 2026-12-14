@@ -1,11 +1,15 @@
-import type { DemoDatabase, ID, ProductLocation, Warehouse, WarehouseLocation, WarehouseRename } from "@/types/domain";
+import type { DemoDatabase, ID, Product, ProductLocation, Warehouse, WarehouseLocation, WarehouseRename } from "@/types/domain";
 import {
+  deleteLocationSchema,
   locationSchema,
+  moveLocationSchema,
   productLocationSchema,
   renameLocationSchema,
   renameWarehouseSchema,
   warehouseSchema,
+  type DeleteLocationInput,
   type LocationInput,
+  type MoveLocationInput,
   type ProductLocationInput,
   type RenameInput,
   type RenameWarehouseInput,
@@ -17,6 +21,7 @@ import { isPermanentWarehouse, stockIndexOf } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
 import { WAREHOUSE_KIND } from "@/config/labels";
 import { availabilityOf, knownEmployee } from "@/lib/domain/people";
+import { MAX_LOCATION_DEPTH, locationBranch, locationChain, locationDepth, locationHeight, locationNodePath } from "@/features/inventory/locations";
 
 /**
  * Anagrafica dei magazzini e delle ubicazioni (solo titolare, permesso `warehouses.manage`).
@@ -149,7 +154,7 @@ export const setWarehouseResponsible: Action<{ id: ID; employeeId: ID | null }> 
   });
 
 /**
- * Crea un'ubicazione. Al massimo due livelli: il padre deve essere un'ubicazione di primo livello dello stesso
+ * Crea un'ubicazione. Fino a 6 livelli sotto il magazzino (0023): il padre è un'ubicazione attiva dello stesso
  * magazzino. Nome unico tra le ubicazioni con lo stesso padre (senza distinzione tra maiuscole e minuscole).
  */
 export const createLocation: Action<LocationInput, ID> = (db, input, ctx) =>
@@ -160,7 +165,7 @@ export const createLocation: Action<LocationInput, ID> = (db, input, ctx) =>
     if (v.parentId) {
       const parent = findOrThrow(db.locations, v.parentId, "Ubicazione");
       if (parent.warehouseId !== w.id) throw new DomainError("L'ubicazione superiore appartiene a un altro magazzino.");
-      if (parent.parentId) throw new DomainError("Puoi creare al massimo due livelli di ubicazione (es. «Scaffale A» › «A1»).");
+      if (locationDepth(db, parent.id) >= MAX_LOCATION_DEPTH) throw new DomainError(`Puoi creare al massimo ${MAX_LOCATION_DEPTH} livelli di ubicazione (es. «Scaffale 1» › «Piano 2» › «Posizione C»).`);
       if (!parent.active) throw new DomainError(`L'ubicazione «${parent.name}» non è attiva.`);
     }
     const name = v.name.trim();
@@ -168,7 +173,7 @@ export const createLocation: Action<LocationInput, ID> = (db, input, ctx) =>
     if (sibling) throw new DomainError(`Esiste già l'ubicazione «${sibling.name}» allo stesso livello.`);
     const location: WarehouseLocation = { id: ctx.newId(), warehouseId: w.id, parentId: v.parentId, name, active: true, createdAt: iso(ctx.now) };
     let next: DemoDatabase = { ...db, locations: [...db.locations, location] };
-    next = addAudit(next, ctx, { action: "ubicazione.creata", entityType: "warehouse_location", entityId: location.id, summary: `Creata l'ubicazione ${name} in ${w.name}` });
+    next = addAudit(next, ctx, { action: "ubicazione.creata", entityType: "warehouse_location", entityId: location.id, summary: `Creata l'ubicazione ${locationNodePath(next, location.id) ?? name} in ${w.name}` });
     return ok(next, location.id);
   });
 
@@ -243,37 +248,225 @@ export const renameLocation: Action<RenameInput, { changed: boolean }> = (db, in
     return ok(next, { changed: true as boolean });
   });
 
-/** Sotto-ubicazioni attive di un'ubicazione: si disattivano con lei (la finestra di conferma le elenca). */
+/** Sotto-ubicazioni attive (tutto il ramo, in ordine dall'alto): si disattivano con lei. */
 export function activeSublocations(db: Pick<DemoDatabase, "locations">, id: ID): WarehouseLocation[] {
-  return db.locations.filter((l) => l.parentId === id && l.active).sort((a, b) => a.name.localeCompare(b.name, "it", { numeric: true }));
+  return locationBranch(db, id).filter((x) => x.rel > 0 && x.location.active).map((x) => x.location);
 }
 
 /**
- * 0019: disattiva o riattiva un'ubicazione. Non si cancella mai: disattivata non si propone più, ma resta
- * leggibile dove è già usata. Disattivare un'ubicazione disattiva anche le sue sotto-ubicazioni attive;
- * riattivarla non riattiva le figlie; una sotto-ubicazione si riattiva solo con l'ubicazione superiore attiva.
+ * Riattivazione: le sotto-ubicazioni spente insieme a lei si riattivano con lei; `others` sono quelle spente in un
+ * altro momento, che restano spente (l'app chiede conferma per riattivarle).
+ */
+export function reactivationPlan(db: Pick<DemoDatabase, "locations">, id: ID): { together: WarehouseLocation[]; others: WarehouseLocation[] } {
+  const together = new Set<ID>();
+  const others: WarehouseLocation[] = [];
+  for (const { location: l, rel } of locationBranch(db, id)) {
+    if (rel === 0 || l.active) continue;
+    if (l.deactivatedWith === id) together.add(l.id);
+    else others.push(l);
+  }
+  return { together: db.locations.filter((l) => together.has(l.id)), others };
+}
+
+/**
+ * 0019 + 0023: disattiva o riattiva un'ubicazione. Disattivandola si spegne tutto il ramo attivo (annotando che
+ * è stata lei); riattivandola si riaccendono solo le sotto-ubicazioni spente con lei. Una sotto-ubicazione si
+ * riattiva solo con l'ubicazione superiore attiva.
  */
 export const setLocationActive: Action<SetActiveInput, { changed: boolean; children: string[] }> = (db, { id, active }, ctx) =>
   guard(() => {
     assertCan(ctx.user, "warehouses.manage");
     const { location, warehouse } = editableLocation(db, id);
     if (location.active === active) return ok(db, { changed: false as boolean, children: [] as string[] });
+    const path = locationNodePath(db, location.id) ?? location.name;
     if (active) {
       const parent = location.parentId ? db.locations.find((l) => l.id === location.parentId) : undefined;
       if (parent && !parent.active) throw new DomainError(`L'ubicazione superiore «${parent.name}» è disattivata: riattivala prima.`);
-      let next: DemoDatabase = { ...db, locations: replaceById(db.locations, { ...location, active: true }) };
-      next = addAudit(next, ctx, { action: "ubicazione.riattivata", entityType: "warehouse_location", entityId: location.id, summary: `Riattivata l'ubicazione «${location.name}» in ${warehouse.name}` });
-      return ok(next, { changed: true as boolean, children: [] as string[] });
+      const { together } = reactivationPlan(db, location.id);
+      const on = new Set([location.id, ...together.map((c) => c.id)]);
+      let next: DemoDatabase = { ...db, locations: db.locations.map((l) => (on.has(l.id) ? { ...l, active: true, deactivatedWith: null } : l)) };
+      const names = together.map((c) => locationNodePath(db, c.id) ?? c.name);
+      next = addAudit(next, ctx, {
+        action: "ubicazione.riattivata",
+        entityType: "warehouse_location",
+        entityId: location.id,
+        summary: `Riattivata l'ubicazione «${path}» in ${warehouse.name}${names.length ? ` (e ${names.length} sotto-ubicazioni spente con lei)` : ""}`,
+      });
+      return ok(next, { changed: true as boolean, children: names });
     }
     const children = activeSublocations(db, location.id);
-    const off = new Set([location.id, ...children.map((c) => c.id)]);
-    let next: DemoDatabase = { ...db, locations: db.locations.map((l) => (off.has(l.id) ? { ...l, active: false } : l)) };
-    const names = children.map((c) => c.name);
+    const off = new Set(children.map((c) => c.id));
+    let next: DemoDatabase = {
+      ...db,
+      locations: db.locations.map((l) =>
+        l.id === location.id ? { ...l, active: false, deactivatedWith: null } : off.has(l.id) ? { ...l, active: false, deactivatedWith: location.id } : l,
+      ),
+    };
+    const names = children.map((c) => locationNodePath(db, c.id) ?? c.name);
     next = addAudit(next, ctx, {
       action: "ubicazione.disattivata",
       entityType: "warehouse_location",
       entityId: location.id,
-      summary: `Disattivata l'ubicazione «${location.name}» in ${warehouse.name}${names.length ? ` (e ${names.length} sotto-ubicazioni: ${names.join(", ")})` : ""}`,
+      summary: `Disattivata l'ubicazione «${path}» in ${warehouse.name}${names.length ? ` (e ${names.length} sotto-ubicazioni: ${names.join(", ")})` : ""}`,
     });
     return ok(next, { changed: true as boolean, children: names });
+  });
+
+/** Articolo collegato a un'ubicazione del ramo, con la giacenza nel magazzino (solo informativa). */
+export interface LinkedArticle {
+  productId: ID;
+  sku: string;
+  name: string;
+  unit: Product["unit"];
+  path: string;
+  stock: number;
+}
+
+/** Riepilogo per la conferma di eliminazione (stesse informazioni di `location_delete_preview`). */
+export interface LocationDeletePreview {
+  path: string;
+  warehouseName: string;
+  /** Ubicazioni eliminate (lei compresa). */
+  locations: number;
+  sublocations: number;
+  sublocationPaths: string[];
+  articles: LinkedArticle[];
+  articlesWithStock: number;
+}
+
+export function locationDeletePreview(db: DemoDatabase, id: ID): LocationDeletePreview {
+  const location = findOrThrow(db.locations, id, "Ubicazione");
+  const w = db.warehouses.find((x) => x.id === location.warehouseId);
+  const branch = locationBranch(db, id);
+  const ids = new Set(branch.map((b) => b.location.id));
+  const index = stockIndexOf(db);
+  const articles = db.productLocations
+    .filter((pl) => ids.has(pl.locationId))
+    .map((pl): LinkedArticle | null => {
+      const p = db.products.find((x) => x.id === pl.productId);
+      if (!p) return null;
+      return { productId: p.id, sku: p.sku, name: p.name, unit: p.unit, path: locationNodePath(db, pl.locationId) ?? "", stock: index.get(p.id)?.get(location.warehouseId) ?? 0 };
+    })
+    .filter((x): x is LinkedArticle => x !== null)
+    .sort((a, b) => a.sku.localeCompare(b.sku, "it"));
+  const subs = branch.filter((b) => b.rel > 0);
+  return {
+    path: locationNodePath(db, id) ?? location.name,
+    warehouseName: w?.name ?? "",
+    locations: branch.length,
+    sublocations: subs.length,
+    sublocationPaths: subs.map((b) => locationNodePath(db, b.location.id) ?? b.location.name),
+    articles,
+    articlesWithStock: articles.filter((a) => a.stock !== 0).length,
+  };
+}
+
+/** «ESE-001 Valvola, ESE-002 Tubo… e altri N» (primi 10), come il messaggio del server. */
+export function linkedArticlesText(articles: Pick<LinkedArticle, "sku" | "name">[], max = 10): string {
+  const head = articles.slice(0, max).map((a) => `${a.sku} ${a.name}`).join(", ");
+  return articles.length > max ? `${head} e altri ${articles.length - max}` : head;
+}
+
+export interface DeleteLocationResult {
+  deleted: number;
+  path: string;
+  articles: number;
+  duplicate: boolean;
+}
+
+/**
+ * 0023: elimina un'ubicazione (solo titolare). Giacenza e movimenti non la bloccano: non registrano l'ubicazione.
+ * Con sotto-ubicazioni serve `confirmBranch`; con articoli collegati bisogna scegliere se spostarli in un'altra
+ * ubicazione attiva dello stesso magazzino o scollegarli. L'audit conserva percorsi e articoli.
+ */
+export const deleteLocation: Action<DeleteLocationInput, DeleteLocationResult> = (db, input, ctx) =>
+  guard(() => {
+    assertCan(ctx.user, "warehouses.manage");
+    const v = parseInput(deleteLocationSchema, input);
+    const { location, warehouse } = editableLocation(db, v.id);
+    const preview = locationDeletePreview(db, location.id);
+    if (preview.sublocations > 0 && !v.confirmBranch) {
+      throw new DomainError(`«${preview.path}» ha ${preview.sublocations} sotto-ubicazioni: conferma l'eliminazione dell'intero ramo.`);
+    }
+    const ids = new Set(locationBranch(db, location.id).map((b) => b.location.id));
+    let productLocations = db.productLocations;
+    let target: WarehouseLocation | null = null;
+    if (preview.articles.length > 0) {
+      if (!v.articles) {
+        throw new DomainError(`Ci sono ${preview.articles.length} articoli collegati: ${linkedArticlesText(preview.articles)}. Scegli «Sposta questi articoli in…» o «Scollega gli articoli».`);
+      }
+      if (v.articles === "move") {
+        if (!v.targetId) throw new DomainError("Indica l'ubicazione in cui spostare gli articoli.");
+        target = findOrThrow(db.locations, v.targetId, "Ubicazione di destinazione");
+        if (target.warehouseId !== location.warehouseId) throw new DomainError("L'ubicazione di destinazione è in un altro magazzino.");
+        if (ids.has(target.id)) throw new DomainError("L'ubicazione di destinazione fa parte del ramo da eliminare.");
+        if (!target.active) throw new DomainError(`L'ubicazione «${target.name}» non è attiva.`);
+        const to = target.id;
+        productLocations = db.productLocations.map((pl) => (ids.has(pl.locationId) ? { ...pl, locationId: to } : pl));
+      } else {
+        productLocations = db.productLocations.filter((pl) => !ids.has(pl.locationId));
+      }
+    }
+    const targetPath = target ? locationNodePath(db, target.id) : null;
+    let next: DemoDatabase = { ...db, productLocations, locations: db.locations.filter((l) => !ids.has(l.id)) };
+    const n = preview.articles.length;
+    next = addAudit(next, ctx, {
+      action: "ubicazione.eliminata",
+      entityType: "warehouse_location",
+      entityId: location.id,
+      summary:
+        `Eliminata l'ubicazione «${preview.path}» in ${warehouse.name}` +
+        (preview.sublocations ? ` con ${preview.sublocations} sotto-ubicazioni` : "") +
+        (n === 0 ? "" : v.articles === "move" ? `; ${n} articoli spostati in «${targetPath}»` : `; ${n} articoli scollegati`),
+    });
+    return ok(next, { deleted: preview.locations, path: preview.path, articles: n, duplicate: false as boolean });
+  });
+
+export interface MoveLocationResult {
+  changed: boolean;
+  oldPath: string;
+  newPath: string;
+}
+
+/**
+ * 0023: «Sposta sotto…» un'ubicazione con tutto il suo ramo (stesso magazzino, niente cicli, al massimo 6
+ * livelli, nome unico nella destinazione). Gli articoli restano collegati: cambia solo il percorso.
+ */
+export const moveLocation: Action<MoveLocationInput, MoveLocationResult> = (db, input, ctx) =>
+  guard(() => {
+    assertCan(ctx.user, "warehouses.manage");
+    const v = parseInput(moveLocationSchema, input);
+    const { location, warehouse } = editableLocation(db, v.id);
+    if (!location.active) throw new DomainError(`L'ubicazione «${location.name}» è disattivata: riattivala prima di spostarla.`);
+    const oldPath = locationNodePath(db, location.id) ?? location.name;
+    const parentId = v.parentId || null;
+    if (parentId) {
+      const parent = findOrThrow(db.locations, parentId, "Ubicazione di destinazione");
+      if (parent.warehouseId !== location.warehouseId) throw new DomainError("Puoi spostare un'ubicazione solo dentro lo stesso magazzino.");
+      if (locationChain(db, parent.id).some((l) => l.id === location.id)) throw new DomainError("Non puoi spostare un'ubicazione dentro se stessa o in una sua sotto-ubicazione.");
+      if (!parent.active) throw new DomainError(`L'ubicazione «${parent.name}» non è attiva.`);
+      if (locationDepth(db, parent.id) + 1 + locationHeight(db, location.id) > MAX_LOCATION_DEPTH) {
+        throw new DomainError(`Al massimo ${MAX_LOCATION_DEPTH} livelli di ubicazione sotto il magazzino: scegli una destinazione più in alto.`);
+      }
+    }
+    if ((location.parentId ?? null) === parentId) return ok(db, { changed: false as boolean, oldPath, newPath: oldPath });
+    const sibling = db.locations.find((l) => l.id !== location.id && l.warehouseId === location.warehouseId && (l.parentId ?? null) === parentId && sameName(l.name, location.name));
+    if (sibling) throw new DomainError(`Nella destinazione esiste già un'ubicazione «${sibling.name}».`);
+    const branch = new Set(locationBranch(db, location.id).map((b) => b.location.id));
+    let next: DemoDatabase = {
+      ...db,
+      locations: db.locations.map((l) => {
+        if (l.id === location.id) return { ...l, parentId };
+        if (branch.has(l.id) && l.deactivatedWith && !branch.has(l.deactivatedWith)) return { ...l, deactivatedWith: null };
+        return l;
+      }),
+    };
+    const newPath = locationNodePath(next, location.id) ?? location.name;
+    next = addAudit(next, ctx, {
+      action: "ubicazione.spostata",
+      entityType: "warehouse_location",
+      entityId: location.id,
+      summary: `Ubicazione in ${warehouse.name} spostata: «${oldPath}» → «${newPath}»`,
+    });
+    return ok(next, { changed: true as boolean, oldPath, newPath });
   });
