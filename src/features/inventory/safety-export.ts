@@ -1,3 +1,4 @@
+import { brand } from "@/config/brand";
 import type { DemoDatabase, ID, StockMovement } from "@/types/domain";
 import { MOVEMENT_TYPE, STOCK_OPERATION_KIND, UNIT } from "@/config/labels";
 import { buildStockIndex, stockIndexOf } from "@/lib/domain/inventory";
@@ -161,7 +162,7 @@ export async function buildSafetyExport(db: DemoDatabase, opts: { now: Date; ser
     { file: "magazzini-e-ubicazioni.csv", text: magazzini, rows: db.warehouses.length + db.locations.length, sum: null },
   ];
   const readme = [
-    "EDILCONTROL — esportazione di sicurezza",
+    `${brand.name} — esportazione di sicurezza`,
     `Generata il ${opts.now.toISOString()} (versione ${SAFETY_EXPORT_VERSION}).`,
     "",
     "File: CSV con separatore «;», virgola decimale, UTF-8 con intestazioni. Apribili con Excel.",
@@ -192,5 +193,5 @@ export async function buildSafetyExport(db: DemoDatabase, opts: { now: Date; ser
   } catch (e) {
     problems.push((e as Error).message);
   }
-  return { filename: `edilcontrol-sicurezza-${ISO_DAY(opts.now)}.zip`, zip, files, control, problems };
+  return { filename: `${brand.filePrefix}-sicurezza-${ISO_DAY(opts.now)}.zip`, zip, files, control, problems };
 }

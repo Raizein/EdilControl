@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NotFoundState } from "@/components/shared/misc";
+import { BrandSheetMark } from "@/components/layout/brand";
 import { useDb } from "@/store/hooks";
 import { employeeName, userName } from "@/lib/domain/core";
 import { UNIT, operationLabel } from "@/config/labels";
@@ -66,6 +67,8 @@ export function OperationPrintSheet({ id }: { id: ID }) {
       {/* In stampa il foglio occupa l'altezza utile di una pagina A4 (297 − 2×14 mm, con margine): la riga
           «Generato il» sta in basso a destra senza spingere su una seconda pagina. */}
       <article className="flex flex-col rounded-md border bg-white p-5 print:min-h-[262mm] print:rounded-none print:border-0 print:p-0">
+        {/* Marchio: solo se configurato con NEXT_PUBLIC_BRAND_* (senza variabili il foglio resta com'era). */}
+        <div className="mb-2 empty:hidden"><BrandSheetMark /></div>
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-black/60 pb-3">
           <div>
             {org && <p className="text-xs uppercase tracking-wide">{org}</p>}

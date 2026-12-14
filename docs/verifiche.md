@@ -225,6 +225,20 @@ Nessuna nuova migrazione, nessuna migrazione modificata. Distinguiamo **dove** �
 
 **Non verificato:** progetto Supabase reale (RLS via PostgREST, i tre ruoli con Auth vero), stampa su stampante vera o PDF da telefono.
 
+## Pacchetto «Nome e logo generici» — marchio configurabile (14 dicembre 2026)
+
+Nessuna migrazione. Marchio da `NEXT_PUBLIC_BRAND_NAME` / `_TAGLINE` / `_LOGO` (`docs/marchio.md`); senza variabili l'app è invariata.
+
+| Controllo | Dove | Esito |
+|---|---|---|
+| `npm run typecheck`, `npm run lint` | locale | 0 errori, 0 avvisi |
+| `npm test` (Vitest) | locale | 443 superati su 443 (baseline 435 + `marchio` 8: variabili assenti e presenti, prefisso dei file, manifest, logo, esportazione, il manifest fuori dal controllo di accesso) |
+| `npm run build` | locale | riuscita, senza variabili e con le tre variabili |
+| Chromium 375 px, demo, build **senza** variabili | browser | titolo, `<link rel=icon>` e manifest dal logo attuale; foglio di affidamento A4 senza marchio, 1 pagina nel PDF; nessuno sbordo |
+| Chromium 375 px, demo, build **con** le tre variabili | browser | «Gestionale Aziendale / Magazzino e cantieri» in barra laterale e pagina 404; manifest e icone di `/brand/generico/` raggiungibili senza accesso; foglio A4 con logo e nome, 1 pagina nel PDF; nessuno sbordo |
+
+**Non verificato:** pagina di accesso con Supabase Auth (in demo `/login` rimanda alla home: il marchio è lo stesso componente, provato nella 404 e nei test), installazione reale della PWA su un telefono, comportamento dei browser con un'app già installata.
+
 ## Non verificato
 
 - Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite

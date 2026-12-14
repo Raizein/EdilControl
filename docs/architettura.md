@@ -659,6 +659,13 @@ Nessuna nuova migrazione. Un progetto senza seed non ha azienda, titolare né ma
   solo online («Serve la connessione»), pagine `/attrezzature/assegnazioni` (filtri) e `/attrezzature/assegnazioni/[id]/stampa`
   (A4, una pagina, «Generato il» in basso a destra).
 
+## 6undecies. Marchio configurabile
+
+Nome, sottotitolo e logo stanno in `src/config/brand.ts` (`resolveBrand`, pura e testata) e si scelgono con
+`NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_TAGLINE`, `NEXT_PUBLIC_BRAND_LOGO` (fissate alla build). Favicon, icone e
+manifest (`src/app/manifest.ts`) vengono da `public/brand/<attuale|generico>/`. Chiavi di storage, tabelle e script non
+portano il nome del marchio e non cambiano. Dettagli e rigenerazione icone: `docs/marchio.md`.
+
 ## 7. Messa in produzione
 
 ### GitHub
