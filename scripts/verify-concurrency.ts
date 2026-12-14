@@ -28,6 +28,12 @@
  *  10. ordine dei lock dal vivo: con `lav:` tenuto da un salvataggio, un invio (`mov:`) non
  *      attende, una registrazione di lavoro sì; carico misto lavori + invii senza deadlock.
  *
+ * Scenari (migrazione 0020, registro delle assegnazioni ASS-AAAA-NNN):
+ *  12. assegnazioni concorrenti da più sessioni e una transazione che fallisce DOPO aver preso il numero:
+ *      numeri consecutivi, nessun buco, nessun doppione;
+ *  13. reinvii concorrenti con la stessa chiave: una registrazione, gli altri «duplicato», contatore +1;
+ *  14. due annullamenti concorrenti della stessa riga: uno riesce, l'altro EC_STATO.
+ *
  * Uso:  npx tsx scripts/verify-concurrency.ts
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -355,6 +361,50 @@ async function main() {
   const active11 = Number(await ok(`select count(*) from warehouses where organization_id = '${ORG_C}' and active;`));
   check("una chiusura riesce, l'altra attende il lock e riceve EC_STATO; resta un magazzino fisso attivo",
     ecode(a11) === "ok" && ecode(b11) === "EC_STATO" && b11.ms >= 1000 && active11 === 1, `${ecode(a11)} / ${ecode(b11)} (${b11.ms} ms), attivi ${active11}`);
+
+  // 12–14. Registro delle assegnazioni ASS-AAAA-NNN (0020) ------------------------------------------
+  const EQ = (n: number) => `de000000-000b-4000-8000-00000000000${n}`;
+  const counter = async () => Number(await ok(`select coalesce((select value from document_counters where organization_id = '${ORG}' and key = 'assegnazione'), 0);`));
+  const assign = (eq: number, resp: string | null, site: string | null, key = randomUUID()) =>
+    `select public.register_assignment(${q(JSON.stringify({ equipment_id: EQ(eq), responsible_id: resp, vehicle_id: null, site_id: site, note: "Concorrenza", operation_key: key }))}::jsonb)->>'number';`;
+  const numbers = async () => (await ok(`select string_agg(number, ',' order by seq) from equipment_assignment_log where organization_id = '${ORG}';`)).split(",").filter(Boolean);
+  const year = Number(await ok("select extract(year from (now() at time zone 'Europe/Rome'))::int;"));
+  const num = (n: number) => `ASS-${year}-${String(n).padStart(3, "0")}`;
+
+  console.log("\n12. Assegnazioni concorrenti da più sessioni, una annullata a metà dopo aver preso il numero");
+  const c12 = await counter();
+  const runs12 = await Promise.all([
+    ...[1, 2, 3, 4, 5, 6, 7].map((eq, i) => psql(assign(eq, EMP_DAVIDE, null), "admin", i * 5)),
+    // Registra, poi la transazione fallisce (divisione per zero) prima del commit: il numero preso torna libero.
+    psql(`begin;\n${assign(6, null, SITE_VILLA)}\nselect 1/0;\ncommit;`, "admin", 3),
+  ]);
+  const ok12 = runs12.slice(0, 7);
+  const nums12 = await numbers();
+  check("7 assegnazioni riuscite, quella annullata a metà fallisce; nessun deadlock", ok12.every((r) => r.code === 0) && runs12[7].code !== 0,
+    runs12.map(ecode).join(" / "));
+  check("numeri consecutivi senza buchi né doppioni (il numero della transazione fallita non resta consumato)",
+    (await counter()) === c12 + 7 && JSON.stringify(nums12) === JSON.stringify(nums12.map((_, i) => num(i + 1))) && new Set(nums12).size === nums12.length,
+    `${nums12.join(", ")} · contatore ${await counter()}`);
+
+  console.log("\n13. Reinvii concorrenti con la stessa chiave: un numero solo");
+  const c13 = await counter();
+  const k13 = randomUUID();
+  const runs13 = await Promise.all([0, 1, 2, 3].map((d) => psql(`select public.register_assignment(${q(JSON.stringify({ equipment_id: EQ(6), responsible_id: EMP_GIUSEPPE, vehicle_id: null, site_id: null, note: "Stessa chiave", operation_key: k13 }))}::jsonb)::text;`, "admin", d * 3)));
+  const res13 = runs13.map((r) => (r.code === 0 ? (JSON.parse(r.out) as { number: string; duplicate: boolean }) : null));
+  check("4 invii con la stessa chiave: uno registra, tre «duplicato» con lo stesso numero; il contatore sale di 1",
+    res13.every(Boolean) && res13.filter((r) => !r!.duplicate).length === 1 && new Set(res13.map((r) => r!.number)).size === 1 && (await counter()) === c13 + 1,
+    runs13.map((r) => r.out || ecode(r)).join(" / "));
+
+  console.log("\n14. Due annullamenti concorrenti della stessa assegnazione");
+  const last14 = await ok(`select id from equipment_assignment_log where organization_id = '${ORG}' and equipment_id = '${EQ(6)}' order by seq desc limit 1;`);
+  const cancel14 = () => `select public.cancel_assignment(${q(JSON.stringify({ id: last14, note: "Errore di prova", operation_key: randomUUID() }))}::jsonb)->>'number';`;
+  const [a14, b14] = await Promise.all([psql(hold(cancel14()), "admin"), psql(cancel14(), "admin", 300)]);
+  const nums14 = await numbers();
+  check("uno annulla, l'altro attende il lock e riceve EC_STATO (già annullata); numeri ancora consecutivi",
+    ecode(a14) === "ok" && ecode(b14) === "EC_STATO" && b14.ms >= 900 && JSON.stringify(nums14) === JSON.stringify(nums14.map((_, i) => num(i + 1))),
+    `${ecode(a14)} / ${ecode(b14)} (${b14.ms} ms) · ${nums14.length} numeri`);
+  check("nessuna giacenza negativa; una riga di audit per ogni numero ASS",
+    (await negatives()) === 0 && Number(await ok(`select count(*) from audit_logs where action like 'assegnazione.%' and organization_id = '${ORG}';`)) === nums14.length);
 }
 
 main()

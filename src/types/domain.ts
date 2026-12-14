@@ -793,6 +793,8 @@ export interface Equipment {
   status: EquipmentStatus;
   siteId: ID | null;
   responsibleId: ID | null; // employee id
+  /** Mezzo (veicolo) su cui sta un'attrezzatura. Sempre `null` per i mezzi. Si cambia solo con un'assegnazione. */
+  vehicleId: ID | null;
   purchaseDate: ISODate;
   nextMaintenance: ISODate | null;
   /** Costo giornaliero indicativo. `null` se non leggibile (solo il titolare lo vede). */
@@ -800,6 +802,39 @@ export interface Equipment {
   notes: string;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
+}
+
+/**
+ * Riga del registro delle assegnazioni (0020): immutabile, numerata ASS-AAAA-NNN. Un errore si corregge con
+ * un annullamento (`kind: "annullamento"`, `cancelsId` = riga annullata), mai cancellando.
+ */
+export interface AssignmentLogEntry {
+  id: ID;
+  /** Ordine di registrazione (il numero è testo: «ASS-2026-1000» viene dopo «ASS-2026-999»). */
+  seq: number;
+  number: string;
+  kind: "assegnazione" | "annullamento";
+  equipmentId: ID;
+  responsibleId: ID | null;
+  vehicleId: ID | null;
+  siteId: ID | null;
+  prevResponsibleId: ID | null;
+  prevVehicleId: ID | null;
+  prevSiteId: ID | null;
+  /** Etichette del momento: il foglio stampato resta uguale anche se un nome cambia dopo. */
+  equipmentLabel: string;
+  responsibleLabel: string;
+  vehicleLabel: string;
+  siteLabel: string;
+  prevResponsibleLabel: string;
+  prevVehicleLabel: string;
+  prevSiteLabel: string;
+  cancelsId: ID | null;
+  note: string;
+  createdBy: ID;
+  createdByLabel: string;
+  createdAt: ISODateTime;
+  operationKey: string;
 }
 
 export interface EquipmentAssignment {
@@ -951,6 +986,8 @@ export interface DemoDatabase {
   purchaseOrders: PurchaseOrder[];
   equipment: Equipment[];
   equipmentAssignments: EquipmentAssignment[];
+  /** Registro delle assegnazioni (0020). */
+  assignmentLog: AssignmentLogEntry[];
   documents: DocumentRecord[];
   expenses: Expense[];
   notifications: AppNotification[];

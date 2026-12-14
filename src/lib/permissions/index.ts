@@ -51,6 +51,10 @@ export type Permission =
   | "documents.manage"
   | "equipment.view"
   | "equipment.manage"
+  /** Registra e annulla assegnazioni (ASS): titolare ovunque, capocantiere sui suoi cantieri. */
+  | "equipment.assign"
+  /** Legge il registro delle assegnazioni (l'operaio solo le proprie). */
+  | "equipment.log"
   | "costs.view"
   | "costs.manage"
   | "analytics.view"
@@ -96,6 +100,8 @@ const ALL: Permission[] = [
   "documents.manage",
   "equipment.view",
   "equipment.manage",
+  "equipment.assign",
+  "equipment.log",
   "costs.view",
   "costs.manage",
   "analytics.view",
@@ -127,6 +133,8 @@ const MATRIX: Record<AppRole, ReadonlySet<Permission>> = {
     "employees.view",
     "documents.view",
     "equipment.view",
+    "equipment.assign",
+    "equipment.log",
     "issues.create",
     "issues.resolve",
     "photos.upload",
@@ -138,6 +146,8 @@ const MATRIX: Record<AppRole, ReadonlySet<Permission>> = {
     "inventory.consume",
     // Solo consumo dai magazzini temporanei di cui è responsabile o del suo cantiere.
     "stock.consumo",
+    // Sola lettura dei mezzi che ha in carico e delle proprie assegnazioni.
+    "equipment.log",
     "issues.create",
     // "Caricamento fotografie se autorizzato": nella demo l'autorizzazione è concessa a tutti gli operai.
     "photos.upload",

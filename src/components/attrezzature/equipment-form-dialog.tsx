@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -16,9 +16,7 @@ import { createEquipment, updateEquipment } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import type { Equipment, EquipmentCategory, EquipmentStatus } from "@/types/domain";
-import { availabilityOf } from "@/lib/domain/people";
 
-const NONE = "__none__";
 
 function suggestCode(codes: string[]): string {
   let max = 0;
@@ -59,7 +57,7 @@ function toInput(eq: Equipment | undefined, codes: string[]): EquipmentInput {
   };
 }
 
-/** Creazione / modifica di un mezzo o attrezzatura. L'assegnazione si cambia con "Assegna / trasferisci". */
+/** Creazione / modifica di un mezzo o attrezzatura. Responsabile, commessa e mezzo si cambiano con «Nuova assegnazione». */
 export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipment; trigger: React.ReactNode }) {
   const db = useDb();
   const router = useRouter();
@@ -69,25 +67,23 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
   const form = useForm<EquipmentInput>({ resolver: zodResolver(equipmentSchema), defaultValues: toInput(equipment, codes) });
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
-  const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "completato" && s.status !== "archiviato");
-  const employees = db.employees.filter((x) => availabilityOf(x) !== "non_attivo");
-  const siteId = useWatch({ control, name: "siteId" });
 
   const onSubmit = handleSubmit((values) => {
     if (equipment) {
       // Stato "in uso" coerente solo con un cantiere assegnato
       if (values.status === "in_uso" && !equipment.siteId) {
-        form.setError("status", { message: "Per impostarla «In uso» assegnala a un cantiere con «Assegna / trasferisci»." });
+        form.setError("status", { message: "Per impostarla «In uso» assegnala a un cantiere con «Nuova assegnazione»." });
         return;
       }
       if (values.status === "disponibile" && equipment.siteId) {
-        form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con «Assegna / trasferisci»." });
+        form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con «Nuova assegnazione»." });
         return;
       }
       const res = run(updateEquipment, { id: equipment.id, values }, { success: "Attrezzatura aggiornata" });
       if (res.ok) setOpen(false);
     } else {
-      const payload: EquipmentInput = { ...values, status: values.siteId ? "in_uso" : values.status === "in_uso" ? "disponibile" : values.status, responsibleId: values.siteId ? values.responsibleId : null };
+      // Nasce in deposito: commessa e responsabile si danno poi con «Nuova assegnazione» (registro ASS).
+      const payload: EquipmentInput = { ...values, status: values.status === "in_uso" ? "disponibile" : values.status, siteId: null, responsibleId: null };
       const res = run(createEquipment, payload, { success: `${values.code.toUpperCase()} aggiunto a Mezzi e attrezzature` });
       if (res.ok) {
         setOpen(false);
@@ -131,7 +127,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
               )}
             />
           </Field>
-          <Field label="Stato" htmlFor="eq-status" error={e.status?.message} hint={!equipment ? "Con un cantiere iniziale lo stato diventa «In uso»." : undefined}>
+          <Field label="Stato" htmlFor="eq-status" error={e.status?.message} hint={!equipment ? "Nasce in deposito: commessa e responsabile si danno con «Nuova assegnazione»." : undefined}>
             <Controller
               control={control}
               name="status"
@@ -154,42 +150,6 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
           <Field label="Costo giornaliero indicativo (€)" required error={e.dailyCost?.message} htmlFor="eq-cost" hint="Stima interna per il controllo costi.">
             <Input id="eq-cost" type="number" inputMode="decimal" min={0} step="1" {...register("dailyCost", { valueAsNumber: true })} aria-invalid={Boolean(e.dailyCost)} />
           </Field>
-          {!equipment && (
-            <>
-              <Field label="Cantiere iniziale" hint="Facoltativo" htmlFor="eq-site">
-                <Controller
-                  control={control}
-                  name="siteId"
-                  render={({ field }) => (
-                    <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                      <SelectTrigger id="eq-site" className="w-full"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>In deposito (nessun cantiere)</SelectItem>
-                        {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </Field>
-              {siteId && (
-                <Field label="Responsabile" htmlFor="eq-responsible">
-                  <Controller
-                    control={control}
-                    name="responsibleId"
-                    render={({ field }) => (
-                      <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                        <SelectTrigger id="eq-responsible" className="w-full"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={NONE}>Nessuno</SelectItem>
-                          {employees.map((x) => <SelectItem key={x.id} value={x.id}>{x.firstName} {x.lastName} · {x.jobTitle}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                </Field>
-              )}
-            </>
-          )}
           <Field label="Note" className="sm:col-span-2" htmlFor="eq-notes">
             <Textarea id="eq-notes" rows={2} {...register("notes")} />
           </Field>

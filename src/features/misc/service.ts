@@ -39,7 +39,6 @@ import {
 } from "@/lib/domain/core";
 import { ISSUE_SEVERITY } from "@/config/labels";
 import { parseInput } from "@/lib/domain/parse";
-import { toISODate } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/format";
 import type { PhotoMeta } from "@/features/reports/service";
 import type { ProductCategory } from "@/types/domain";
@@ -99,17 +98,10 @@ export const createEquipment: Action<EquipmentInput, ID> = (db, input, ctx) =>
     assertCan(ctx.user, "equipment.manage");
     const v = parseInput(equipmentSchema, input);
     if (db.equipment.some((e) => e.code.toUpperCase() === v.code.toUpperCase())) throw new DomainError(`Codice ${v.code} già utilizzato.`);
-    const eq: Equipment = { id: ctx.newId(), ...v, code: v.code.toUpperCase(), createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
+    // Nasce in deposito, senza responsabile né mezzo: l'assegnazione si registra poi nel registro ASS (0020).
+    const status = v.status === "in_uso" ? "disponibile" : v.status;
+    const eq: Equipment = { id: ctx.newId(), ...v, status, siteId: null, responsibleId: null, vehicleId: null, code: v.code.toUpperCase(), createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
     let next: DemoDatabase = { ...db, equipment: [...db.equipment, eq] };
-    if (v.siteId) {
-      next = {
-        ...next,
-        equipmentAssignments: [
-          ...next.equipmentAssignments,
-          { id: ctx.newId(), equipmentId: eq.id, siteId: v.siteId, responsibleId: v.responsibleId, startDate: toISODate(ctx.now), endDate: null, note: "Assegnazione iniziale", createdBy: ctx.user.id },
-        ],
-      };
-    }
     next = addAudit(next, ctx, { action: "attrezzatura.creata", entityType: "equipment", entityId: eq.id, summary: `Creata l'attrezzatura ${eq.code} – ${eq.name}` });
     return ok(next, eq.id);
   });
@@ -120,37 +112,12 @@ export const updateEquipment: Action<{ id: ID; values: EquipmentInput }> = (db, 
     const v = parseInput(equipmentSchema, values);
     const current = findOrThrow(db.equipment, id, "Attrezzatura");
     if (db.equipment.some((e) => e.id !== id && e.code.toUpperCase() === v.code.toUpperCase())) throw new DomainError(`Codice ${v.code} già utilizzato.`);
-    // L'assegnazione cambia solo tramite "Assegna / trasferisci" per mantenere lo storico
+    // Responsabile, commessa e mezzo cambiano solo con una nuova assegnazione (registro ASS)
     let next = {
       ...db,
-      equipment: replaceById(db.equipment, { ...current, ...v, code: v.code.toUpperCase(), siteId: current.siteId, responsibleId: current.responsibleId, updatedAt: iso(ctx.now) }),
+      equipment: replaceById(db.equipment, { ...current, ...v, code: v.code.toUpperCase(), siteId: current.siteId, responsibleId: current.responsibleId, vehicleId: current.vehicleId, updatedAt: iso(ctx.now) }),
     };
     next = addAudit(next, ctx, { action: "attrezzatura.modificata", entityType: "equipment", entityId: id, summary: `Aggiornata l'attrezzatura ${v.code}` });
-    return ok(next, undefined);
-  });
-
-export const assignEquipment: Action<{ id: ID; siteId: ID | null; responsibleId: ID | null; note: string }> = (db, input, ctx) =>
-  guard(() => {
-    assertCan(ctx.user, "equipment.manage");
-    const eq = findOrThrow(db.equipment, input.id, "Attrezzatura");
-    if (input.siteId) {
-      const site = findOrThrow(db.sites, input.siteId, "Cantiere");
-      if (site.status === "archiviato" || site.status === "completato") throw new DomainError("Il cantiere è completato o archiviato: non puoi assegnargli mezzi o attrezzature.");
-      if (eq.status === "fuori_servizio" || eq.status === "manutenzione") throw new DomainError("Il mezzo non è disponibile: è in manutenzione o fuori servizio.");
-    }
-    const today = toISODate(ctx.now);
-    const assignments = db.equipmentAssignments.map((a) => (a.equipmentId === eq.id && a.endDate === null ? { ...a, endDate: today } : a));
-    if (input.siteId) {
-      assignments.push({ id: ctx.newId(), equipmentId: eq.id, siteId: input.siteId, responsibleId: input.responsibleId, startDate: today, endDate: null, note: input.note, createdBy: ctx.user.id });
-    }
-    const status = input.siteId ? "in_uso" : eq.status === "in_uso" ? "disponibile" : eq.status;
-    let next: DemoDatabase = {
-      ...db,
-      equipmentAssignments: assignments,
-      equipment: replaceById(db.equipment, { ...eq, siteId: input.siteId, responsibleId: input.responsibleId, status, updatedAt: iso(ctx.now) }),
-    };
-    const siteName = db.sites.find((s) => s.id === input.siteId)?.name ?? "magazzino";
-    next = addAudit(next, ctx, { action: "attrezzatura.assegnata", entityType: "equipment", entityId: eq.id, summary: `Trasferimento: ${eq.code} → ${siteName}` });
     return ok(next, undefined);
   });
 

@@ -121,7 +121,7 @@ async function main() {
   }
 
   if (only) {
-    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks };
+    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks };
     if (!sections[only]) throw new Error(`EDIL_VERIFY_ONLY: sezione sconosciuta ${only}`);
     await sections[only]({ db, one, as, fails });
     await db.exec("reset role");
@@ -278,6 +278,7 @@ async function main() {
   await consumiAffidatiChecks({ db, one, as, fails });
   await lavoriOperaiChecks({ db, one, as, fails });
   await impostazioniMagazzinoChecks({ db, one, as, fails });
+  await assegnazioniChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -3440,6 +3441,240 @@ async function impostazioniMagazzinoChecks({ db, one, as, fails }: Pick<Ctx, "db
   });
 
   await safe("nessun movimento creato, modificato o cancellato dalle funzioni 0019", async () => [(await ledger()) === ledger0, `${ledger0} → ${await ledger()}`]);
+  await su();
+}
+
+// -----------------------------------------------------------------------------
+// 0020 — Mezzi e attrezzature: registro delle assegnazioni (ASS-AAAA-NNN)
+// -----------------------------------------------------------------------------
+const EQ_DEM = EQ(5);
+const EQ_CMP = EQ(6);
+
+async function assegnazioniChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nMezzi e attrezzature: assegnazioni (0020)");
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const safe = async (name: string, fn: () => Promise<[boolean, string?]>) => {
+    try {
+      const [ok, detail] = await fn();
+      check(name, ok, detail ?? "");
+    } catch (e) {
+      check(name, false, (e as Error).message);
+    }
+  };
+  const su = async () => db.exec("reset role");
+  const year = Number((await one<{ y: number }>("select extract(year from (now() at time zone 'Europe/Rome'))::int as y"))!.y);
+  const num = (n: number) => `ASS-${year}-${String(n).padStart(3, "0")}`;
+  const counter = async () => {
+    await su();
+    return Number((await one<{ v: string }>("select coalesce((select value::text from document_counters where organization_id = $1 and key = 'assegnazione'), '0') as v", [ORG]))!.v);
+  };
+  const ledger = async () => { await su(); return JSON.stringify((await db.query("select count(*)::int n, coalesce(max(seq), 0)::text s, md5(coalesce(string_agg(id::text || quantity::text, ',' order by id), '')) h from stock_movements")).rows[0]); };
+  const whs = async () => { await su(); return JSON.stringify((await db.query("select md5(string_agg(row(w.*)::text, ',' order by id)) h from warehouses w")).rows[0]); };
+  const state = async (id: string) => {
+    await su();
+    return (await one<{ r: string | null; v: string | null; s: string | null; st: string }>("select responsible_id r, vehicle_id v, site_id s, status st from equipment where id = $1", [id]))!;
+  };
+  type Res = { id: string; number: string; duplicate: boolean };
+  const reg = async (p: Record<string, unknown>) => (await one<{ r: Res }>("select public.register_assignment($1::jsonb) as r", [JSON.stringify(p)]))!.r;
+  const cancel = async (p: Record<string, unknown>) => (await one<{ r: Res }>("select public.cancel_assignment($1::jsonb) as r", [JSON.stringify(p)]))!.r;
+  const regErr = async (p: Record<string, unknown>) => code(await fails("select public.register_assignment($1::jsonb)", [JSON.stringify(p)]));
+  const cancelErr = async (p: Record<string, unknown>) => code(await fails("select public.cancel_assignment($1::jsonb)", [JSON.stringify(p)]));
+  const ledger0 = await ledger();
+  const whs0 = await whs();
+
+  // --- Catalogo ------------------------------------------------------------------------------------
+  await safe("RPC 0020: SECURITY DEFINER, search_path=public, eseguibili da authenticated e non da anon", async () => {
+    await su();
+    const FNS = ["register_assignment", "cancel_assignment", "my_equipment"];
+    const rows = (await db.query<{ proname: string; def: boolean; cfg: string; auth: boolean; anon: boolean }>(
+      `select p.proname, p.prosecdef def, array_to_string(p.proconfig, ',') cfg,
+              has_function_privilege('authenticated', p.oid, 'execute') auth, has_function_privilege('anon', p.oid, 'execute') anon
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [FNS])).rows;
+    const bad = rows.filter((r) => !r.def || r.cfg !== "search_path=public" || !r.auth || r.anon);
+    return [rows.length === FNS.length && bad.length === 0, JSON.stringify(bad)];
+  });
+  await safe("funzioni interne (_ass_write, _ass_lock, _ass_check_role, etichette) non eseguibili da authenticated", async () => {
+    await su();
+    const r = (await db.query<{ proname: string }>(
+      `select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
+          and p.proname in ('_ass_write', '_ass_lock', '_ass_check_role', '_employee_label', '_equipment_label', '_site_label', 'guard_equipment_assignment')
+          and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))`)).rows;
+    return [r.length === 0, r.map((x) => x.proname).join(", ")];
+  });
+  await safe("registro: solo policy SELECT, nessun privilegio di scrittura; storico precedente in sola lettura", async () => {
+    await su();
+    const r = await one<{ pol: number; w: boolean; ea: number; eaw: boolean }>(
+      `select (select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'equipment_assignment_log' and cmd <> 'SELECT') pol,
+              has_table_privilege('authenticated', 'public.equipment_assignment_log', 'INSERT,UPDATE,DELETE,TRUNCATE') w,
+              (select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'equipment_assignments' and cmd <> 'SELECT') ea,
+              has_table_privilege('authenticated', 'public.equipment_assignments', 'INSERT,UPDATE,DELETE') eaw`);
+    return [r!.pol === 0 && !r!.w && r!.ea === 0 && !r!.eaw, JSON.stringify(r)];
+  });
+
+  // --- Prima assegnazione, numero, valori precedenti -------------------------------------------------
+  const c0 = await counter();
+  await as("admin");
+  const k1 = randomUUID();
+  const p1 = { equipment_id: EQ_CMP, responsible_id: EMP_GIUSEPPE, vehicle_id: EQ_FUR, site_id: SITE_VILLA, note: "Prima assegnazione di prova", operation_key: k1 };
+  const a1 = await reg(p1);
+  await safe("titolare: attrezzatura assegnata a responsabile, furgone e commessa → ASS-AAAA-001", async () => {
+    const s = await state(EQ_CMP);
+    return [a1.number === num(c0 + 1) && !a1.duplicate && s.r === EMP_GIUSEPPE && s.v === EQ_FUR && s.s === SITE_VILLA && s.st === "in_uso", `${a1.number} ${JSON.stringify(s)}`];
+  });
+  await safe("la riga porta stato nuovo, precedente (vuoto), etichette con targa, autore e note", async () => {
+    await su();
+    const r = (await one<Record<string, string | null>>("select * from equipment_assignment_log where id = $1", [a1.id]))!;
+    return [r.kind === "assegnazione" && r.prev_responsible_id === null && r.prev_site_id === null && r.prev_vehicle_id === null
+      && String(r.equipment_label).startsWith("CMP-01") && /Esposito/.test(String(r.responsible_label)) && /FUR-01.*\(XX000EC\)/.test(String(r.vehicle_label))
+      && String(r.site_label).length > 0 && r.created_by === USERS.admin.profile && String(r.created_by_label).length > 0 && r.note === "Prima assegnazione di prova",
+    JSON.stringify(r)];
+  });
+
+  // --- Idempotenza: il duplicato non consuma il numero ------------------------------------------------
+  await as("admin");
+  const dup = await reg(p1);
+  const cAfterDup = await counter();
+  await safe("reinvio con la stessa chiave e lo stesso contenuto: stesso numero, duplicate=true, contatore invariato", async () =>
+    [dup.duplicate && dup.number === a1.number && dup.id === a1.id && cAfterDup === c0 + 1, `${JSON.stringify(dup)} contatore ${cAfterDup}`]);
+  await as("admin");
+  const keyClash = await regErr({ ...p1, note: "altro" });
+  await safe("stessa chiave con contenuto diverso: EC_CHIAVE, contatore invariato", async () => [keyClash === "EC_CHIAVE" && (await counter()) === c0 + 1, keyClash]);
+  await as("luca");
+  const keyOther = await regErr(p1);
+  await safe("stessa chiave da un altro utente: EC_CHIAVE (non restituisce la riga altrui)", async () => [keyOther === "EC_CHIAVE" && (await counter()) === c0 + 1, keyOther]);
+
+  // --- Controlli dei dati ------------------------------------------------------------------------------
+  await as("admin");
+  const errs = {
+    nessuno: await regErr({ ...p1, operation_key: randomUUID() }),
+    mezzoSuMezzo: await regErr({ equipment_id: EQ_ESC, responsible_id: EMP_MATTEO, vehicle_id: EQ_FUR, site_id: SITE_CAPANNONE, note: "", operation_key: randomUUID() }),
+    nonVeicolo: await regErr({ ...p1, vehicle_id: EQ_GRU, operation_key: randomUUID() }),
+    chiusa: await regErr({ ...p1, site_id: SITE_BIANCHI, operation_key: randomUUID() }),
+    manut: await regErr({ equipment_id: EQ_DEM, responsible_id: null, vehicle_id: null, site_id: SITE_VILLA, note: "", operation_key: randomUUID() }),
+    chiave: await regErr({ ...p1, operation_key: "non-un-uuid" }),
+    id: await regErr({ ...p1, equipment_id: "x", operation_key: randomUUID() }),
+  };
+  await safe("errori EC_*: nessun cambiamento, mezzo su mezzo, mezzo non veicolo, commessa chiusa, mezzo in manutenzione, chiave e id non validi",
+    async () => [errs.nessuno === "EC_DATI" && errs.mezzoSuMezzo === "EC_DATI" && errs.nonVeicolo === "EC_DATI" && errs.chiusa === "EC_STATO"
+      && errs.manut === "EC_STATO" && errs.chiave === "EC_CHIAVE" && errs.id === "EC_DATI", JSON.stringify(errs)]);
+  await safe("nessun errore ha consumato un numero", async () => [(await counter()) === c0 + 1, String(await counter())]);
+
+  // --- Nessuna scrittura che salti la funzione ------------------------------------------------------
+  await as("admin");
+  const direct = {
+    resp: code(await fails("update equipment set responsible_id = $1 where id = $2", [EMP_DAVIDE, EQ_CMP])),
+    site: code(await fails("update equipment set site_id = null where id = $1", [EQ_CMP])),
+    veh: code(await fails("update equipment set vehicle_id = null where id = $1", [EQ_CMP])),
+    ins: code(await fails("insert into equipment (organization_id, code, name, category, site_id) values ($1, 'VER20-X', 'Prova', 'utensili', $2)", [ORG, SITE_VILLA])),
+    log: await fails("insert into equipment_assignment_log (organization_id, number, kind, equipment_id, operation_key, content_hash) values ($1, 'ASS-X', 'assegnazione', $2, 'k', 'h')", [ORG, EQ_CMP]),
+    old: await fails("insert into equipment_assignments (organization_id, equipment_id, site_id, start_date) values ($1, $2, $3, current_date)", [ORG, EQ_CMP, SITE_VILLA]),
+    notes: await fails("update equipment set notes = 'nota di prova 0020' where id = $1", [EQ_CMP]),
+  };
+  await safe("titolare: responsabile, commessa e mezzo non si cambiano con UPDATE/INSERT diretti (EC_PERMESSO); registro e storico precedente non scrivibili; le note sì",
+    async () => [direct.resp === "EC_PERMESSO" && direct.site === "EC_PERMESSO" && direct.veh === "EC_PERMESSO" && direct.ins === "EC_PERMESSO"
+      && direct.log !== null && direct.old !== null && direct.notes === null, JSON.stringify(direct)]);
+  await su();
+  const imm = [
+    await fails("update equipment_assignment_log set note = 'x' where id = $1", [a1.id]),
+    await fails("delete from equipment_assignment_log where id = $1", [a1.id]),
+    await fails("truncate equipment_assignment_log"),
+  ];
+  await safe("registro immutabile anche per il proprietario (UPDATE, DELETE, TRUNCATE → EC_STATO)", async () => [imm.every((e) => code(e) === "EC_STATO"), imm.join(" | ")]);
+
+  // --- Capocantiere ------------------------------------------------------------------------------------
+  await as("luca");
+  const luca = {
+    ok: await reg({ equipment_id: EQ_BET, responsible_id: EMP_MATTEO, vehicle_id: null, site_id: SITE_CAPANNONE, note: "Spostata al capannone", operation_key: randomUUID() }).then((r) => r.number).catch((e: Error) => code(e.message)),
+    altrui: await regErr({ equipment_id: EQ_PON, responsible_id: EMP_DAVIDE, vehicle_id: null, site_id: SITE_CONDOMINIO, note: "", operation_key: randomUUID() }),
+    versoAltrui: await regErr({ equipment_id: EQ_ESC, responsible_id: EMP_MATTEO, vehicle_id: null, site_id: SITE_CONDOMINIO, note: "", operation_key: randomUUID() }),
+    toglie: await regErr({ equipment_id: EQ_ESC, responsible_id: EMP_MATTEO, vehicle_id: null, site_id: null, note: "", operation_key: randomUUID() }),
+    senzaCommessa: await regErr({ equipment_id: EQ_FUR, responsible_id: EMP_DAVIDE, vehicle_id: null, site_id: SITE_VILLA, note: "", operation_key: randomUUID() }),
+  };
+  await safe("capocantiere: assegna tra i suoi cantieri; non su mezzi di altri cantieri, non verso cantieri altrui, non toglie la commessa, non da «in deposito»",
+    async () => [luca.ok === num(c0 + 2) && luca.altrui === "EC_PERMESSO" && luca.versoAltrui === "EC_PERMESSO" && luca.toglie === "EC_PERMESSO" && luca.senzaCommessa === "EC_PERMESSO",
+      JSON.stringify(luca)]);
+  await as("giuseppe");
+  const opErr = [await regErr({ ...p1, responsible_id: EMP_DAVIDE, operation_key: randomUUID() }), await cancelErr({ id: a1.id, note: "x", operation_key: randomUUID() })];
+  await safe("operaio: non registra né annulla (EC_PERMESSO)", async () => [opErr.every((e) => e === "EC_PERMESSO"), opErr.join(" | ")]);
+
+  // --- Annullamenti: sequenza ------------------------------------------------------------------------
+  await as("admin");
+  const a2 = await reg({ equipment_id: EQ_CMP, responsible_id: EMP_DAVIDE, vehicle_id: EQ_FUR, site_id: SITE_VILLA, note: "Cambio responsabile", operation_key: randomUUID() });
+  const a3 = await reg({ equipment_id: EQ_CMP, responsible_id: EMP_DAVIDE, vehicle_id: null, site_id: SITE_CAPANNONE, note: "Al capannone, senza furgone", operation_key: randomUUID() });
+  await as("admin");
+  const early = await cancelErr({ id: a1.id, note: "prova", operation_key: randomUUID() });
+  const noNote = await cancelErr({ id: a3.id, note: "  ", operation_key: randomUUID() });
+  await safe("annullamento: non della prima mentre le successive sono valide (EC_STATO); motivo obbligatorio (EC_DATI)", async () =>
+    [early === "EC_STATO" && noNote === "EC_DATI", `${early} | ${noNote}`]);
+  await as("admin");
+  const kx3 = randomUUID();
+  const x3 = await cancel({ id: a3.id, note: "Registrata per errore", operation_key: kx3 });
+  await safe("annulla A3: nuova riga ASS che rimanda ad A3; il mezzo torna allo stato di A2", async () => {
+    const s = await state(EQ_CMP);
+    await su();
+    const r = (await one<{ kind: string; cancels_id: string; r: string; s: string; pr: string; ps: string }>(
+      "select kind, cancels_id, responsible_id r, site_id s, prev_responsible_id pr, prev_site_id ps from equipment_assignment_log where id = $1", [x3.id]))!;
+    return [r.kind === "annullamento" && r.cancels_id === a3.id && s.r === EMP_DAVIDE && s.v === EQ_FUR && s.s === SITE_VILLA && r.ps === SITE_CAPANNONE,
+      `${x3.number} ${JSON.stringify(r)} ${JSON.stringify(s)}`];
+  });
+  await as("admin");
+  const cx = await counter();
+  const dupCancel = await cancel({ id: a3.id, note: "Registrata per errore", operation_key: kx3 });
+  await safe("annullamento reinviato con la stessa chiave: stesso numero, contatore invariato", async () =>
+    [dupCancel.duplicate && dupCancel.number === x3.number && (await counter()) === cx, JSON.stringify(dupCancel)]);
+  await as("admin");
+  const again = await cancelErr({ id: a3.id, note: "di nuovo", operation_key: randomUUID() });
+  const ofCancel = await cancelErr({ id: x3.id, note: "annullo l'annullamento", operation_key: randomUUID() });
+  const stillA1 = await cancelErr({ id: a1.id, note: "prova", operation_key: randomUUID() });
+  await safe("A3 già annullata (EC_STATO); un annullamento non si annulla (EC_STATO); A1 ancora no, A2 è l'ultima valida (EC_STATO)", async () =>
+    [again === "EC_STATO" && ofCancel === "EC_STATO" && stillA1 === "EC_STATO", `${again} | ${ofCancel} | ${stillA1}`]);
+  await as("admin");
+  await cancel({ id: a2.id, note: "Responsabile sbagliato", operation_key: randomUUID() });
+  const sA1 = await state(EQ_CMP);
+  await as("admin");
+  await cancel({ id: a1.id, note: "Annullo anche la prima", operation_key: randomUUID() });
+  const s0 = await state(EQ_CMP);
+  await safe("dopo A3 si annulla A2 (torna ad A1), poi A1 (torna senza responsabile, mezzo e commessa, «disponibile»)", async () =>
+    [sA1.r === EMP_GIUSEPPE && sA1.v === EQ_FUR && sA1.s === SITE_VILLA && s0.r === null && s0.v === null && s0.s === null && s0.st === "disponibile",
+      `${JSON.stringify(sA1)} ${JSON.stringify(s0)}`]);
+  await as("admin");
+  const none = await cancelErr({ id: a1.id, note: "ancora", operation_key: randomUUID() });
+  await safe("tutto annullato: nessuna assegnazione da annullare (EC_STATO)", async () => [none === "EC_STATO", none]);
+
+  // --- Numerazione senza buchi né doppioni --------------------------------------------------------------
+  await safe("numeri ASS consecutivi da 1, senza buchi né doppioni (errori e duplicati non consumano numeri)", async () => {
+    await su();
+    const nums = (await db.query<{ number: string }>("select number from equipment_assignment_log where organization_id = $1 order by seq", [ORG])).rows.map((r) => r.number);
+    const expected = nums.map((_, i) => num(c0 + i + 1));
+    return [JSON.stringify(nums) === JSON.stringify(expected) && (await counter()) === c0 + nums.length, nums.join(", ")];
+  });
+
+  // --- Lettura per ruolo ------------------------------------------------------------------------------
+  // Un'attrezzatura in carico all'operaio (senza commessa: è in manutenzione), per my_equipment.
+  await as("admin");
+  await reg({ equipment_id: EQ_DEM, responsible_id: EMP_GIUSEPPE, vehicle_id: null, site_id: null, note: "In carico per la riparazione", operation_key: randomUUID() });
+  await su();
+  const all = (await db.query<{ id: string }>("select id from equipment_assignment_log where organization_id = $1", [ORG])).rows.length;
+  await as("admin");
+  const nAdmin = (await db.query("select id from equipment_assignment_log")).rows.length;
+  const gExpected = (await db.query<{ code: string }>("select code from equipment where organization_id = $1 and responsible_id = $2 order by code", [ORG, EMP_GIUSEPPE])).rows.map((r) => r.code);
+  await as("giuseppe");
+  const gRows = (await db.query<{ r: string | null; pr: string | null }>("select responsible_id r, prev_responsible_id pr from equipment_assignment_log")).rows;
+  const gEq = (await db.query("select id from equipment")).rows.length;
+  const gMine = (await db.query<{ code: string }>("select code from public.my_equipment()")).rows.map((r) => r.code);
+  await safe("operaio: legge solo le righe in cui è o era il responsabile; nessun accesso a equipment (0010 invariata); my_equipment = mezzi in carico", async () =>
+    [gRows.length > 0 && gRows.every((r) => r.r === EMP_GIUSEPPE || r.pr === EMP_GIUSEPPE) && gEq === 0 && gExpected.includes("DEM-01") && JSON.stringify(gMine) === JSON.stringify(gExpected),
+      `${gRows.length} righe, equipment ${gEq}, my_equipment ${gMine.join(",")} atteso ${gExpected.join(",")}`]);
+  await as("andrea");
+  const aRows = (await db.query<{ s: string | null; ps: string | null }>("select site_id s, prev_site_id ps from equipment_assignment_log")).rows;
+  await safe("altro capocantiere: nessuna riga di cantieri non suoi", async () => [aRows.every((r) => r.s === SITE_CONDOMINIO || r.ps === SITE_CONDOMINIO), `${aRows.length} righe`]);
+  await as("luca");
+  const lRows = (await db.query("select id from equipment_assignment_log")).rows.length;
+  await safe("titolare legge tutto; capocantiere le righe dei suoi cantieri", async () => [nAdmin === all && lRows > 0 && lRows <= all, `${nAdmin}/${all}, Luca ${lRows}`]);
+
+  // --- Le attrezzature non sono giacenza ----------------------------------------------------------------
+  await safe("nessun movimento di magazzino né magazzino creato, modificato o cancellato dalle assegnazioni", async () =>
+    [(await ledger()) === ledger0 && (await whs()) === whs0, `${ledger0} → ${await ledger()}`]);
   await su();
 }
 

@@ -39,6 +39,7 @@ const storedSchema = z
     purchaseOrders: collection,
     equipment: collection,
     equipmentAssignments: collection,
+    assignmentLog: collection,
     documents: collection,
     expenses: collection,
     notifications: collection,
@@ -57,6 +58,7 @@ const arrayOr = (value: unknown): unknown[] => (Array.isArray(value) ? value : [
  *   operazioni). Movimenti e tutti gli altri dati restano INVARIATI: la giacenza non cambia.
  * v3 → v4: collezione delle categorie degli articoli; ogni articolo riceve categoria e sottocategoria vuote.
  * v5 → v6: storico dei nomi dei magazzini (collezione vuota).
+ * v6 → v7: registro delle assegnazioni di mezzi e attrezzature (vuoto); ogni mezzo riceve `vehicleId: null`.
  */
 const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string, unknown>> = {
   1: (db) => ({ ...db, schemaVersion: 2, workEntries: Array.isArray(db.workEntries) ? db.workEntries : [] }),
@@ -103,6 +105,16 @@ const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string,
   }),
   // v5 → v6: storico dei nomi dei magazzini (vuoto: i nomi attuali restano quelli di sempre).
   5: (db) => ({ ...db, schemaVersion: 6, warehouseRenames: arrayOr(db.warehouseRenames) }),
+  // v6 → v7: registro delle assegnazioni (vuoto); responsabile e cantiere dei mezzi restano quelli di sempre.
+  6: (db) => ({
+    ...db,
+    schemaVersion: 7,
+    assignmentLog: arrayOr(db.assignmentLog),
+    equipment: arrayOr(db.equipment).map((raw) => {
+      const e = raw as Record<string, unknown>;
+      return { ...e, vehicleId: e.vehicleId ?? null };
+    }),
+  }),
 };
 
 /**

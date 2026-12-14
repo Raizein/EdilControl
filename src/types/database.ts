@@ -771,6 +771,7 @@ export type Database = {
           notes: string;
           created_at: string;
           updated_at: string;
+          vehicle_id: string | null;
         };
         Insert: {
           id?: string;
@@ -787,6 +788,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           updated_at?: string;
+          vehicle_id?: string | null;
         };
         Update: {
           id?: string;
@@ -803,6 +805,7 @@ export type Database = {
           notes?: string;
           created_at?: string;
           updated_at?: string;
+          vehicle_id?: string | null;
         };
         Relationships: [
           {
@@ -838,6 +841,171 @@ export type Database = {
             columns: ["organization_id", "site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_vehicle_id_same_org";
+            columns: ["organization_id", "vehicle_id"];
+            isOneToOne: false;
+            referencedRelation: "equipment";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
+      equipment_assignment_log: {
+        Row: {
+          id: string;
+          organization_id: string;
+          seq: number;
+          number: string;
+          kind: string;
+          equipment_id: string;
+          responsible_id: string | null;
+          vehicle_id: string | null;
+          site_id: string | null;
+          prev_responsible_id: string | null;
+          prev_vehicle_id: string | null;
+          prev_site_id: string | null;
+          equipment_label: string;
+          responsible_label: string;
+          vehicle_label: string;
+          site_label: string;
+          prev_responsible_label: string;
+          prev_vehicle_label: string;
+          prev_site_label: string;
+          cancels_id: string | null;
+          note: string;
+          created_by: string | null;
+          created_by_label: string;
+          created_at: string;
+          operation_key: string;
+          content_hash: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          seq?: number;
+          number: string;
+          kind: string;
+          equipment_id: string;
+          responsible_id?: string | null;
+          vehicle_id?: string | null;
+          site_id?: string | null;
+          prev_responsible_id?: string | null;
+          prev_vehicle_id?: string | null;
+          prev_site_id?: string | null;
+          equipment_label?: string;
+          responsible_label?: string;
+          vehicle_label?: string;
+          site_label?: string;
+          prev_responsible_label?: string;
+          prev_vehicle_label?: string;
+          prev_site_label?: string;
+          cancels_id?: string | null;
+          note?: string;
+          created_by?: string | null;
+          created_by_label?: string;
+          created_at?: string;
+          operation_key: string;
+          content_hash: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          seq?: number;
+          number?: string;
+          kind?: string;
+          equipment_id?: string;
+          responsible_id?: string | null;
+          vehicle_id?: string | null;
+          site_id?: string | null;
+          prev_responsible_id?: string | null;
+          prev_vehicle_id?: string | null;
+          prev_site_id?: string | null;
+          equipment_label?: string;
+          responsible_label?: string;
+          vehicle_label?: string;
+          site_label?: string;
+          prev_responsible_label?: string;
+          prev_vehicle_label?: string;
+          prev_site_label?: string;
+          cancels_id?: string | null;
+          note?: string;
+          created_by?: string | null;
+          created_by_label?: string;
+          created_at?: string;
+          operation_key?: string;
+          content_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "equipment_assignment_log_cancels_same_org";
+            columns: ["organization_id", "cancels_id"];
+            isOneToOne: false;
+            referencedRelation: "equipment_assignment_log";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_created_by_same_org";
+            columns: ["organization_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_equipment_same_org";
+            columns: ["organization_id", "equipment_id"];
+            isOneToOne: false;
+            referencedRelation: "equipment";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_prev_responsible_same_org";
+            columns: ["organization_id", "prev_responsible_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_prev_site_same_org";
+            columns: ["organization_id", "prev_site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_prev_vehicle_same_org";
+            columns: ["organization_id", "prev_vehicle_id"];
+            isOneToOne: false;
+            referencedRelation: "equipment";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_responsible_same_org";
+            columns: ["organization_id", "responsible_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_site_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "equipment_assignment_log_vehicle_same_org";
+            columns: ["organization_id", "vehicle_id"];
+            isOneToOne: false;
+            referencedRelation: "equipment";
             referencedColumns: ["organization_id", "id"];
           },
         ];
@@ -3580,6 +3748,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      cancel_assignment: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       close_warehouse: {
         Args: { p_warehouse: string };
         Returns: boolean;
@@ -3620,6 +3792,10 @@ export type Database = {
         Args: { p_after_seq?: number };
         Returns: { movement_id: string; seq: number; unit_cost: number }[];
       };
+      my_equipment: {
+        Args: Record<PropertyKey, never>;
+        Returns: { id: string; code: string; name: string; category: string; status: string; responsible_id: string; site_id: string; site_label: string; vehicle_id: string; vehicle_label: string }[];
+      };
       people_directory: {
         Args: Record<PropertyKey, never>;
         Returns: { profile_id: string; employee_id: string; display_name: string; role: string }[];
@@ -3631,6 +3807,10 @@ export type Database = {
       receive_purchase_order: {
         Args: { p_order: string; p_warehouse: string; p_ddt: string; p_lines: Json; p_note: string; p_operation_key: string };
         Returns: number;
+      };
+      register_assignment: {
+        Args: { p: Json };
+        Returns: Json;
       };
       register_stock_count: {
         Args: { p_count: Json };
