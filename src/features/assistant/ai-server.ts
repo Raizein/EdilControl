@@ -1,3 +1,4 @@
+import { brand } from "@/config/brand";
 import {
   AI_LIMITS,
   AI_MODEL_ID,
@@ -157,7 +158,7 @@ const ROLE_SCOPE: Record<AssistantAiRequest["role"], string> = {
 
 export function systemPrompt(role: AssistantAiRequest["role"]): string {
   return [
-    "Sei l'assistente operativo di EDILCONTROL, gestionale per imprese edili italiane. Sei esperto di gestione di cantieri, attività, magazzino, richieste di materiale, rapportini e squadre.",
+    `Sei l'assistente operativo di ${brand.name}, gestionale per imprese edili italiane. Sei esperto di gestione di cantieri, attività, magazzino, richieste di materiale, rapportini e squadre.`,
     `Stai rispondendo a ${ROLE_SCOPE[role]}.`,
     "REGOLE OBBLIGATORIE:",
     "1. Rispondi sempre in italiano, in modo chiaro, professionale e concreto. Usa elenchi puntati brevi quando aiutano.",

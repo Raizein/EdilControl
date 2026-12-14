@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { SidebarNav, useUnreadCount } from "./sidebar-nav";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { BrandMark } from "./brand";
+import { brand } from "@/config/brand";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -328,7 +329,7 @@ function MobileContext() {
   return (
     <div className="min-w-0 flex-1 leading-tight md:hidden">
       {user.role === "admin" ? (
-        <span className="sr-only">EDILCONTROL</span>
+        <span className="sr-only">{brand.name}</span>
       ) : (
         <>
           <p className="truncate text-sm font-semibold text-navy">{firstName}</p>

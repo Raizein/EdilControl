@@ -1,5 +1,6 @@
 "use client";
 
+import { brand } from "@/config/brand";
 import { useMemo } from "react";
 import Link from "next/link";
 import { ChevronRight, HardHat, KeyRound, LogOut, Phone, Settings } from "lucide-react";
@@ -114,7 +115,7 @@ export function ProfileView() {
         </SectionCard>
       </div>
 
-      <SectionCard className="mt-4" title="Le mie ultime operazioni" description="Quello che hai salvato di recente in EDILCONTROL." contentClassName="p-0">
+      <SectionCard className="mt-4" title="Le mie ultime operazioni" description={`Quello che hai salvato di recente in ${brand.name}.`} contentClassName="p-0">
         {recent.length === 0 ? (
           <EmptyState compact title="Nessuna operazione registrata" />
         ) : (

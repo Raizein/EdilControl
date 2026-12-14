@@ -1,5 +1,6 @@
 "use client";
 
+import { brand } from "@/config/brand";
 import { useState } from "react";
 import { Database, Download, Eye, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -106,7 +107,7 @@ export function LegacyDataScreen() {
         filesNote = "Le foto e i file salvati nel browser non erano leggibili e non sono inclusi.";
       }
       const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: `Copia dei dati di prova salvati in questo browser prima del collegamento al database. ${filesNote}`.trim(), data, files }, null, 2);
-      downloadBlob(`edilcontrol-dati-locali-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
+      downloadBlob(`${brand.filePrefix}-dati-locali-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
       setDownloaded(true);
       toast.success("Copia scaricata: ora puoi eliminare i dati dal browser.");
     } catch {

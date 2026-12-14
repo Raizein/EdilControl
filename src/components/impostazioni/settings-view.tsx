@@ -1,5 +1,6 @@
 "use client";
 
+import { brand } from "@/config/brand";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -93,8 +94,8 @@ export function SettingsView() {
 
   const exportJson = () => {
     try {
-      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: remote ? "Copia dei dati EDILCONTROL letti dal database (quelli visibili al tuo ruolo). Le foto e i file non sono inclusi." : "Backup dati dimostrativi EDILCONTROL. Le foto e i file caricati non sono inclusi.", data: db }, null, 2);
-      downloadBlob(`edilcontrol-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), note: remote ? "Copia dei dati ${brand.name} letti dal database (quelli visibili al tuo ruolo). Le foto e i file non sono inclusi." : "Backup dati dimostrativi ${brand.name}. Le foto e i file caricati non sono inclusi.", data: db }, null, 2);
+      downloadBlob(`${brand.filePrefix}-backup-${toISODate(new Date())}.json`, new Blob([payload], { type: "application/json" }));
       toast.success("Copia di backup scaricata");
     } catch {
       toast.error("Esportazione non riuscita: il backup non è stato scaricato.");

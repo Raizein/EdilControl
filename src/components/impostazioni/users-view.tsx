@@ -1,5 +1,6 @@
 "use client";
 
+import { brand } from "@/config/brand";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -36,7 +37,7 @@ export function UsersView() {
       <PageHeader
         eyebrow="Azienda"
         title="Gestione utenti"
-        description="Chi accede a EDILCONTROL, con quale ruolo e su quali cantieri. Ogni ruolo vede solo ciò che gli serve."
+        description={`Chi accede a ${brand.name}, con quale ruolo e su quali cantieri. Ogni ruolo vede solo ciò che gli serve.`}
         meta={<PlannedBadge label="Inviti e modifica ruoli: in arrivo" />}
       />
 
