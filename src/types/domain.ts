@@ -41,6 +41,8 @@ export interface DemoUser {
   /** Dipendente collegato (capocantiere / operaio). */
   employeeId: ID | null;
   title: string;
+  /** Account attivo (assente = attivo). Disattivato: non entra più, il profilo resta per lo storico. */
+  active?: boolean;
 }
 
 // ---------------------------------------------------------------------------

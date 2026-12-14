@@ -70,6 +70,14 @@ const CASES: Case[] = [
       insert into public.equipment_assignment_log (organization_id, number, kind, equipment_id, operation_key, content_hash)
       values ('${ORG}', 'ASS-PROVA-001', 'assegnazione', 'de000000-000b-4000-8000-000000000006', 'ass:prova-rollback', 'x');`,
   },
+  {
+    migration: "20261215000021",
+    rollback: "docs/rollback/0021_anagrafiche_cantieri_personale.sql",
+    // Un'operazione nel registro delle anagrafiche: è immutabile, il rollback deve rifiutarsi.
+    data: `
+      insert into public.registry_operations (organization_id, operation_key, kind, content_hash)
+      values ('${ORG}', 'site:prova-rollback', 'create_site', 'x');`,
+  },
 ];
 
 let passed = 0;

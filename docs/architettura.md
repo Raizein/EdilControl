@@ -666,6 +666,35 @@ Nome, sottotitolo e logo stanno in `src/config/brand.ts` (`resolveBrand`, pura e
 manifest (`src/app/manifest.ts`) vengono da `public/brand/<attuale|generico>/`. Chiavi di storage, tabelle e script non
 portano il nome del marchio e non cambiano. Dettagli e rigenerazione icone: `docs/marchio.md`.
 
+## 6duodecies. Anagrafiche su database: cantieri, personale, account (0021)
+
+- Funzioni SECURITY DEFINER con `search_path = public`: `create_site`, `update_site`, `set_site_status`, `create_employee`,
+  `update_employee`, `assign_employee_site`, `link_account`, `set_profile_role`, `set_profile_active`. Tutte prendono il lock
+  consultivo `anag:{org}` **prima** del controllo del ruolo (chi aspetta rilegge il ruolo aggiornato), controllano la chiave di
+  idempotenza nel registro immutabile `registry_operations` prima di scrivere (stessa chiave e stessi dati = duplicato; dati
+  diversi = `EC_CHIAVE`), rispondono con `EC_DATI`/`EC_STATO`/`EC_PERMESSO` e scrivono l'audit. Niente DELETE: si archivia o si
+  disattiva.
+- Solo titolare (`_anag_require_admin`, come `_require_admin` della 0007: passa solo il ruolo `admin`), tranne `set_site_status`:
+  il capocantiere cambia stato e avanzamento dei suoi cantieri; completare, archiviare e riaprire restano al titolare.
+  `update_site_status` (0003) mantiene la firma ma usa le stesse regole.
+- Archiviazione rifiutata se il cantiere ha un magazzino aperto (affidamenti) o con giacenza. Disattivazione di una persona
+  rifiutata se è responsabile di mezzi/attrezzature o di un magazzino aperto, o se ha rapportini in bozza; una persona
+  disattivata esce dal cantiere (storico chiuso, non cancellato). Campi non inviati in `update_*` restano invariati.
+- Il magazzino del cantiere **non** nasce con il cantiere: lo crea `_site_warehouse` (0018) alla prima consegna in affidamento,
+  con il capocantiere come responsabile.
+- Account: `link_account` cerca l'utente in `auth.users` per e-mail senza distinzione di maiuscole (rifiuta account mancante,
+  e-mail doppia in Authentication o già usata da un profilo, account o persona già collegati); il ruolo titolare richiede
+  `confirm_admin = true` e scrive `account.titolare_concesso`. Nessuna password dall'app. Nessuno cambia il proprio ruolo né si
+  disattiva; resta sempre almeno un titolare attivo (provato anche in concorrenza su PostgreSQL 16).
+- Scrittura diretta tolta: policy `sites_admin_write`, `site_assignments_admin_write`, `employees_admin_insert/update`,
+  `profiles_admin_insert/update` eliminate e privilegi revocati; trigger SECURITY INVOKER `*_00_guard_direct` rifiutano comunque
+  INSERT/UPDATE/DELETE fuori da un contesto privilegiato. Gli script `supabase/avvio/01` e `02` (SQL Editor, utente postgres)
+  continuano a funzionare. Nessun trigger su `auth.users`.
+- App: comandi solo online (`src/store/remote-commands.ts`, nessuna coda) con la chiave del modulo e «Serve la connessione»;
+  regole demo allineate in `src/features/sites/service.ts`, `src/features/employees/service.ts` e
+  `src/features/employees/accounts.ts`; Impostazioni → Utenti: «Collega account», «Ruolo e accesso».
+- Rollback: `docs/rollback/0021_anagrafiche_cantieri_personale.sql` (si rifiuta se `registry_operations` ha righe).
+
 ## 7. Messa in produzione
 
 ### GitHub

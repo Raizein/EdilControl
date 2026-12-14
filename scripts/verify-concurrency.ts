@@ -34,6 +34,10 @@
  *  13. reinvii concorrenti con la stessa chiave: una registrazione, gli altri «duplicato», contatore +1;
  *  14. due annullamenti concorrenti della stessa riga: uno riesce, l'altro EC_STATO.
  *
+ * Scenari (migrazione 0021, anagrafiche):
+ *  15. due creazioni concorrenti di cantieri con lo stesso codice: una sola riesce (EC_DATI);
+ *  16. ultimo titolare: due titolari si declassano o disattivano a vicenda: resta sempre un titolare attivo.
+ *
  * Uso:  npx tsx scripts/verify-concurrency.ts
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -405,6 +409,36 @@ async function main() {
     `${ecode(a14)} / ${ecode(b14)} (${b14.ms} ms) · ${nums14.length} numeri`);
   check("nessuna giacenza negativa; una riga di audit per ogni numero ASS",
     (await negatives()) === 0 && Number(await ok(`select count(*) from audit_logs where action like 'assegnazione.%' and organization_id = '${ORG}';`)) === nums14.length);
+
+  // 15–16. Anagrafiche (0021) ------------------------------------------------------------------
+  console.log("\n15. Due creazioni concorrenti di cantieri con lo stesso codice (chiavi diverse)");
+  const site15 = () => `select public.create_site(${q(JSON.stringify({ operation_key: randomUUID(), code: "CONC-21", name: "Concorrenza", client: "Prova",
+    address: "Via Prova", city: "Torino", start_date: "2026-05-01", expected_end_date: "2026-06-01" }))}::jsonb)->>'id';`;
+  const [a15, b15] = await Promise.all([psql(hold(site15()), "admin"), psql(site15(), "admin", 300)]);
+  check("uno crea il cantiere, l'altro attende il lock e riceve EC_DATI (codice già usato); un solo cantiere",
+    ecode(a15) === "ok" && ecode(b15) === "EC_DATI" && b15.ms >= 900 && Number(await ok("select count(*) from sites where code = 'CONC-21';")) === 1,
+    `${ecode(a15)} / ${ecode(b15)} (${b15.ms} ms)`);
+
+  console.log("\n16. Ultimo titolare: due titolari si declassano (o disattivano) a vicenda nello stesso momento");
+  const admin2Auth = "a0000000-0000-4000-8000-000000000021";
+  await ok(`insert into auth.users (id, email) values ('${admin2Auth}', 'secondo.titolare@esempio.invalid');`);
+  const emp16 = await ok(`select public.create_employee(${q(JSON.stringify({ operation_key: randomUUID(), first_name: "Secondo", last_name: "Titolare", job_title: "Titolare" }))}::jsonb)->>'id';`, "admin");
+  const admin2 = await ok(`select public.link_account(${q(JSON.stringify({ operation_key: randomUUID(), employee_id: emp16, email: "secondo.titolare@esempio.invalid", role: "admin", confirm_admin: true }))}::jsonb)->>'id';`, "admin");
+  const asAdmin2 = (sql: string, delay = 0) => psql(`do $$ begin perform set_config('request.jwt.claim.sub', '${admin2Auth}', false); end $$;\nset role authenticated;\n${sql}`, null, delay);
+  const activeAdmins = async () => Number(await ok(`select count(*) from profiles where organization_id = '${ORG}' and role = 'admin' and active;`));
+  const role16 = (profile: string) => `select public.set_profile_role(${q(JSON.stringify({ operation_key: randomUUID(), profile_id: profile, role: "capocantiere" }))}::jsonb);`;
+  const [a16, b16] = await Promise.all([psql(hold(role16(admin2)), "admin"), asAdmin2(role16(USERS.admin.profile), 300)]);
+  const after16 = await activeAdmins();
+  check("declassamento: uno riesce, l'altro attende e viene rifiutato; resta esattamente un titolare attivo",
+    ecode(a16) === "ok" && ["EC_PERMESSO", "EC_STATO"].includes(ecode(b16)) && b16.ms >= 900 && after16 === 1,
+    `${ecode(a16)} / ${ecode(b16)} (${b16.ms} ms) · titolari attivi ${after16}`);
+  await ok(`select public.set_profile_role(${q(JSON.stringify({ operation_key: randomUUID(), profile_id: admin2, role: "admin", confirm_admin: true }))}::jsonb);`, "admin");
+  const off16 = (profile: string) => `select public.set_profile_active(${q(JSON.stringify({ operation_key: randomUUID(), profile_id: profile, active: false }))}::jsonb);`;
+  const [c16, d16] = await Promise.all([asAdmin2(hold(off16(USERS.admin.profile))), psql(off16(admin2), "admin", 300)]);
+  const after16b = await activeAdmins();
+  check("disattivazione: una riesce, l'altra attende e viene rifiutata; resta esattamente un titolare attivo",
+    ecode(c16) === "ok" && ["EC_PERMESSO", "EC_STATO"].includes(ecode(d16)) && d16.ms >= 900 && after16b === 1,
+    `${ecode(c16)} / ${ecode(d16)} (${d16.ms} ms) · titolari attivi ${after16b}`);
 }
 
 main()

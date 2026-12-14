@@ -2431,6 +2431,54 @@ export type Database = {
           },
         ];
       };
+      registry_operations: {
+        Row: {
+          id: string;
+          organization_id: string;
+          operation_key: string;
+          kind: string;
+          content_hash: string;
+          entity_id: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          operation_key: string;
+          kind: string;
+          content_hash: string;
+          entity_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          operation_key?: string;
+          kind?: string;
+          content_hash?: string;
+          entity_id?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "registry_operations_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "registry_operations_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       report_return_regularizations: {
         Row: {
           organization_id: string;
@@ -3748,6 +3796,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      assign_employee_site: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       cancel_assignment: {
         Args: { p: Json };
         Returns: Json;
@@ -3756,6 +3808,10 @@ export type Database = {
         Args: { p_warehouse: string };
         Returns: boolean;
       };
+      create_employee: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       create_location: {
         Args: { p_warehouse: string; p_parent: string; p_name: string };
         Returns: string;
@@ -3763,6 +3819,10 @@ export type Database = {
       create_product_category: {
         Args: { p_parent: string; p_name: string };
         Returns: string;
+      };
+      create_site: {
+        Args: { p: Json };
+        Returns: Json;
       };
       create_warehouse: {
         Args: { p_warehouse: Json };
@@ -3786,6 +3846,10 @@ export type Database = {
       };
       import_initial_inventory: {
         Args: { p_payload: Json };
+        Returns: Json;
+      };
+      link_account: {
+        Args: { p: Json };
         Returns: Json;
       };
       movement_costs: {
@@ -3880,6 +3944,18 @@ export type Database = {
         Args: { p_product: string; p_warehouse: string; p_location: string };
         Returns: undefined;
       };
+      set_profile_active: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      set_profile_role: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      set_site_status: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       set_warehouse_responsible: {
         Args: { p_warehouse: string; p_employee: string };
         Returns: undefined;
@@ -3903,6 +3979,14 @@ export type Database = {
       update_activity_progress: {
         Args: { p_activity: string; p_status: string; p_progress: number; p_add_hours?: number };
         Returns: undefined;
+      };
+      update_employee: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      update_site: {
+        Args: { p: Json };
+        Returns: Json;
       };
       update_site_status: {
         Args: { p_site: string; p_status: string; p_progress: number };

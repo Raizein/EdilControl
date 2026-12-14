@@ -5,7 +5,7 @@
  * finti di `tests/fixtures/`.
  *
  * Uso:  npm run db:verify:clean
- * Controprova: EDIL_SKIP_MIGRATIONS=20261214000020 npm run db:verify:clean  (deve fallire).
+ * Controprova: EDIL_SKIP_MIGRATIONS=20261215000021 npm run db:verify:clean  (deve fallire; vale per qualunque migrazione).
  *
  * Limiti: PGlite non è Supabase (niente Auth, PostgREST, Storage reali). Dati: solo finti.
  */
@@ -32,7 +32,7 @@ const AUTH = { titolare: "b0000000-0000-4000-8000-000000000001", capo: "b0000000
 const fix = (n: string) => parseCsv(decodeCsvBytes(readFileSync(join(FIX, n))).text, ";");
 
 /** Funzioni che DEVONO esistere se tutte le migrazioni sono state applicate (la controprova ne salta una). */
-const EXPECTED_FUNCTIONS = ["import_initial_inventory", "register_stock_operation", "save_daily_report_with_work", "register_work_entry", "rename_warehouse", "close_warehouse", "set_product_category_active", "register_assignment", "cancel_assignment", "my_equipment"];
+const EXPECTED_FUNCTIONS = ["import_initial_inventory", "register_stock_operation", "save_daily_report_with_work", "register_work_entry", "rename_warehouse", "close_warehouse", "set_product_category_active", "register_assignment", "cancel_assignment", "my_equipment", "create_site", "update_site", "set_site_status", "create_employee", "update_employee", "assign_employee_site", "link_account", "set_profile_role", "set_profile_active"];
 const DEMO_MARKERS = [/de000000-/i, /\bdemo\b/i, /@[a-z0-9.-]*\.example/i, /fittizi/i];
 
 async function main() {
@@ -138,6 +138,31 @@ async function main() {
   check("il capocantiere entra con il suo ruolo", (await one<{ r: string }>("select public.auth_role() as r"))!.r === "capocantiere");
   await as("operaio");
   check("l'operaio entra con il suo ruolo", (await one<{ r: string }>("select public.auth_role() as r"))!.r === "operaio");
+
+  // 0021: 01 e 02 scrivono direttamente su profiles/employees ma girano come postgres (SQL Editor): la guardia li lascia passare.
+  await db.exec("reset role");
+  check("0021: guardie sulla scrittura diretta presenti e 01/02 eseguiti lo stesso (contesto privilegiato)",
+    Number((await one<{ n: number }>("select count(*)::int n from pg_trigger where tgname like '%\\_00\\_guard\\_direct'"))!.n) === 4
+      && Number((await one<{ n: number }>("select count(*)::int n from profiles where user_id is not null"))!.n) === 3);
+  check("nessun trigger su auth.users (Authentication non dipende dalle migrazioni)",
+    Number((await one<{ n: number }>("select count(*)::int n from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal"))!.n) === 0);
+  await as("capo");
+  check("0021: il capocantiere non scrive direttamente sui profili", (await fails("update profiles set role = 'admin'")) !== null
+    || Number((await one<{ n: number }>("select count(*)::int n from profiles where role = 'admin'"))!.n) === 1);
+  const extraAuth = "a9000000-0000-4000-8000-000000000021";
+  await db.exec("reset role");
+  await db.query("insert into auth.users (id, email) values ($1, 'Nuovo.Collega@Esempio.invalid')", [extraAuth]);
+  await as("titolare");
+  const empNew = await one<{ r: { id: string } }>("select public.create_employee($1::jsonb) as r", [JSON.stringify({ operation_key: "21000000-0000-4000-8000-000000000001",
+    first_name: "Nuovo", last_name: "Collega", job_title: "Operaio", status: "attivo", hourly_cost: 0 })]);
+  const linkNew = await fails("select public.link_account($1::jsonb)", [JSON.stringify({ operation_key: "21000000-0000-4000-8000-000000000002",
+    employee_id: empNew?.r.id, email: "nuovo.collega@esempio.invalid", role: "operaio" })]);
+  check("0021: su database pulito il titolare crea una persona e collega l'account (email senza maiuscole)", linkNew === null, linkNew ?? "");
+  await db.exec("reset role");
+  await db.query("update auth.users set email = 'cambiata@esempio.invalid' where id = $1", [extraAuth]);
+  const delAuth = await fails("delete from auth.users where id = $1", [extraAuth]);
+  check("auth.users: modifica e cancellazione di un account funzionano (il profilo resta, scollegato)", delAuth === null
+    && Number((await one<{ n: number }>("select count(*)::int n from profiles where email = 'nuovo.collega@esempio.invalid' and user_id is null"))!.n) === 1, delAuth ?? "");
 
   console.log("\n4. Import dell'inventario iniziale su database pulito (file CSV finti)");
   await as("titolare");

@@ -257,7 +257,7 @@ export function toRows(db: DemoDatabase): SeedRows {
       created_at: e.createdAt, updated_at: e.updatedAt,
     })),
     profiles: db.users.map((u) => ({
-      id: u.id, user_id: null, organization_id: org, full_name: u.fullName, email: u.email, role: u.role, employee_id: u.employeeId, title: u.title, active: true,
+      id: u.id, user_id: null, organization_id: org, full_name: u.fullName, email: u.email, role: u.role, employee_id: u.employeeId, title: u.title, active: u.active ?? true,
     })),
     sites: db.sites.map((s) => ({
       id: s.id, organization_id: org, code: s.code, name: s.name, client: s.client, address: s.address, city: s.city, description: s.description,
@@ -476,7 +476,7 @@ export function organizationFromRow(r: ReadRow<"organizations">): Organization {
 }
 
 export function userFromRow(r: ReadRow<"profiles">): DemoUser {
-  return { id: r.id, fullName: r.full_name, email: r.email, role: r.role as AppRole, employeeId: r.employee_id, title: r.title };
+  return { id: r.id, fullName: r.full_name, email: r.email, role: r.role as AppRole, employeeId: r.employee_id, title: r.title, ...(r.active ? {} : { active: false }) };
 }
 
 /**

@@ -15,6 +15,11 @@ import { SITE_STATUS } from "@/config/labels";
 import { siteSchema, type SiteInput } from "@/lib/validation/schemas";
 import { createSite, updateSite } from "@/features/sites/service";
 import { useActions, useDb } from "@/store/hooks";
+import { appStore } from "@/store/app-store";
+import { useOnline } from "@/hooks/use-online";
+import { useOperationKey } from "@/hooks/use-operation-key";
+import { InlineNote } from "@/components/shared/inline-note";
+import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
 import type { Site, SiteStatus } from "@/types/domain";
 import { availabilityOf } from "@/lib/domain/people";
@@ -34,7 +39,10 @@ function suggestCode(codes: string[]): string {
 export function SiteForm({ site }: { site?: Site }) {
   const db = useDb();
   const router = useRouter();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
+  const online = useOnline();
+  const offline = appStore.isRemote && !online;
+  const [opKey, renewKey] = useOperationKey();
 
   const activeEmployees = db.employees.filter((e) => availabilityOf(e) !== "non_attivo");
   const foremen = activeEmployees.filter(
@@ -87,13 +95,21 @@ export function SiteForm({ site }: { site?: Site }) {
   const { register, control, handleSubmit, formState } = form;
   const e = formState.errors;
 
-  const onSubmit = handleSubmit((values) => {
+  // In modalità Supabase la scrittura va subito al server (create_site / update_site): niente coda offline.
+  const onSubmit = handleSubmit(async (values) => {
+    const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (site) {
-      const res = run(updateSite, { id: site.id, values }, { success: "Cantiere aggiornato" });
-      if (res.ok) router.push(`/cantieri/${site.id}`);
+      const res = await runAsync(updateSite, { id: site.id, values, operationKey: opKey }, { success: "Cantiere aggiornato", duplicate });
+      if (res.ok) {
+        renewKey();
+        router.push(`/cantieri/${site.id}`);
+      }
     } else {
-      const res = run(createSite, values, { success: `Cantiere ${values.code.toUpperCase()} creato` });
-      if (res.ok) router.push(`/cantieri/${res.value}`);
+      const res = await runAsync(createSite, { ...values, operationKey: opKey }, { success: `Cantiere ${values.code.toUpperCase()} creato`, duplicate });
+      if (res.ok) {
+        renewKey();
+        router.push(`/cantieri/${res.value}`);
+      }
     }
   });
 
@@ -225,11 +241,16 @@ export function SiteForm({ site }: { site?: Site }) {
         </Field>
       </FormSection>
 
+      {offline && (
+        <InlineNote tone="warning" icon={WifiOff} title="Serve la connessione">
+          Il cantiere si salva subito sul server e non si mette in coda. Riprova quando torna la rete.
+        </InlineNote>
+      )}
       <StickyActionBar from="md" className="md:[&>div]:justify-end">
         <Button type="button" variant="outline" className="flex-1 md:flex-none" onClick={() => router.back()}>
           Annulla
         </Button>
-        <Button type="submit" className="flex-1 md:flex-none" disabled={formState.isSubmitting}>
+        <Button type="submit" className="flex-1 md:flex-none" disabled={formState.isSubmitting || pending || offline}>
           {site ? "Salva modifiche" : "Crea cantiere"}
         </Button>
       </StickyActionBar>

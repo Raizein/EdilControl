@@ -57,6 +57,15 @@ const RPC_FUNCTIONS = [
   "equipment_costs",
   "people_directory",
   "employee_private",
+  "create_site",
+  "update_site",
+  "set_site_status",
+  "create_employee",
+  "update_employee",
+  "assign_employee_site",
+  "link_account",
+  "set_profile_role",
+  "set_profile_active",
 ];
 
 function tsType(udt: string): string {

@@ -14,6 +14,11 @@ import { EMPLOYEE_STATUS, JOB_TITLES } from "@/config/labels";
 import { employeeSchema, type EmployeeInput } from "@/lib/validation/schemas";
 import { createEmployee, updateEmployee } from "@/features/employees/service";
 import { useActions, useDb } from "@/store/hooks";
+import { appStore } from "@/store/app-store";
+import { useOnline } from "@/hooks/use-online";
+import { useOperationKey } from "@/hooks/use-operation-key";
+import { InlineNote } from "@/components/shared/inline-note";
+import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
 import type { Employee, EmployeeStatus } from "@/types/domain";
 
@@ -55,7 +60,10 @@ function toInput(e?: Employee): EmployeeInput {
 export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee; trigger: React.ReactNode }) {
   const db = useDb();
   const router = useRouter();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
+  const online = useOnline();
+  const offline = appStore.isRemote && !online;
+  const [opKey, renewKey] = useOperationKey();
   const [open, setOpen] = useState(false);
   const [skillsText, setSkillsText] = useState("");
 
@@ -65,18 +73,23 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
   const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "completato" && s.status !== "archiviato");
   const titles = [...new Set<string>([...JOB_TITLES, ...(employee ? [employee.jobTitle] : [])])];
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
     const skills = skillsText
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
     const payload = { ...values, skills, siteId: employee ? employee.siteId : values.siteId };
+    const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (employee) {
-      const res = run(updateEmployee, { id: employee.id, values: payload }, { success: "Dati del dipendente aggiornati" });
-      if (res.ok) setOpen(false);
-    } else {
-      const res = run(createEmployee, payload, { success: `${values.firstName} ${values.lastName} aggiunto al personale` });
+      const res = await runAsync(updateEmployee, { id: employee.id, values: payload, operationKey: opKey }, { success: "Dati del dipendente aggiornati", duplicate });
       if (res.ok) {
+        renewKey();
+        setOpen(false);
+      }
+    } else {
+      const res = await runAsync(createEmployee, { ...payload, operationKey: opKey }, { success: `${values.firstName} ${values.lastName} aggiunto al personale`, duplicate });
+      if (res.ok) {
+        renewKey();
         setOpen(false);
         router.push(`/personale/${res.value}`);
       }
@@ -171,9 +184,14 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
             <Textarea id="emp-notes" rows={2} {...register("notes")} />
           </Field>
         </form>
+        {offline && (
+          <InlineNote tone="warning" icon={WifiOff} title="Serve la connessione">
+            La scheda si salva subito sul server e non si mette in coda. Riprova quando torna la rete.
+          </InlineNote>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="employee-form" disabled={formState.isSubmitting}>{employee ? "Salva modifiche" : "Crea dipendente"}</Button>
+          <Button type="submit" form="employee-form" disabled={formState.isSubmitting || pending || offline}>{employee ? "Salva modifiche" : "Crea dipendente"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
