@@ -1,5 +1,6 @@
 "use client";
 
+import { brand } from "@/config/brand";
 import { useMemo } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRightLeft, Mail, Pencil, Phone } from "lucide-react";
@@ -318,7 +319,7 @@ export function EmployeeDetail({ id }: { id: string }) {
             )}
           </SectionCard>
           <p className="rounded-lg border border-dashed bg-card px-4 py-3.5 text-xs text-muted-foreground">
-            Questa scheda serve all&apos;organizzazione dei cantieri. EDILCONTROL demo non gestisce buste paga, contratti di lavoro
+            Questa scheda serve all&apos;organizzazione dei cantieri. {brand.name} demo non gestisce buste paga, contratti di lavoro
             né timbrature: per questi adempimenti restano necessari gli strumenti e i consulenti abituali dell&apos;impresa.
           </p>
         </div>

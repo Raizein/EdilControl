@@ -1,9 +1,12 @@
-# EDILCONTROL — Tono di voce e glossario
+# Tono di voce e glossario
 
 Riferimento per chi scrive testi dell'interfaccia: pagine, pulsanti, menu, badge, moduli, conferme,
 errori, stati vuoti, notifiche e risposte dell'Assistente digitale. Le definizioni sono ricavate dal
 codice (`src/types/domain.ts`, `src/features/**`, `docs/architettura.md`): se il comportamento cambia,
 aggiornare prima questo documento.
+
+Il nome del prodotto non si scrive nei testi: sta in `src/config/brand.ts` (`brand.name`, `brand.tagline`) e si cambia con
+le variabili `NEXT_PUBLIC_BRAND_*` (`docs/marchio.md`). Nei testi si usa `brand.name`, mai il nome a mano.
 
 ## Tono di voce
 

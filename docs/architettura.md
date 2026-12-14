@@ -640,6 +640,13 @@ Nessuna nuova migrazione. Un progetto senza seed non ha azienda, titolare né ma
   (PostgreSQL 16 reale; **non** provato dentro un progetto Supabase).
 - **Giorno di avvio**: `docs/primo-giorno.md`.
 
+## 6decies. Marchio configurabile
+
+Nome, sottotitolo e logo stanno in `src/config/brand.ts` (`resolveBrand`, pura e testata) e si scelgono con
+`NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_TAGLINE`, `NEXT_PUBLIC_BRAND_LOGO` (fissate alla build). Favicon, icone e
+manifest (`src/app/manifest.ts`) vengono da `public/brand/<attuale|generico>/`. Chiavi di storage, tabelle e script non
+portano il nome del marchio e non cambiano. Dettagli e rigenerazione icone: `docs/marchio.md`.
+
 ## 7. Messa in produzione
 
 ### GitHub

@@ -9,6 +9,11 @@ magazzino, richieste materiali, acquisti, personale, mezzi, documenti, costi e r
 > reali: il ruolo selezionato nel simulatore è un'impostazione del browser, non
 > un'autenticazione.
 
+## Marchio
+
+Nome, sottotitolo e logo si configurano con `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_TAGLINE` e
+`NEXT_PUBLIC_BRAND_LOGO` (senza variabili l'app resta com'è): `docs/marchio.md`.
+
 ## Avvio rapido
 
 Requisiti: [Node.js](https://nodejs.org) 20.9 o successivo (include npm) e

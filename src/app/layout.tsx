@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { brand } from "@/config/brand";
 import { env } from "@/config/env";
 import "./globals.css";
 
@@ -9,9 +10,17 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], preload: false });
 
 export const metadata: Metadata = {
-  title: { default: "EDILCONTROL", template: "%s · EDILCONTROL" },
-  description: `Gestionale per imprese edili: cantieri, rapportini, magazzino e acquisti.${env.demoMode ? " Versione dimostrativa." : ""}`,
-  applicationName: "EDILCONTROL",
+  title: { default: brand.name, template: `%s · ${brand.name}` },
+  description: `${brand.description}${env.demoMode ? " Versione dimostrativa." : ""}`,
+  applicationName: brand.name,
+  // Favicon e icone del logo scelto (public/brand/<attuale|generico>/).
+  icons: {
+    icon: [
+      { url: `${brand.assetsDir}/favicon.ico`, sizes: "any" },
+      { url: `${brand.assetsDir}/icona-chiaro.svg`, type: "image/svg+xml" },
+    ],
+    apple: [{ url: `${brand.assetsDir}/apple-touch-icon.png`, sizes: "180x180" }],
+  },
   robots: { index: false, follow: false },
 };
 

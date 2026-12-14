@@ -1,5 +1,6 @@
 "use client"; // I confini di errore devono essere Client Component.
 
+import { brand } from "@/config/brand";
 import { useEffect } from "react";
 import "./globals.css";
 
@@ -15,12 +16,12 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   return (
     <html lang="it">
       <body className="min-h-dvh bg-muted/40 font-sans antialiased">
-        <title>Errore · EDILCONTROL</title>
+        <title>{`Errore · ${brand.name}`}</title>
         <main id="contenuto" className="px-4 py-10">
           <div role="alert" className="mx-auto mt-6 max-w-md rounded-lg border border-danger/30 bg-card px-6 py-8 text-center shadow-xs md:mt-10">
             <h1 className="text-base font-semibold text-navy">Si è verificato un errore</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Non è stato possibile caricare EDILCONTROL. Riprova; se il problema continua, ricarica la pagina più tardi.
+              Non è stato possibile caricare {brand.name}. Riprova; se il problema continua, ricarica la pagina più tardi.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               <button
