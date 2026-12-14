@@ -40,6 +40,7 @@ import { assignAndConsume, type AssignConsumeResult } from "@/features/inventory
 import { regularizeReportReturn } from "@/features/reports/service";
 import type { AssignConsumeInput } from "@/lib/validation/schemas";
 import { saveReportDraft, submitReport } from "@/features/reports/service";
+import { cancelAssignment, registerAssignment, type AssignmentResult } from "@/features/equipment/assignments";
 import { confirmWorkEntry, registerWork, requestWorkEntryCorrection, updateWorkEntry } from "@/features/worker/service";
 import { MOVEMENT_TYPE, STOCK_OPERATION_KIND } from "@/config/labels";
 import { formatDate, formatQty } from "@/lib/utils/format";
@@ -655,6 +656,47 @@ const workUpdate: CommandFor<typeof updateWorkEntry> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Registro assegnazioni di mezzi e attrezzature (0020): solo online, chiave del modulo
+// ---------------------------------------------------------------------------
+
+const ASSIGNMENT_TABLES = ["equipment", "equipment_assignment_log"] as const satisfies readonly ReadTable[];
+
+function assignmentValue(res: unknown): AssignmentResult {
+  const r = (res ?? null) as { id?: string; number?: string; duplicate?: boolean } | null;
+  return { id: r?.id ?? "", number: r?.number ?? "", duplicate: Boolean(r?.duplicate) };
+}
+
+/** Payload di `register_assignment`. */
+export function assignmentPayload(v: Parameters<typeof registerAssignment>[1]): Record<string, unknown> {
+  return {
+    equipment_id: v.equipmentId,
+    responsible_id: orNull(v.responsibleId),
+    vehicle_id: orNull(v.vehicleId),
+    site_id: orNull(v.siteId),
+    note: (v.note ?? "").trim(),
+    operation_key: v.operationKey,
+  };
+}
+
+const assignmentRegister: CommandFor<typeof registerAssignment> = {
+  name: "equipment.assign",
+  reload: ASSIGNMENT_TABLES,
+  async send(w, { input }) {
+    const value = assignmentValue(await w.rpc("register_assignment", { p: assignmentPayload(input) }));
+    return { value, duplicate: value.duplicate };
+  },
+};
+
+const assignmentCancel: CommandFor<typeof cancelAssignment> = {
+  name: "equipment.assign.cancel",
+  reload: ASSIGNMENT_TABLES,
+  async send(w, { input }) {
+    const value = assignmentValue(await w.rpc("cancel_assignment", { p: { id: input.id, note: (input.note ?? "").trim(), operation_key: input.operationKey } }));
+    return { value, duplicate: value.duplicate };
+  },
+};
+
 /** Payload di `review_work_entry`: conferma o richiesta di correzione. */
 export function reviewPayload(id: ID, action: "conferma" | "correzione", note: string, operationKey: string): Record<string, unknown> {
   return { id, action, note: note.trim(), operation_key: operationKey };
@@ -773,6 +815,8 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [deliverRequest, requestDeliver],
   [saveReportDraft, reportSave],
   [registerWork, workRegister],
+  [registerAssignment, assignmentRegister],
+  [cancelAssignment, assignmentCancel],
   [updateWorkEntry, workUpdate],
   [confirmWorkEntry, workConfirm],
   [requestWorkEntryCorrection, workCorrection],

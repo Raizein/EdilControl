@@ -1003,6 +1003,30 @@ select action, details from audit_logs where action like 'ubicazione.%' or actio
 **Rollback:** `docs/rollback/0019_rinomina_disattiva.sql` (si rifiuta se `warehouse_renames` ha righe;
 ricrea `close_warehouse` della 0007 e ridà l'`UPDATE` diretto della 0006; nomi e stati già cambiati restano).
 
+## 15. Migrazione 0020: registro assegnazioni di mezzi e attrezzature
+
+Applica la 0020 **dopo** la 0019. Controlli:
+
+```sql
+select proname, prosecdef, proconfig from pg_proc
+ where proname in ('register_assignment','cancel_assignment','my_equipment','can_access_assignment_row');
+select policyname, cmd from pg_policies where tablename in ('equipment_assignment_log','equipment_assignments');  -- solo SELECT
+select privilege_type from information_schema.role_table_grants
+ where table_name in ('equipment_assignment_log','equipment_assignments') and grantee = 'authenticated';    -- solo SELECT
+select tgname from pg_trigger where tgrelid = 'public.equipment_assignment_log'::regclass and not tgisinternal;
+```
+
+Prova a mano (utenti di prova, dati inventati): da titolare assegna un'attrezzatura a una commessa con un furgone, poi
+cambia responsabile; annulla l'ultima (motivo obbligatorio) e controlla che il mezzo torni com'era; prova ad annullare
+l'annullamento (rifiutato). Da capocantiere prova a spostare un mezzo su un cantiere non suo (`EC_PERMESSO`). Da operaio
+`update equipment set site_id = null where …` via API risponde errore e «I miei mezzi» mostra solo le sue righe.
+
+Nota: `guard_warehouse` (0005) è SECURITY DEFINER, quindi `is_privileged_context()` lì è sempre vero. Oggi non è sfruttabile
+(dalla 0019 `authenticated` non ha UPDATE né INSERT su `warehouses`); la nuova guardia della 0020 è SECURITY INVOKER.
+
+**Rollback:** `docs/rollback/0020_assegnazioni.sql` (si rifiuta se il registro ha righe o un'attrezzatura ha un mezzo;
+ridà la scrittura diretta su `equipment_assignments` e la policy `ea_admin_write`).
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni e categorie

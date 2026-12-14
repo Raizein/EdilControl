@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Archive,
   BarChart3,
   Bell,
@@ -98,6 +99,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/personale", label: "Personale", icon: Users, permission: "employees.view" },
       { href: "/attrezzature", label: "Mezzi e attrezzature", icon: Wrench, permission: "equipment.view" },
+      { href: "/attrezzature/assegnazioni", label: "Registro assegnazioni", icon: ArrowLeftRight, permission: "equipment.log" },
       { href: "/documenti", label: "Archivio documentale", icon: Archive, permission: "documents.view" },
       { href: "/scadenze", label: "Scadenze", icon: CalendarClock, permission: "documents.view" },
     ],
@@ -133,6 +135,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/lavori-operai", label: "I miei lavori", icon: ClipboardPen, counter: "work-to-fix" },
       { href: "/cantieri", label: "Il mio cantiere", icon: HardHat, dynamic: "my-site" },
       { href: "/segnalazioni", label: "Segnalazioni", icon: TriangleAlert },
+      { href: "/attrezzature/assegnazioni", label: "I miei mezzi", icon: Wrench, permission: "equipment.log" },
       { href: "/assistente", label: "Assistente digitale", icon: Bot },
     ],
   },

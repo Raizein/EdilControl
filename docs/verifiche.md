@@ -210,6 +210,21 @@ Nessuna nuova migrazione, nessuna migrazione modificata. Distinguiamo **dove** �
 
 **Non verificato:** un progetto Supabase reale (migrazioni nel SQL Editor, `01`/`02` con Auth vero, RLS dei tre ruoli, `count exact` e `stock_levels` via PostgREST, versione di PostgreSQL); un server interno vero (cron, posta in uscita, IPv4/IPv6/pooler, versione di `pg_dump`); il ripristino **dentro** un progetto Supabase (da provare su un progetto di prova prima dei dati veri: `docs/primo-giorno.md`); il formato reale del file dell'ERP; lo scarico dello ZIP su un telefono vero. Il controllo delle 26 ore **non** copre il server spento.
 
+## Pacchetto «Mezzi e attrezzature: assegnazioni» (migrazione 0020, 14 dicembre 2026)
+
+| Controllo | Dove | Esito |
+|---|---|---|
+| `npm run typecheck`, `npm run lint` | locale | 0 errori, 0 avvisi |
+| `npm test` (Vitest) | locale | 446 superati su 446 (baseline 435 + `assegnazioni` 11) |
+| `npm run db:verify` | PGlite | 491 superati, 0 falliti (sezione `assegnazioni`: numerazione, duplicato senza numero, EC_*, scrittura diretta bloccata, immutabilità, permessi per ruolo, sequenza di annullamenti, nessun effetto su giacenze e magazzini) |
+| `npm run db:verify:clean` | PGlite, senza seed | 67 superati, 0 falliti; con la 0020 saltata fallisce |
+| `npm run db:verify:rollback` | PGlite | 24 superati, 0 falliti (0020: catalogo identico dopo rollback e riapplicazione, rifiuto con dati) |
+| `npm run db:verify:concurrency` | **PostgreSQL 16 reale** | 28 superati, 0 falliti: 7 assegnazioni parallele + una transazione fallita dopo il numero → numeri consecutivi; 4 invii concorrenti con la stessa chiave → 1 numero; due annullamenti concorrenti → uno solo |
+| `npm run build` | locale | riuscita |
+| Chromium 375 px, demo | browser | titolare: due assegnazioni, annullamento dell'ultima, registro, foglio A4 (1 pagina nel PDF); capocantiere e operaio: sola lettura dove previsto; nessuno sbordo |
+
+**Non verificato:** progetto Supabase reale (RLS via PostgREST, i tre ruoli con Auth vero), stampa su stampante vera o PDF da telefono.
+
 ## Pacchetto «Nome e logo generici» — marchio configurabile (14 dicembre 2026)
 
 Nessuna migrazione. Marchio da `NEXT_PUBLIC_BRAND_NAME` / `_TAGLINE` / `_LOGO` (`docs/marchio.md`); senza variabili l'app è invariata.

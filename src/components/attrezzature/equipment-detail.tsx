@@ -11,8 +11,10 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { EquipmentFormDialog } from "./equipment-form-dialog";
 import { EquipmentAssignDialog } from "./equipment-assign-dialog";
+import { AssignmentLogList } from "./assignment-log";
+import { equipmentLabel, isVehicleCategory, visibleAssignmentRows } from "@/features/equipment/assignments";
 import { MaintenanceDate } from "./maintenance";
-import { useDb, usePermission } from "@/store/hooks";
+import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { employeeName, userName } from "@/lib/domain/core";
 import { EQUIPMENT_CATEGORY, EQUIPMENT_STATUS } from "@/config/labels";
 import { daysBetween } from "@/lib/utils/dates";
@@ -21,6 +23,7 @@ import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils/format";
 export function EquipmentDetail({ id }: { id: string }) {
   const db = useDb();
   const can = usePermission();
+  const user = useCurrentUser();
   const now = useMemo(() => new Date(), []);
 
   const eq = db.equipment.find((e) => e.id === id);
@@ -28,6 +31,9 @@ export function EquipmentDetail({ id }: { id: string }) {
   if (!can("equipment.view")) return <AccessDenied />;
 
   const manage = can("equipment.manage");
+  const assign = can("equipment.assign");
+  const assignments = visibleAssignmentRows(db, user).filter((r) => r.equipmentId === eq.id);
+  const carried = db.equipment.filter((e) => e.vehicleId === eq.id);
   const site = eq.siteId ? db.sites.find((s) => s.id === eq.siteId) : null;
   const history = db.equipmentAssignments.filter((a) => a.equipmentId === eq.id).sort((a, b) => b.startDate.localeCompare(a.startDate));
   const log = db.auditLogs.filter((l) => l.entityType === "equipment" && l.entityId === eq.id).sort((a, b) => b.at.localeCompare(a.at));
@@ -47,26 +53,28 @@ export function EquipmentDetail({ id }: { id: string }) {
           </>
         }
         actions={
-          manage && (
+          (manage || assign) && (
             <>
-              <EquipmentFormDialog
+              {manage && (<EquipmentFormDialog
                 equipment={eq}
                 trigger={
                   <Button variant="outline">
                     <Pencil /> Modifica
                   </Button>
                 }
-              />
-              <EquipmentAssignDialog
-                equipment={eq}
-                trigger={
-                  <Button>
-                    <ArrowRightLeft />
-                    <span className="sm:hidden">Assegna</span>
-                    <span className="hidden sm:inline">Assegna / trasferisci</span>
-                  </Button>
-                }
-              />
+              />)}
+              {assign && (
+                <EquipmentAssignDialog
+                  equipment={eq}
+                  trigger={
+                    <Button>
+                      <ArrowRightLeft />
+                      <span className="sm:hidden">Assegna</span>
+                      <span className="hidden sm:inline">Nuova assegnazione</span>
+                    </Button>
+                  }
+                />
+              )}
             </>
           )
         }
@@ -86,6 +94,22 @@ export function EquipmentDetail({ id }: { id: string }) {
                 )}
               </InfoItem>
               <InfoItem label="Responsabile">{employeeName(db, eq.responsibleId)}</InfoItem>
+              {!isVehicleCategory(eq.category) && (
+                <InfoItem label="Mezzo">
+                  {eq.vehicleId ? (
+                    <Link href={`/attrezzature/${eq.vehicleId}`} className={linkClass}>
+                      {equipmentLabel(db, eq.vehicleId)}
+                    </Link>
+                  ) : (
+                    "—"
+                  )}
+                </InfoItem>
+              )}
+              {carried.length > 0 && (
+                <InfoItem label="Attrezzature a bordo" className="col-span-2 md:col-span-3">
+                  <span className="font-normal">{carried.map((c) => c.code).join(", ")}</span>
+                </InfoItem>
+              )}
               <InfoItem label="Data di acquisto">
                 <span className="tabular">{formatDate(eq.purchaseDate)}</span>
               </InfoItem>
@@ -109,10 +133,25 @@ export function EquipmentDetail({ id }: { id: string }) {
             </p>
           </SectionCard>
 
-          <SectionCard title="Storico assegnazioni" contentClassName="p-0">
-            {history.length === 0 ? (
-              <EmptyState compact title="Nessuna assegnazione registrata" />
+          <SectionCard
+            title="Assegnazioni"
+            contentClassName="p-0"
+            action={
+              <Button asChild variant="ghost" size="sm">
+                <Link href={`/attrezzature/assegnazioni?mezzo=${eq.id}`}>Registro</Link>
+              </Button>
+            }
+          >
+            {assignments.length === 0 ? (
+              <EmptyState compact title="Nessuna assegnazione nel registro" description="Le nuove assegnazioni ricevono un numero ASS e non si cancellano." />
             ) : (
+              <AssignmentLogList rows={assignments} />
+            )}
+          </SectionCard>
+
+          {history.length > 0 && (
+          <SectionCard title="Storico precedente" description="Trasferimenti registrati prima del registro numerato. Sola lettura." contentClassName="p-0">
+            {(
               <ol className="divide-y">
                 {history.map((h) => {
                   const s = h.siteId ? db.sites.find((x) => x.id === h.siteId) : null;
@@ -147,6 +186,7 @@ export function EquipmentDetail({ id }: { id: string }) {
               </ol>
             )}
           </SectionCard>
+          )}
         </div>
 
         <div className="grid min-w-0 grid-cols-1 content-start gap-4">

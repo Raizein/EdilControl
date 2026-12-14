@@ -62,6 +62,14 @@ const CASES: Case[] = [
     // Un magazzino rinominato: lo storico dei nomi non si cancella, il rollback deve rifiutarsi.
     data: `update public.warehouses set address = 'Via rollback 1' where organization_id = '${ORG}' and kind = 'deposito';`,
   },
+  {
+    migration: "20261214000020",
+    rollback: "docs/rollback/0020_assegnazioni.sql",
+    // Una riga nel registro delle assegnazioni: è immutabile, il rollback deve rifiutarsi.
+    data: `
+      insert into public.equipment_assignment_log (organization_id, number, kind, equipment_id, operation_key, content_hash)
+      values ('${ORG}', 'ASS-PROVA-001', 'assegnazione', 'de000000-000b-4000-8000-000000000006', 'ass:prova-rollback', 'x');`,
+  },
 ];
 
 let passed = 0;

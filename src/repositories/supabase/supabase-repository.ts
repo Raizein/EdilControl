@@ -214,7 +214,18 @@ export class SupabaseDataRepository implements DataRepository {
   }
 
   readTable<T extends ReadTable>(table: T): Promise<ReadRow<T>[]> {
+    // L'operaio non legge la tabella dei mezzi (privacy 0010): vede solo quelli che ha in carico, con my_equipment() (0020).
+    if (table === "equipment" && this.role === "operaio") return this.readMyEquipment() as Promise<ReadRow<T>[]>;
     return fetchAllPages<ReadRow<T>>(table, (from, to) => this.ordered(this.query(table), table).range(from, to));
+  }
+
+  /** Mezzi e attrezzature in carico all'operaio, nella forma delle righe di `equipment` (nessun dato economico). */
+  private async readMyEquipment(): Promise<ReadRow<"equipment">[]> {
+    const rows = await fetchAllPages("mezzi in carico", (from, to) => this.client.rpc("my_equipment").order("code").range(from, to));
+    return (rows as { id: string; code: string; name: string; category: string; status: string; responsible_id: string | null; site_id: string | null; vehicle_id: string | null }[]).map((r) => ({
+      id: r.id, code: r.code, name: r.name, category: r.category, status: r.status, site_id: r.site_id, vehicle_id: r.vehicle_id,
+      responsible_id: r.responsible_id, purchase_date: null, next_maintenance: null, notes: "", created_at: "", updated_at: "",
+    })) as unknown as ReadRow<"equipment">[];
   }
 
   private async readTables<T extends ReadTable>(tables: readonly T[]): Promise<{ [K in T]: ReadRow<K>[] }> {

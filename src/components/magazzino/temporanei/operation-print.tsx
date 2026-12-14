@@ -30,7 +30,7 @@ function subscribeGeneratedAt(onChange: () => void) {
     generatedAt = null;
   };
 }
-const useGeneratedAt = () => useSyncExternalStore(subscribeGeneratedAt, () => generatedAt, () => null);
+export const useGeneratedAt = () => useSyncExternalStore(subscribeGeneratedAt, () => generatedAt, () => null);
 
 /**
  * Foglio di affidamento stampabile (A4, «Salva come PDF» dal browser): numero, data, da → a, targa, responsabile,

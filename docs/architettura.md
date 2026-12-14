@@ -640,7 +640,26 @@ Nessuna nuova migrazione. Un progetto senza seed non ha azienda, titolare né ma
   (PostgreSQL 16 reale; **non** provato dentro un progetto Supabase).
 - **Giorno di avvio**: `docs/primo-giorno.md`.
 
-## 6decies. Marchio configurabile
+## 6decies. Mezzi e attrezzature: registro assegnazioni (0020)
+
+- **Mezzi** = categorie `veicoli`, `mezzi_movimento_terra`, `sollevamento`; il resto sono **attrezzature**. Un'attrezzatura
+  può avere un **mezzo** (`equipment.vehicle_id`), solo di categoria `veicoli`. Il magazzino-furgone (`warehouses`) non cambia.
+- Ogni cambio di responsabile, mezzo o commessa passa da `register_assignment(p jsonb)` (SECURITY DEFINER, `search_path=public`)
+  e diventa una riga di `equipment_assignment_log` numerata **ASS-AAAA-NNN** con `next_document_number` (riga contatore nella
+  stessa transazione: un errore annulla anche l'incremento, due utenti insieme si mettono in fila sul lock). La chiave di
+  idempotenza si controlla **prima** del numero: un reinvio non consuma il contatore.
+- Il registro è immutabile (trigger UPDATE/DELETE/TRUNCATE), con sola policy SELECT e nessun GRANT di scrittura. Un errore si
+  corregge con `cancel_assignment`: una riga `annullamento` con nuovo numero e `cancels_id`. Si annulla solo l'**ultima
+  assegnazione non annullata** del mezzo, una per volta; un annullamento non si annulla.
+- `equipment_00_guard_assignment` (SECURITY **INVOKER**: `is_privileged_context()` deve vedere l'utente vero) blocca la scrittura
+  diretta di `responsible_id`, `site_id`, `vehicle_id`. Lo storico vecchio `equipment_assignments` è in sola lettura.
+- Permessi: titolare tutto; capocantiere solo da e verso i suoi cantieri; operaio sola lettura delle righe in cui è (o era)
+  responsabile e dei mezzi che ha in carico (`my_equipment()`: la tabella `equipment` resta invisibile all'operaio, 0010).
+- App: `src/features/equipment/assignments.ts` (stesse regole in demo), comandi `register_assignment`/`cancel_assignment`
+  solo online («Serve la connessione»), pagine `/attrezzature/assegnazioni` (filtri) e `/attrezzature/assegnazioni/[id]/stampa`
+  (A4, una pagina, «Generato il» in basso a destra).
+
+## 6undecies. Marchio configurabile
 
 Nome, sottotitolo e logo stanno in `src/config/brand.ts` (`resolveBrand`, pura e testata) e si scelgono con
 `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_BRAND_TAGLINE`, `NEXT_PUBLIC_BRAND_LOGO` (fissate alla build). Favicon, icone e

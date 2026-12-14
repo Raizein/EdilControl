@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowRightLeft, Plus, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ export function EquipmentList() {
   if (!can("equipment.view")) return <AccessDenied />;
 
   const manage = can("equipment.manage");
+  const assign = can("equipment.assign");
   const showCost = can("costs.view");
   const siteName = (id: string | null) => (id ? db.sites.find((s) => s.id === id)?.name ?? "—" : "Deposito");
   const items = db.equipment;
@@ -85,7 +87,7 @@ export function EquipmentList() {
     ...(showCost
       ? [{ key: "cost", header: "Costo giornaliero (stima)", align: "right" as const, sortValue: (e: Equipment) => e.dailyCost, cell: (e: Equipment) => <span className="tabular">{formatCurrency(e.dailyCost)}</span> }]
       : []),
-    ...(manage
+    ...(assign
       ? [
           {
             key: "actions",
@@ -97,8 +99,8 @@ export function EquipmentList() {
                 <EquipmentAssignDialog
                   equipment={e}
                   trigger={
-                    <Button variant="outline" size="sm" aria-label={`Assegna o trasferisci ${e.name}`}>
-                      <ArrowRightLeft /> Trasferisci
+                    <Button variant="outline" size="sm" aria-label={`Nuova assegnazione di ${e.name}`}>
+                      <ArrowRightLeft /> Assegna
                     </Button>
                   }
                 />
@@ -115,15 +117,22 @@ export function EquipmentList() {
         title="Mezzi e attrezzature"
         description={`${items.length} in elenco · ${inUse} in uso nei cantieri`}
         actions={
-          manage && (
-            <EquipmentFormDialog
-              trigger={
-                <Button>
-                  <Plus /> Nuovo mezzo
-                </Button>
-              }
-            />
-          )
+          <>
+            <Button asChild variant="outline">
+              <Link href="/attrezzature/assegnazioni">
+                <ArrowRightLeft /> Registro assegnazioni
+              </Link>
+            </Button>
+            {manage && (
+              <EquipmentFormDialog
+                trigger={
+                  <Button>
+                    <Plus /> Nuovo mezzo
+                  </Button>
+                }
+              />
+            )}
+          </>
         }
       />
 

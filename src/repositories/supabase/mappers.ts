@@ -25,6 +25,7 @@ import type {
   AuditLog,
   DailyReport,
   DemoDatabase,
+  AssignmentLogEntry,
   DemoUser,
   Employee,
   MaterialRequest,
@@ -80,6 +81,7 @@ export const READ_TABLES = [
   "site_assignments",
   "equipment",
   "equipment_assignments",
+  "equipment_assignment_log",
   "warehouses",
   "warehouse_renames",
   "warehouse_locations",
@@ -125,8 +127,12 @@ export const COLUMNS: Record<ReadTable, string> = {
     "id, code, name, client, address, city, description, start_date, expected_end_date, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
   site_assignments: "id, employee_id, site_id, start_date, end_date, note, created_by",
   equipment:
-    "id, code, name, category, status, site_id, responsible_id, purchase_date, next_maintenance, notes, created_at, updated_at",
+    "id, code, name, category, status, site_id, responsible_id, vehicle_id, purchase_date, next_maintenance, notes, created_at, updated_at",
   equipment_assignments: "id, equipment_id, site_id, responsible_id, start_date, end_date, note, created_by",
+  equipment_assignment_log:
+    "id, seq, number, kind, equipment_id, responsible_id, vehicle_id, site_id, prev_responsible_id, prev_vehicle_id, prev_site_id, " +
+    "equipment_label, responsible_label, vehicle_label, site_label, prev_responsible_label, prev_vehicle_label, prev_site_label, " +
+    "cancels_id, note, created_by, created_by_label, created_at, operation_key",
   warehouses:
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
   warehouse_renames: "id, warehouse_id, old_name, old_address, new_name, new_address, changed_at",
@@ -182,6 +188,7 @@ export const ORDER_BY: Record<ReadTable, string[]> = Object.fromEntries(
   READ_TABLES.map((t) => [t, ["id"]]),
 ) as Record<ReadTable, string[]>;
 ORDER_BY.stock_movements = ["seq"];
+ORDER_BY.equipment_assignment_log = ["seq"];
 ORDER_BY.daily_report_incidents = ["report_id"];
 ORDER_BY.daily_report_workers = ["report_id", "employee_id"];
 ORDER_BY.purchase_order_delivery_lines = ["delivery_id", "item_id"];
@@ -440,6 +447,19 @@ export const emptyReadRows = (): ReadRows =>
 /** Riferimenti facoltativi nel database ma obbligatori nel dominio (autore sconosciuto → stringa vuota). */
 const ref = (id: string | null) => id ?? "";
 
+/** Riga del registro delle assegnazioni (0020). */
+export function assignmentFromRow(a: ReadRow<"equipment_assignment_log">): AssignmentLogEntry {
+  return {
+    id: a.id, seq: Number(a.seq), number: a.number, kind: a.kind as AssignmentLogEntry["kind"], equipmentId: a.equipment_id,
+    responsibleId: a.responsible_id, vehicleId: a.vehicle_id, siteId: a.site_id,
+    prevResponsibleId: a.prev_responsible_id, prevVehicleId: a.prev_vehicle_id, prevSiteId: a.prev_site_id,
+    equipmentLabel: a.equipment_label, responsibleLabel: a.responsible_label, vehicleLabel: a.vehicle_label, siteLabel: a.site_label,
+    prevResponsibleLabel: a.prev_responsible_label, prevVehicleLabel: a.prev_vehicle_label, prevSiteLabel: a.prev_site_label,
+    cancelsId: a.cancels_id, note: a.note, createdBy: ref(a.created_by), createdByLabel: a.created_by_label, createdAt: a.created_at,
+    operationKey: a.operation_key,
+  };
+}
+
 const groupBy = <T, K>(rows: T[], key: (r: T) => K): Map<K, T[]> => {
   const map = new Map<K, T[]>();
   for (const r of rows) {
@@ -687,12 +707,13 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     purchaseOrders,
     equipment: rows.equipment.map((e) => ({
       id: e.id, code: e.code, name: e.name, category: e.category as DemoDatabase["equipment"][number]["category"], status: e.status as DemoDatabase["equipment"][number]["status"],
-      siteId: e.site_id, responsibleId: e.responsible_id, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: costLookup(cost.equipment, e.id),
+      siteId: e.site_id, responsibleId: e.responsible_id, vehicleId: e.vehicle_id ?? null, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: costLookup(cost.equipment, e.id),
       notes: e.notes, createdAt: e.created_at, updatedAt: e.updated_at,
     })),
     equipmentAssignments: rows.equipment_assignments.map((a) => ({
       id: a.id, equipmentId: a.equipment_id, siteId: a.site_id, responsibleId: a.responsible_id, startDate: a.start_date, endDate: a.end_date, note: a.note, createdBy: ref(a.created_by),
     })),
+    assignmentLog: [...(rows.equipment_assignment_log ?? [])].sort((a, b) => Number(a.seq) - Number(b.seq)).map(assignmentFromRow),
     documents: rows.documents.map((d) => ({
       id: d.id, name: d.name, category: d.category as DemoDatabase["documents"][number]["category"], siteId: d.site_id, date: d.date, authorId: ref(d.author_id),
       status: d.status as DemoDatabase["documents"][number]["status"], expiryDate: d.expiry_date, fileName: d.file_name, mimeType: d.mime_type, sizeBytes: Number(d.size_bytes),
