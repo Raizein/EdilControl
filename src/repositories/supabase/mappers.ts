@@ -43,6 +43,7 @@ import type {
   WorkEntryReviewAction,
 } from "@/types/domain";
 import { SCHEMA_VERSION } from "@/lib/seed/demo-seed";
+import { locationDepth } from "@/features/inventory/locations";
 
 type PublicTables = Database["public"]["Tables"];
 export type TableName = keyof PublicTables;
@@ -136,7 +137,7 @@ export const COLUMNS: Record<ReadTable, string> = {
   warehouses:
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
   warehouse_renames: "id, warehouse_id, old_name, old_address, new_name, new_address, changed_at",
-  warehouse_locations: "id, warehouse_id, parent_id, name, active, created_at",
+  warehouse_locations: "id, warehouse_id, parent_id, name, active, created_at, deactivated_with",
   suppliers: "id, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
   product_categories: "id, parent_id, name, active, created_at",
   products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
@@ -278,8 +279,9 @@ export function toRows(db: DemoDatabase): SeedRows {
       equipment_id: w.equipmentId,
     })),
     // Ubicazioni: prima quelle di primo livello, poi le figlie.
-    warehouse_locations: [...db.locations].sort((a, b) => Number(a.parentId !== null) - Number(b.parentId !== null)).map((l) => ({
+    warehouse_locations: [...db.locations].sort((a, b) => locationDepth(db, a.id) - locationDepth(db, b.id)).map((l) => ({
       id: l.id, organization_id: org, warehouse_id: l.warehouseId, parent_id: l.parentId, name: l.name, active: l.active, created_at: l.createdAt,
+      deactivated_with: l.deactivatedWith ?? null,
     })),
     suppliers: db.suppliers.map((s) => ({
       id: s.id, organization_id: org, name: s.name, contact_name: s.contactName, phone: s.phone, email: s.email, address: s.address, city: s.city,
@@ -687,7 +689,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     warehouseRenames: (rows.warehouse_renames ?? []).map((r) => ({
       id: r.id, warehouseId: r.warehouse_id, oldName: r.old_name, oldAddress: r.old_address, newName: r.new_name, newAddress: r.new_address, changedAt: r.changed_at,
     })),
-    locations: rows.warehouse_locations.map((l) => ({ id: l.id, warehouseId: l.warehouse_id, parentId: l.parent_id, name: l.name, active: l.active, createdAt: l.created_at })),
+    locations: rows.warehouse_locations.map((l) => ({ id: l.id, warehouseId: l.warehouse_id, parentId: l.parent_id, name: l.name, active: l.active, createdAt: l.created_at, deactivatedWith: l.deactivated_with ?? null })),
     productLocations: rows.product_locations.map((pl) => ({ productId: pl.product_id, warehouseId: pl.warehouse_id, locationId: pl.location_id })),
     products: rows.products.map((p) => productFromRow(p, costLookup(cost.products, p.id))),
     productCategories: rows.product_categories.map((c) => ({ id: c.id, parentId: c.parent_id, name: c.name, active: c.active, createdAt: c.created_at })),

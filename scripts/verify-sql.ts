@@ -121,7 +121,7 @@ async function main() {
   }
 
   if (only) {
-    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks };
+    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks };
     if (!sections[only]) throw new Error(`EDIL_VERIFY_ONLY: sezione sconosciuta ${only}`);
     await sections[only]({ db, one, as, fails });
     await db.exec("reset role");
@@ -279,6 +279,7 @@ async function main() {
   await lavoriOperaiChecks({ db, one, as, fails });
   await impostazioniMagazzinoChecks({ db, one, as, fails });
   await assegnazioniChecks({ db, one, as, fails });
+  await ubicazioniLivelliChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -801,11 +802,20 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
   await as("admin");
   const z = (await one<{ id: string }>("select public.create_location($1, null, 'Scaffale Z') as id", [WH_CENTRAL]))!.id;
   const z1 = (await one<{ id: string }>("select public.create_location($1, $2, 'Z1') as id", [WH_CENTRAL, z]))!.id;
-  const third = await fails("select public.create_location($1, $2, 'Z1-a')", [WH_CENTRAL, z1]);
+  // 0023: fino a 6 livelli sotto il magazzino (prima 2); il settimo è rifiutato.
+  let deep = z1;
+  let deepError: string | null = null;
+  try {
+    for (const n of ["Z1-a", "Z1-b", "Z1-c", "Z1-d"]) deep = (await one<{ id: string }>("select public.create_location($1, $2, $3) as id", [WH_CENTRAL, deep, n]))!.id;
+  } catch (e) {
+    deepError = (e as Error).message;
+  }
+  check("ubicazioni: terzo, quarto, quinto e sesto livello ammessi (0023)", deepError === null, deepError ?? "");
+  const seventh = await fails("select public.create_location($1, $2, 'Z1-e')", [WH_CENTRAL, deep]);
   const sibling = await fails("select public.create_location($1, null, 'scaffale z')", [WH_CENTRAL]);
   const otherWh = await fails("select public.create_location($1, $2, 'Altro')", [WH_DEPOSITO, z]);
-  check("ubicazioni: al massimo due livelli, nome unico tra fratelli, padre nello stesso magazzino",
-    code(third) === "EC_DATI" && code(sibling) === "EC_DATI" && code(otherWh) === "EC_DATI", `${third} | ${sibling} | ${otherWh}`);
+  check("ubicazioni: fino a 6 livelli (il settimo rifiutato), nome unico tra fratelli, padre nello stesso magazzino",
+    code(seventh) === "EC_DATI" && code(sibling) === "EC_DATI" && code(otherWh) === "EC_DATI", `${seventh} | ${sibling} | ${otherWh}`);
   const plWrong = await fails("select public.set_product_location($1, $2, $3)", [productCem, WH_DEPOSITO, z1]);
   const plOk = await fails("select public.set_product_location($1, $2, $3)", [productCem, WH_CENTRAL, z1]);
   check("ubicazione dell'articolo: solo nel magazzino dell'ubicazione", code(plWrong) === "EC_DATI" && plOk === null, `${plWrong} | ${plOk}`);
@@ -3359,7 +3369,7 @@ async function impostazioniMagazzinoChecks({ db, one, as, fails }: Pick<Ctx, "db
     const st = (await db.query<{ id: string; active: boolean }>("select id::text, active from warehouse_locations where id = any($1::uuid[])", [[scaffA, a1, a2]])).rows;
     const children = await val<string[]>("select details->'children' as v from audit_logs where action = 'ubicazione.disattivata' and entity_id = $1", [scaffA]);
     const placed = await val<string>("select l.name as v from product_locations pl join warehouse_locations l on l.id = pl.location_id where pl.product_id = $1 and pl.warehouse_id = $2", [productCem, depA]);
-    return [changed === true && st.every((r) => !r.active) && JSON.stringify(children) === JSON.stringify(["A-01", "A2"]) && placed === "A2", JSON.stringify({ st, children, placed })];
+    return [changed === true && st.every((r) => !r.active) && JSON.stringify(children) === JSON.stringify(["Scaffale Alto › A-01", "Scaffale Alto › A2"]) && placed === "A2", JSON.stringify({ st, children, placed })];
   });
   await safe("voce disattivata: non assegnabile, non rinominabile, figlia non riattivabile a padre disattivo", async () => {
     await as("admin");
@@ -3368,16 +3378,23 @@ async function impostazioniMagazzinoChecks({ db, one, as, fails }: Pick<Ctx, "db
     const child = await fails("select public.set_location_active($1, true)", [a1]);
     return [code(assign) === "EC_STATO" && code(rename) === "EC_STATO" && code(child) === "EC_STATO", `${assign} | ${rename} | ${child}`];
   });
-  await safe("riattivare il padre non riattiva le figlie; poi la figlia si riattiva; ripetizione = false senza audit", async () => {
+  // 0023: riattivando il padre si riattivano le figlie spente insieme a lui; una spenta prima resta spenta.
+  await safe("riattivare il padre riattiva le figlie spente con lui (0023); spenta da sola resta spenta; ripetizione = false senza audit", async () => {
     await as("admin");
     const p = await val<boolean>("select public.set_location_active($1, true) as v", [scaffA]);
     await su();
     const kids = (await db.query<{ active: boolean }>("select active from warehouse_locations where parent_id = $1", [scaffA])).rows;
     await as("admin");
+    const off = await val<boolean>("select public.set_location_active($1, false) as v", [a1]);
+    await val<boolean>("select public.set_location_active($1, false) as v", [scaffA]);
+    await val<boolean>("select public.set_location_active($1, true) as v", [scaffA]);
+    await su();
+    const a1Off = await val<boolean>("select active as v from warehouse_locations where id = $1", [a1]);
+    await as("admin");
     const c = await val<boolean>("select public.set_location_active($1, true) as v", [a1]);
     const again = await val<boolean>("select public.set_location_active($1, true) as v", [a1]);
     const n = await audits("ubicazione.riattivata", a1);
-    return [p && kids.every((k) => !k.active) && c && again === false && n === 1];
+    return [p && kids.every((k) => k.active) && off && a1Off === false && c && again === false && n === 1, JSON.stringify({ kids, a1Off, n })];
   });
   await safe("ubicazioni: nessuna cancellazione né scrittura diretta via API", async () => {
     await as("admin");
@@ -3680,4 +3697,294 @@ async function assegnazioniChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one"
 
 async function submitCount(db: Db, report: string) {
   return Number((await db.query<{ n: number }>("select public.submit_daily_report($1) as n", [report])).rows[0].n);
+}
+
+// -----------------------------------------------------------------------------
+// 0023 — Ubicazioni a più livelli: eliminazione, spostamento, import a percorso
+// -----------------------------------------------------------------------------
+async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nUbicazioni a più livelli, eliminazione e spostamento (0023)");
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const safe = async (name: string, fn: () => Promise<[boolean, string?]>) => {
+    try {
+      const [ok, detail] = await fn();
+      check(name, ok, detail ?? "");
+    } catch (e) {
+      check(name, false, (e as Error).message);
+    }
+  };
+  const su = async () => db.exec("reset role");
+  const val = async <T,>(sql: string, params: unknown[] = []) => (await one<{ v: T }>(sql, params))!.v;
+  const ledger = async () => { await su(); return JSON.stringify((await db.query("select count(*)::int n, md5(coalesce(string_agg(id::text || quantity::text, ',' order by id), '')) h from stock_movements")).rows[0]); };
+  const loc = async (wh: string, parent: string | null, name: string) => { await as("admin"); return val<string>("select public.create_location($1, $2, $3) as v", [wh, parent, name]); };
+  const del = (p: Record<string, unknown>) => fails("select public.delete_location($1::jsonb)", [JSON.stringify(p)]);
+  const delOk = async (p: Record<string, unknown>) => val<Record<string, unknown>>("select public.delete_location($1::jsonb) as v", [JSON.stringify(p)]);
+  const move = (p: Record<string, unknown>) => fails("select public.move_location($1::jsonb)", [JSON.stringify(p)]);
+  const pathOf = async (id: string) => { await su(); return val<string>("select public._location_path($1) as v", [id]); };
+  const exists = async (id: string) => { await su(); return val<boolean>("select exists (select 1 from warehouse_locations where id = $1) as v", [id]); };
+  const productId = async (sku: string) => { await su(); return val<string>("select id::text as v from products where organization_id = $1 and sku = $2", [ORG, sku]); };
+  const ledger0 = await ledger();
+
+  const FNS = ["create_location", "set_location_active", "location_delete_preview", "delete_location", "move_location", "import_initial_inventory_v2"];
+  await safe("RPC 0023: SECURITY DEFINER, search_path=public, eseguibili da authenticated e non da anon", async () => {
+    await su();
+    const rows = (await db.query<{ proname: string; def: boolean; cfg: string; auth: boolean; anon: boolean }>(
+      `select p.proname, p.prosecdef def, array_to_string(p.proconfig, ',') cfg,
+              has_function_privilege('authenticated', p.oid, 'execute') auth, has_function_privilege('anon', p.oid, 'execute') anon
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1)`, [FNS])).rows;
+    const bad = rows.filter((r) => !r.def || r.cfg !== "search_path=public" || !r.auth || r.anon);
+    return [rows.length === FNS.length && bad.length === 0, JSON.stringify(bad)];
+  });
+  await safe("aiuti interni (_location_*) e location_requests non accessibili alle API", async () => {
+    await su();
+    const r = await one<{ a: boolean; b: boolean; c: boolean }>(
+      `select has_function_privilege('authenticated', 'public._location_branch(uuid)', 'execute') a,
+              has_function_privilege('authenticated', 'public._location_replay(uuid, text, text, text)', 'execute') b,
+              has_table_privilege('authenticated', 'public.location_requests', 'select') c`);
+    return [r!.a === false && r!.b === false && r!.c === false, JSON.stringify(r)];
+  });
+
+  // --- Dati di prova: Scaffale 1 › Piano 2 › Posizione C nel Centrale (CEM-001 ha giacenza lì) -----
+  let s1 = "", p2 = "", pc = "", p4 = "", dest = "";
+  try {
+    s1 = await loc(WH_CENTRAL, null, "VER23 Scaffale 1");
+    p2 = await loc(WH_CENTRAL, s1, "Piano 2");
+    pc = await loc(WH_CENTRAL, p2, "Posizione C");
+    p4 = await loc(WH_CENTRAL, pc, "Cassetto 4");
+    dest = await loc(WH_CENTRAL, null, "VER23 Destinazione");
+  } catch (e) {
+    check("dati di prova a 4 livelli (Scaffale 1 › Piano 2 › Posizione C › Cassetto 4)", false, (e as Error).message);
+    await su();
+    return;
+  }
+  await safe("percorso a 4 livelli: «VER23 Scaffale 1 › Piano 2 › Posizione C › Cassetto 4»", async () =>
+    [(await pathOf(p4)) === "VER23 Scaffale 1 › Piano 2 › Posizione C › Cassetto 4"]);
+
+  // --- Permessi -------------------------------------------------------------------------------
+  for (const who of ["luca", "andrea", "giuseppe"] as const) {
+    await safe(`${who}: eliminazione, spostamento, anteprima e import v2 → EC_PERMESSO`, async () => {
+      await as(who);
+      const r = [
+        await del({ operation_key: `ver23:perm:del:${who}`, location_id: p4 }),
+        await move({ operation_key: `ver23:perm:mv:${who}`, location_id: p4, parent_id: dest }),
+        await fails("select public.location_delete_preview($1)", [p4]),
+        await fails("select public.import_initial_inventory_v2($1::jsonb)", [JSON.stringify({ warehouse_id: WH_CENTRAL, articles: [], lines: [] })]),
+        await fails("select public.create_location($1, $2, 'Nuova')", [WH_CENTRAL, p4]),
+      ];
+      return [r.every((e) => code(e) === "EC_PERMESSO"), r.join(" | ")];
+    });
+  }
+  await safe("nessuna scrittura diretta (insert/update/delete) su ubicazioni e articoli collegati", async () => {
+    await as("admin");
+    const r = [
+      await fails("delete from warehouse_locations where id = $1", [p4]),
+      await fails("update warehouse_locations set parent_id = null where id = $1", [p4]),
+      await fails("insert into warehouse_locations (organization_id, warehouse_id, name) values ($1, $2, 'x')", [ORG, WH_CENTRAL]),
+      await fails("delete from product_locations"),
+    ];
+    return [r.every((e) => e !== null && /permission denied|42501/i.test(e)), r.join(" | ")];
+  });
+
+  // --- Articoli collegati (12, CEM-001 con giacenza) --------------------------------------------
+  await su();
+  const skus = (await db.query<{ id: string; sku: string }>(
+    "select id::text, sku from products where organization_id = $1 and active order by sku limit 12", [ORG])).rows;
+  for (const [i, p] of skus.entries()) {
+    const target = i % 2 === 0 ? pc : p4;
+    await db.query(
+      `insert into product_locations (organization_id, product_id, warehouse_id, location_id) values ($1, $2, $3, $4)
+       on conflict (organization_id, product_id, warehouse_id) do update set location_id = excluded.location_id`, [ORG, p.id, WH_CENTRAL, target]);
+  }
+  const cem = await productId("CEM-001");
+  await db.query(`insert into product_locations (organization_id, product_id, warehouse_id, location_id) values ($1, $2, $3, $4)
+    on conflict (organization_id, product_id, warehouse_id) do update set location_id = excluded.location_id`, [ORG, cem, WH_CENTRAL, pc]);
+  const linked = Number(await val<number>("select count(*)::int as v from product_locations where location_id in ($1, $2)", [pc, p4]));
+
+  await safe("anteprima: ramo, sotto-ubicazioni, articoli collegati (primi 10) e quanti hanno giacenza", async () => {
+    await as("admin");
+    const pv = await val<{ locations: number; sublocations: number; articles: number; articles_with_stock: number; article_list: { sku: string; stock: number }[]; path: string }>(
+      "select public.location_delete_preview($1) as v", [p2]);
+    return [pv.locations === 3 && pv.sublocations === 2 && pv.articles === linked && pv.article_list.length === 10
+      && pv.articles_with_stock >= 1 && pv.path === "VER23 Scaffale 1 › Piano 2", JSON.stringify({ ...pv, article_list: pv.article_list.length })];
+  });
+  await safe("ramo con sotto-ubicazioni senza conferma: rifiutato (EC_DATI), nulla eliminato", async () => {
+    await as("admin");
+    const e = await del({ operation_key: "ver23:ramo:senza-conferma", location_id: p2, articles: "unlink" });
+    return [code(e) === "EC_DATI" && /2 sotto-ubicazioni/.test(e ?? "") && (await exists(p2)) && (await exists(p4)), e ?? ""];
+  });
+  await safe("articoli collegati senza scelta: rifiutato con l'elenco (codice e nome, primi 10 e «e altri N»)", async () => {
+    await as("admin");
+    const e = await del({ operation_key: "ver23:articoli:senza-scelta", location_id: p2, confirm_branch: true });
+    const first = skus[0];
+    const others = linked - 10;
+    return [code(e) === "EC_DATI" && e!.includes(`${linked} articoli collegati`) && e!.includes(first.sku) && e!.includes(`e altri ${others}`) && (await exists(p2)), e ?? ""];
+  });
+  await safe("destinazione non valida: nel ramo da eliminare o in un altro magazzino → EC_DATI", async () => {
+    const other = await loc(WH_DEPOSITO, null, "VER23 Altrove");
+    await as("admin");
+    const inBranch = await del({ operation_key: "ver23:dest:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: pc });
+    const otherWh = await del({ operation_key: "ver23:dest:altro", location_id: p2, confirm_branch: true, articles: "move", target_location_id: other });
+    return [code(inBranch) === "EC_DATI" && code(otherWh) === "EC_DATI", `${inBranch} | ${otherWh}`];
+  });
+
+  // Eliminazione consentita anche con giacenza, dopo «Sposta in…»: storico e giacenza invariati.
+  const stockBefore = await stockOf(db, WH_CENTRAL, "CEM-001");
+  let res: Record<string, unknown> = {};
+  await safe("con giacenza: eliminazione del ramo consentita dopo «Sposta in…»; articoli nella destinazione; registro invariato", async () => {
+    await as("admin");
+    res = await delOk({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest });
+    await su();
+    const moved = Number(await val<number>("select count(*)::int as v from product_locations where location_id = $1", [dest]));
+    const gone = !(await exists(p2)) && !(await exists(pc)) && !(await exists(p4));
+    const stockAfter = await stockOf(db, WH_CENTRAL, "CEM-001");
+    return [res.deleted === 3 && res.articles === linked && moved === linked && gone && stockAfter === stockBefore && (await ledger()) === ledger0,
+      JSON.stringify({ res, moved, gone, stockBefore, stockAfter })];
+  });
+  await safe("audit: percorso completo, ramo e articoli collegati (con giacenza) conservati", async () => {
+    await su();
+    const a = await one<{ summary: string; details: { path: string; branch: string[]; articles: { sku: string; stock: string | number }[]; articles_action: string; target_path: string } }>(
+      "select summary, details from audit_logs where action = 'ubicazione.eliminata' and entity_id = $1", [p2]);
+    const d = a!.details;
+    const cemRow = d.articles.find((x) => x.sku === "CEM-001");
+    return [d.path === "VER23 Scaffale 1 › Piano 2" && d.branch.length === 3 && d.branch.includes("VER23 Scaffale 1 › Piano 2 › Posizione C › Cassetto 4")
+      && d.articles.length === linked && Number(cemRow?.stock) > 0 && d.articles_action === "move" && d.target_path === "VER23 Destinazione",
+      a!.summary];
+  });
+  await safe("idempotenza: stessa chiave e stesso contenuto = stesso risultato (duplicate), contenuto diverso = EC_CHIAVE", async () => {
+    await as("admin");
+    const again = await delOk({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest });
+    const other = await del({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "unlink" });
+    await su();
+    const n = Number(await val<number>("select count(*)::int as v from audit_logs where action = 'ubicazione.eliminata' and entity_id = $1", [p2]));
+    return [again.duplicate === true && again.deleted === 3 && code(other) === "EC_CHIAVE" && n === 1, `${JSON.stringify(again)} | ${other} | audit ${n}`];
+  });
+  await safe("«Scollega gli articoli» e poi elimina (ubicazione singola con articolo in giacenza)", async () => {
+    const single = await loc(WH_CENTRAL, null, "VER23 Singola");
+    await su();
+    await db.query("update product_locations set location_id = $1 where product_id = $2 and warehouse_id = $3", [single, cem, WH_CENTRAL]);
+    await as("admin");
+    const r = await delOk({ operation_key: "ver23:elimina:scollega", location_id: single, articles: "unlink" });
+    await su();
+    const left = Number(await val<number>("select count(*)::int as v from product_locations where product_id = $1 and warehouse_id = $2", [cem, WH_CENTRAL]));
+    return [r.deleted === 1 && r.articles === 1 && left === 0 && !(await exists(single)), JSON.stringify(r)];
+  });
+  await safe("ramo vuoto: eliminazione riuscita con conferma", async () => {
+    const r1 = await loc(WH_CENTRAL, null, "VER23 Vuoto");
+    const r2 = await loc(WH_CENTRAL, r1, "Vuoto 1");
+    await loc(WH_CENTRAL, r2, "Vuoto 1.1");
+    await as("admin");
+    const r = await delOk({ operation_key: "ver23:elimina:vuoto", location_id: r1, confirm_branch: true });
+    return [r.deleted === 3 && r.articles === 0 && !(await exists(r1)), JSON.stringify(r)];
+  });
+  await safe("chiave mancante o troppo corta: EC_CHIAVE", async () => {
+    const x = await loc(WH_CENTRAL, null, "VER23 Chiave");
+    await as("admin");
+    const e1 = await del({ location_id: x });
+    const e2 = await del({ operation_key: "abc", location_id: x });
+    return [code(e1) === "EC_CHIAVE" && code(e2) === "EC_CHIAVE", `${e1} | ${e2}`];
+  });
+
+  // --- Spostamento --------------------------------------------------------------------------
+  const m1 = await loc(WH_CENTRAL, null, "VER23 Muovi");
+  const m2 = await loc(WH_CENTRAL, m1, "Ripiano");
+  const m3 = await loc(WH_CENTRAL, m2, "Vano");
+  const host = await loc(WH_CENTRAL, null, "VER23 Ospite");
+  await safe("spostamento con ciclo (dentro se stesso o in una sua sotto-ubicazione): EC_DATI", async () => {
+    await as("admin");
+    const self = await move({ operation_key: "ver23:sposta:se-stesso", location_id: m1, parent_id: m1 });
+    const child = await move({ operation_key: "ver23:sposta:ciclo", location_id: m1, parent_id: m3 });
+    return [code(self) === "EC_DATI" && code(child) === "EC_DATI" && /se stessa/.test(child ?? ""), `${self} | ${child}`];
+  });
+  await safe("spostamento in un altro magazzino: EC_DATI", async () => {
+    const other = await loc(WH_DEPOSITO, null, "VER23 Altro deposito");
+    await as("admin");
+    const e = await move({ operation_key: "ver23:sposta:altro-mag", location_id: m1, parent_id: other });
+    return [code(e) === "EC_DATI", e ?? ""];
+  });
+  await safe("spostamento oltre 6 livelli: EC_DATI", async () => {
+    let d = await loc(WH_CENTRAL, null, "VER23 Profondo");
+    for (const n of ["L2", "L3", "L4", "L5"]) d = await loc(WH_CENTRAL, d, n);
+    await as("admin");
+    const e = await move({ operation_key: "ver23:sposta:profondo", location_id: m1, parent_id: d });
+    return [code(e) === "EC_DATI" && /6 livelli/.test(e ?? ""), e ?? ""];
+  });
+  await safe("trigger: anche un aggiornamento diretto (superuser) con ciclo è rifiutato", async () => {
+    await su();
+    const e = await fails("update warehouse_locations set parent_id = $1 where id = $2", [m3, m1]);
+    return [code(e) === "EC_DATI", e ?? ""];
+  });
+  await safe("«Sposta sotto…»: ramo intero sotto la nuova ubicazione, percorso aggiornato, audit vecchio/nuovo, ripetizione idempotente", async () => {
+    await su();
+    await db.query("insert into product_locations (organization_id, product_id, warehouse_id, location_id) values ($1, $2, $3, $4) on conflict (organization_id, product_id, warehouse_id) do update set location_id = excluded.location_id", [ORG, cem, WH_CENTRAL, m3]);
+    await as("admin");
+    const r = await val<{ changed: boolean; new_path: string }>("select public.move_location($1::jsonb) as v", [JSON.stringify({ operation_key: "ver23:sposta:ok", location_id: m1, parent_id: host })]);
+    const again = await val<{ duplicate: boolean }>("select public.move_location($1::jsonb) as v", [JSON.stringify({ operation_key: "ver23:sposta:ok", location_id: m1, parent_id: host })]);
+    const p = await pathOf(m3);
+    await su();
+    const a = await one<{ details: { old_path: string; new_path: string } }>("select details from audit_logs where action = 'ubicazione.spostata' and entity_id = $1", [m1]);
+    const placed = await val<string>("select public._location_path(location_id) as v from product_locations where product_id = $1 and warehouse_id = $2", [cem, WH_CENTRAL]);
+    return [r.changed && r.new_path === "VER23 Ospite › VER23 Muovi" && again.duplicate === true && p === "VER23 Ospite › VER23 Muovi › Ripiano › Vano"
+      && a!.details.old_path === "VER23 Muovi" && placed === p, JSON.stringify({ r, p, a: a?.details, placed })];
+  });
+  await safe("spostamento in cima (parent null) e nome già presente nella destinazione: EC_DATI", async () => {
+    await loc(WH_CENTRAL, null, "Ripiano");
+    await as("admin");
+    const e = await move({ operation_key: "ver23:sposta:omonimo", location_id: m2, parent_id: null });
+    return [code(e) === "EC_DATI" && /esiste già/.test(e ?? ""), e ?? ""];
+  });
+
+  // --- Riattivazione del ramo ------------------------------------------------------------------
+  await safe("riattivazione: solo le sotto-ubicazioni spente insieme; quelle spente prima restano spente", async () => {
+    const r = await loc(WH_CENTRAL, null, "VER23 Riattiva");
+    const a = await loc(WH_CENTRAL, r, "A");
+    const a1 = await loc(WH_CENTRAL, a, "A1");
+    const b = await loc(WH_CENTRAL, r, "B");
+    await as("admin");
+    await val("select public.set_location_active($1, false) as v", [b]);
+    await val("select public.set_location_active($1, false) as v", [r]);
+    await val("select public.set_location_active($1, true) as v", [r]);
+    await su();
+    const st = Object.fromEntries((await db.query<{ id: string; active: boolean }>("select id::text, active from warehouse_locations where id = any($1::uuid[])", [[r, a, a1, b]])).rows.map((x) => [x.id, x.active]));
+    const det = await val<{ still_inactive: number }>("select details as v from audit_logs where action = 'ubicazione.riattivata' and entity_id = $1", [r]);
+    return [st[r] && st[a] && st[a1] && !st[b] && det.still_inactive === 1, JSON.stringify({ st, det })];
+  });
+
+  // --- Import a più livelli ---------------------------------------------------------------------
+  await su();
+  const imp = (await one<{ id: string }>(
+    `insert into warehouses (organization_id, name, code, address, is_main, kind) values ($1, 'Deposito import 23', 'DIMP23', '', false, 'deposito') returning id`, [ORG]))!.id;
+  const payload = (articles: Record<string, unknown>[]) => JSON.stringify({
+    warehouse_id: imp, operation_key: `import:inventario:${imp}`,
+    articles: articles.map((a) => ({ name: "Articolo prova", unit: "pz", min_stock: 0, unit_cost: 0, supplier_id: null, category: "", subcategory: "", ...a })),
+    lines: [],
+  });
+  await safe("import v2 a 3 e 4 livelli (percorso) e a 2 colonne (ubicazione/sotto-ubicazione): ubicazioni create e articoli collocati", async () => {
+    await as("admin");
+    await one("select public.import_initial_inventory_v2($1::jsonb)", [payload([
+      { sku: "ZZ23-003", location_path: ["Scaffale 1", "Piano 2", "Posizione C"] },
+      { sku: "ZZ23-004", location_path: ["Scaffale 1", "Piano 2", "Posizione C", "Cassetto 4"] },
+      { sku: "ZZ23-002", location: "Scaffale 1", sublocation: "Piano 3" },
+      { sku: "ZZ23-000" },
+    ])]);
+    await su();
+    const rows = (await db.query<{ sku: string; p: string | null }>(
+      `select p.sku, public._location_path(pl.location_id) p from products p
+         left join product_locations pl on pl.product_id = p.id and pl.warehouse_id = $1 where p.sku like 'ZZ23-%' order by p.sku`, [imp])).rows;
+    const nodes = Number(await val<number>("select count(*)::int as v from warehouse_locations where warehouse_id = $1", [imp]));
+    const got = rows.map((r) => `${r.sku}=${r.p ?? "-"}`).join(", ");
+    return [got === "ZZ23-000=-, ZZ23-002=Scaffale 1 › Piano 3, ZZ23-003=Scaffale 1 › Piano 2 › Posizione C, ZZ23-004=Scaffale 1 › Piano 2 › Posizione C › Cassetto 4"
+      && nodes === 5, `${got} (${nodes} ubicazioni)`];
+  });
+  await safe("import v2: 7 livelli, livello vuoto o nome oltre 40 caratteri rifiutati; nulla scritto", async () => {
+    await as("admin");
+    const e1 = await fails("select public.import_initial_inventory_v2($1::jsonb)", [payload([{ sku: "ZZ23-101", location_path: ["1", "2", "3", "4", "5", "6", "7"] }])]);
+    const e2 = await fails("select public.import_initial_inventory_v2($1::jsonb)", [payload([{ sku: "ZZ23-102", location_path: ["Scaffale 1", "", "C"] }])]);
+    const e3 = await fails("select public.import_initial_inventory_v2($1::jsonb)", [payload([{ sku: "ZZ23-103", location_path: ["x".repeat(41)] }])]);
+    await su();
+    const n = Number(await val<number>("select count(*)::int as v from products where sku in ('ZZ23-101','ZZ23-102','ZZ23-103')"));
+    return [code(e1) === "EC_DATI" && code(e2) === "EC_DATI" && code(e3) === "EC_DATI" && n === 0, `${e1} | ${e2} | ${e3} | ${n}`];
+  });
+
+  await safe("registro dei movimenti invariato da tutta la sezione", async () => [(await ledger()) === ledger0]);
+  await su();
 }

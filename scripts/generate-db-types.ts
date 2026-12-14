@@ -57,6 +57,10 @@ const RPC_FUNCTIONS = [
   "equipment_costs",
   "people_directory",
   "employee_private",
+  "location_delete_preview",
+  "delete_location",
+  "move_location",
+  "import_initial_inventory_v2",
 ];
 
 function tsType(udt: string): string {

@@ -1027,6 +1027,35 @@ Nota: `guard_warehouse` (0005) è SECURITY DEFINER, quindi `is_privileged_contex
 **Rollback:** `docs/rollback/0020_assegnazioni.sql` (si rifiuta se il registro ha righe o un'attrezzatura ha un mezzo;
 ridà la scrittura diretta su `equipment_assignments` e la policy `ea_admin_write`).
 
+## 16. Migrazione 0023: ubicazioni a più livelli, eliminazione e spostamento
+
+File: `supabase/migrations/20261216000023_ubicazioni_livelli.sql` (rollback: `docs/rollback/0023_ubicazioni_livelli.sql`). Va applicata **dopo** 0021 e 0022.
+
+| Ruolo | Crea / sposta / elimina / anteprima / import v2 |
+|---|---|
+| Titolare | sì (solo dalle funzioni) |
+| Capocantiere, operaio | EC_PERMESSO |
+
+Cosa cambia:
+- profondità fino a 6 livelli sotto il magazzino; il trigger nuovo rifiuta cicli e settimo livello;
+- `set_location_active`: disattiva tutto il ramo (`deactivated_with`); la riattivazione riaccende solo le sotto-ubicazioni spente insieme;
+- `delete_location(p jsonb)`: giacenza e movimenti **non** bloccano (non registrano l'ubicazione); gli articoli collegati vanno spostati (`articles: "move"`, `target_location_id`) o scollegati (`"unlink"`); con sotto-ubicazioni serve `confirm_branch: true`; audit `ubicazione.eliminata` con percorso, ramo e articoli (con giacenza);
+- `move_location(p jsonb)`: stesso magazzino, niente cicli, massimo 6 livelli; audit `ubicazione.spostata`;
+- idempotenza su `location_requests` (stessa chiave e contenuto = stesso risultato con `duplicate: true`, contenuto diverso = EC_CHIAVE);
+- `import_initial_inventory_v2`: come l'import della 0015 ma con `location_path` (l'app usa questa).
+
+Controlli dopo l'applicazione:
+
+```sql
+select tgname from pg_trigger where tgrelid = 'public.warehouse_locations'::regclass and not tgisinternal;
+-- atteso: warehouse_locations_00_guard_tree e warehouse_locations_audit (non più warehouse_locations_00_guard)
+select has_function_privilege('anon', 'public.delete_location(jsonb)', 'execute');   -- false
+select has_table_privilege('authenticated', 'public.location_requests', 'select');  -- false
+select count(*) from warehouse_locations where deactivated_with is not null;         -- 0 subito dopo
+```
+
+Prova a mano (titolare): Impostazioni › Magazzino › crea «Scaffale 1 › Piano 2 › Posizione C»; collega un articolo con giacenza; «Elimina…» su «Piano 2» → la finestra elenca l'articolo con la giacenza e chiede conferma del ramo e la scelta per gli articoli; dopo «Sposta in…» l'eliminazione riesce e la giacenza non cambia. Rollback: si rifiuta se esistono ubicazioni oltre il secondo livello.
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni e categorie

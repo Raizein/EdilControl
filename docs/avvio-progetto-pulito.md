@@ -1,6 +1,6 @@
 # Avviare un progetto Supabase NUOVO e pulito
 
-Obiettivo: un progetto Supabase **vuoto**, con le 20 migrazioni, l'azienda, il titolare e il magazzino principale, **senza nessun dato dimostrativo**. Poi si importa l'inventario vero (`docs/inventario-iniziale.md`).
+Obiettivo: un progetto Supabase **vuoto**, con le 21 migrazioni, l'azienda, il titolare e il magazzino principale, **senza nessun dato dimostrativo**. Poi si importa l'inventario vero (`docs/inventario-iniziale.md`).
 
 > **Regole che non si aggirano**
 > - Il registro dei movimenti è immutabile (anche per il titolare): un dato di prova entrato in un progetto vero **non si cancella**. Se succede, l'unico modo per ripartire pulito è un progetto nuovo.
@@ -40,6 +40,7 @@ SQL Editor → New query → incolla il **contenuto intero** del file → Run. S
 | 18 | `20261210000018_lavori_operai.sql` |
 | 19 | `20261210000019_rinomina_disattiva.sql` |
 | 20 | `20261214000020_assegnazioni.sql` |
+| 21 | `20261216000023_ubicazioni_livelli.sql` |
 
 Non esistono altri file da incollare. Un test (`tests/documentazione-avvio.test.ts`) controlla che questa tabella coincida con la cartella `supabase/migrations/`: se aggiungi una migrazione, aggiorna anche questa pagina.
 
@@ -61,5 +62,5 @@ Incolla `supabase/avvio/00-controllo-progetto-pulito.sql`. Atteso: tutte le tabe
 
 ## Cosa è verificato e cosa no
 
-- Verificato qui (`npm run db:verify:clean`, PGlite): le 20 migrazioni su database vuoto senza seed lasciano tutte le tabelle a zero e nessuna contiene marcatori demo; i file `supabase/avvio/` funzionano con dati finti; l'import dell'inventario finto produce le giacenze attese; saltando la 0020 il controllo fallisce.
+- Verificato qui (`npm run db:verify:clean`, PGlite): le 21 migrazioni su database vuoto senza seed lasciano tutte le tabelle a zero e nessuna contiene marcatori demo; i file `supabase/avvio/` funzionano con dati finti; l'import dell'inventario finto produce le giacenze attese; saltando la 0020 il controllo fallisce.
 - **Non verificato**: l'esecuzione nel SQL Editor di un progetto Supabase vero (versione di PostgreSQL, ruoli gestiti da Supabase, Auth reale). Per questo la prova generale va fatta su un progetto di prova (`docs/primo-giorno.md`).

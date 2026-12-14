@@ -99,15 +99,16 @@ describe("Payload delle scritture verso Supabase", () => {
     };
     const input = {
       warehouseId: mainWh.id, operationKey: `import:inventario:${mainWh.id}`,
-      articles: [{ sku: "ZZX-100", name: "Prova", unit: "pz" as const, minStock: 0, unitCost: 0, supplierId: null, category: "", subcategory: "", location: "", sublocation: "" }],
+      articles: [{ sku: "ZZX-100", name: "Prova", unit: "pz" as const, minStock: 0, unitCost: 0, supplierId: null, category: "", subcategory: "", locationPath: ["Scaffale 1", "Piano 2", "Posizione C"] }],
       lines: [{ sku: "ZZX-100", quantity: 2.5 }],
     };
     const res = await imp.send(writer, { input, before: db, user: db.users[0], local: { db, value: { operationId: null, number: null, duplicate: false, createdProducts: 0 } } });
-    expect(calls[0][0]).toBe("import_initial_inventory");
+    expect(calls[0][0]).toBe("import_initial_inventory_v2");
     const payload = calls[0][1].p_payload as Record<string, unknown>;
     expect(payload.operation_key).toBe(`import:inventario:${mainWh.id}`);
     expect(payload.warehouse_id).toBe(mainWh.id);
     expect(payload.lines).toEqual([{ sku: "ZZX-100", quantity: "2.5" }]);
+    expect((payload.articles as { location_path: string[] }[])[0].location_path).toEqual(["Scaffale 1", "Piano 2", "Posizione C"]);
     expect(res.value).toEqual({ operationId: "op-1", number: "MOV-2026-0001", duplicate: false, createdProducts: 1 });
     const cat = remoteCommandFor(createProductCategory)!;
     expect(cat.name).toBe("categories.create");
@@ -132,7 +133,7 @@ describe("Payload delle scritture verso Supabase", () => {
     // 0017: + «Affida e consuma» (in coda) e «Regolarizza reso» (solo online).
     // 0019: + rinomina magazzino, rinomina/disattiva ubicazioni e categorie (solo online).
     // 0020: + registra e annulla assegnazione (solo online).
-    expect(REMOTE_COMMANDS.size).toBe(30);
+    expect(REMOTE_COMMANDS.size).toBe(32);
     for (const a of [createProduct, updateProduct, registerManualMovement, registerConsumption, saveReportDraft, submitReport] as Action<never, unknown>[]) {
       expect(remoteCommandFor(a)).not.toBeNull();
     }

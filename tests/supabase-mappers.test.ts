@@ -20,6 +20,8 @@ function normalize(db: DemoDatabase): DemoDatabase {
     // Gli id dell'audit sono assegnati dal database (bigint) nell'ordine di inserimento.
     auditLogs: db.auditLogs.map((a, i) => ({ ...a, id: String(i + 1) })),
     movements: byId(db.movements),
+    // 0023: «disattivata insieme a» (null per le ubicazioni del seed).
+    locations: db.locations.map((l) => ({ ...l, deactivatedWith: l.deactivatedWith ?? null })),
     productCategories: byId(db.productCategories),
     // 0011: la disponibilità è una colonna generata dal server (attivo / assente / non_attivo).
     employees: db.employees.map((e) => ({ ...e, availability: availabilityFromStatus(e.status!) })),

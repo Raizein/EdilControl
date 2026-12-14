@@ -207,6 +207,24 @@ export const renameCategorySchema = z.object({ id: req("Categoria"), name: req("
 export type RenameInput = { id: string; name: string };
 export type SetActiveInput = { id: string; active: boolean };
 
+/** 0023: eliminazione di un'ubicazione (con il ramo, se confermato); gli articoli collegati si spostano o si scollegano. */
+export const deleteLocationSchema = z.object({
+  id: req("Ubicazione"),
+  operationKey: req("Chiave dell'operazione").min(8, "Chiave dell'operazione non valida").max(200, "Chiave dell'operazione non valida"),
+  confirmBranch: z.boolean(),
+  articles: z.enum(["move", "unlink"]).nullable(),
+  targetId: optionalId,
+});
+export type DeleteLocationInput = z.input<typeof deleteLocationSchema>;
+
+/** 0023: «Sposta sotto…» (parentId vuoto = primo livello). */
+export const moveLocationSchema = z.object({
+  id: req("Ubicazione"),
+  operationKey: req("Chiave dell'operazione").min(8, "Chiave dell'operazione non valida").max(200, "Chiave dell'operazione non valida"),
+  parentId: optionalId,
+});
+export type MoveLocationInput = z.input<typeof moveLocationSchema>;
+
 export const productLocationSchema = z.object({
   productId: req("Prodotto"),
   warehouseId: req("Magazzino"),

@@ -43,13 +43,14 @@ describe("File finto corretto", () => {
   });
 
   it("le ubicazioni nuove si elencano senza doppioni (maiuscole diverse = la stessa)", () => {
+    // 0023: ogni livello nuovo compare una volta, con gli articoli che finiscono lì o più in basso.
     expect(newLocations(articles.rows)).toEqual([
-      { path: "Piazzale", articles: 1 },
-      { path: "Scaffale A › Ripiano 1", articles: 1 },
-      { path: "scaffale a › Ripiano 2", articles: 1 },
-      
-      { path: "Scaffale B", articles: 1 },
-      { path: "Scaffale B › Ripiano 1", articles: 1 },
+      { path: "Piazzale", depth: 1, articles: 1 },
+      { path: "Scaffale A", depth: 1, articles: 2 },
+      { path: "Scaffale A › Ripiano 1", depth: 2, articles: 1 },
+      { path: "scaffale a › Ripiano 2", depth: 2, articles: 1 },
+      { path: "Scaffale B", depth: 1, articles: 2 },
+      { path: "Scaffale B › Ripiano 1", depth: 2, articles: 1 },
     ]);
   });
 
@@ -79,7 +80,7 @@ describe("File finto con errori: messaggi in italiano, riga per riga", () => {
     expect(art(5).errors.join(" ")).toMatch(/Manca la descrizione/);
     expect(art(6).errors.join(" ")).toMatch(/Unità «XYZ» non riconosciuta/);
     expect(art(7).errors.join(" ")).toMatch(/Costo: il valore «1\.234» è ambiguo/);
-    expect(art(8).errors.join(" ")).toMatch(/Sotto-ubicazione senza ubicazione/);
+    expect(art(8).errors.join(" ")).toMatch(/Ubicazione: manca il livello 1 prima del livello 2/);
     expect(art(9).errors.join(" ")).toMatch(/Magazzino «ALTRO»/);
     expect(art(10).errors.join(" ")).toMatch(/Ubicazione «Scafale A» è quasi uguale a «Scaffale A» \(riga 2\)/);
     for (const line of [3, 4, 5, 6, 7, 8, 9, 10]) expect(art(line).status).toBe("errore");
