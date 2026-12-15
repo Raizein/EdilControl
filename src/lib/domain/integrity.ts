@@ -1,6 +1,7 @@
 import type { DemoDatabase } from "@/types/domain";
 import { buildStockIndex, isPermanentWarehouse } from "./inventory";
 import { roundQty } from "./core";
+import { MAX_LOCATION_DEPTH, locationChain } from "@/features/inventory/locations";
 
 /**
  * Controlli di integrità referenziale (equivalenti alle FOREIGN KEY e ai vincoli
@@ -135,7 +136,7 @@ export function validateDatabaseIntegrity(db: DemoDatabase): string[] {
     ref(!w.equipmentId || (equipmentIds.has(w.equipmentId) && db.equipment.find((e) => e.id === w.equipmentId)?.category === "veicoli"), `${name}: mezzo collegato inesistente o non veicolo`);
   }
 
-  // Ubicazioni: al massimo due livelli, padre dello stesso magazzino, nomi unici tra fratelli.
+  // Ubicazioni: fino a 6 livelli (0023), senza cicli, padre dello stesso magazzino, nomi unici tra fratelli.
   const locationById = new Map(db.locations.map((l) => [l.id, l]));
   const siblingNames = new Set<string>();
   for (const l of db.locations) {
@@ -144,7 +145,9 @@ export function validateDatabaseIntegrity(db: DemoDatabase): string[] {
       const parent = locationById.get(l.parentId);
       ref(Boolean(parent), `Ubicazione ${l.name}: ubicazione superiore inesistente`);
       ref(!parent || parent.warehouseId === l.warehouseId, `Ubicazione ${l.name}: ubicazione superiore in un altro magazzino`);
-      ref(!parent || parent.parentId === null, `Ubicazione ${l.name}: più di due livelli`);
+      const chain = locationChain(db, l.id);
+      ref(chain[0]?.parentId === null, `Ubicazione ${l.name}: ciclo nella gerarchia`);
+      ref(chain.length <= MAX_LOCATION_DEPTH, `Ubicazione ${l.name}: più di ${MAX_LOCATION_DEPTH} livelli`);
     }
     const key = `${l.warehouseId}|${l.parentId ?? ""}|${l.name.trim().toLocaleLowerCase("it-IT")}`;
     ref(!siblingNames.has(key), `Ubicazione ${l.name}: nome duplicato allo stesso livello`);

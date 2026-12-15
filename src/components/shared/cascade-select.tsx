@@ -15,7 +15,7 @@ export interface CascadeOption {
 
 /**
  * Menu con «+ Nuova» in linea: il pulsante apre un campo per creare una voce che viene subito selezionata.
- * Usato a due livelli (categoria › sottocategoria, ubicazione › sotto-ubicazione).
+ * Usato per categoria › sottocategoria e per i livelli delle ubicazioni (fino a 6).
  */
 export function SelectWithCreate({
   label,

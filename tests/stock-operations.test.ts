@@ -359,14 +359,15 @@ describe("Magazzini e ubicazioni", () => {
   describe("ubicazioni", () => {
     const create = (warehouseId: string, name: string, parentId: string | null = null) => h.run(createLocation, { warehouseId, name, parentId });
 
-    it("due livelli al massimo: il terzo è rifiutato", () => {
-      const top = create(WH.bergamo, "Scaffale Z");
-      expect(top.ok).toBe(true);
-      if (!top.ok) return;
-      const sub = create(WH.bergamo, "Z1", top.value);
-      expect(sub.ok).toBe(true);
-      if (!sub.ok) return;
-      expect(error(create(WH.bergamo, "Z1-a", sub.value))).toMatch(/due livelli/);
+    it("fino a 6 livelli (0023): il settimo è rifiutato", () => {
+      let parent: string | null = null;
+      for (const name of ["Scaffale Z", "Z1", "Z1-a", "Z1-b", "Z1-c", "Z1-d"]) {
+        const r = create(WH.bergamo, name, parent);
+        expect(r.ok, name).toBe(true);
+        if (!r.ok) return;
+        parent = r.value;
+      }
+      expect(error(create(WH.bergamo, "Z1-e", parent))).toMatch(/al massimo 6 livelli/);
     });
     it("il padre deve essere dello stesso magazzino", () => {
       const top = create(WH.bergamo, "Scaffale Z");

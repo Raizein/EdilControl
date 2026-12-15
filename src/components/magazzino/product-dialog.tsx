@@ -12,9 +12,9 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { PRODUCT_CATEGORY, PRODUCT_LEGACY_LOCATION_LABEL, UNIT } from "@/config/labels";
-import { CascadeSelect } from "@/components/shared/cascade-select";
+import { CascadeSelect, SelectWithCreate } from "@/components/shared/cascade-select";
 import { createProductCategory, findCategory, mainCategories, subcategoriesOf } from "@/features/inventory/categories";
-import { locationsOf, productLocationLevels } from "@/features/inventory/locations";
+import { LOCATION_SEPARATOR, MAX_LOCATION_DEPTH, locationsOf, productLocationChain } from "@/features/inventory/locations";
 import { createLocation, setProductLocation } from "@/features/inventory/warehouses";
 import { isPermanentWarehouse } from "@/lib/domain/inventory";
 import { toast } from "sonner";
@@ -70,17 +70,18 @@ function withCurrent<T extends { id: ID; name: string; active: boolean }>(option
   return [...options, { id: cur.id, name: `${cur.name} (disattivata)` }];
 }
 
-/** Ubicazione scelta per magazzino: primo livello e (facoltativo) secondo livello. */
-type LocationChoice = { location: ID | null; sublocation: ID | null };
+/** Ubicazione scelta per magazzino: la catena dei livelli dal primo (vuota = nessuna). Fino a 6 livelli (0023). */
+type LocationChoice = ID[];
 
 function initialLocations(db: DemoDatabase, productId: ID | undefined): Record<ID, LocationChoice> {
   const out: Record<ID, LocationChoice> = {};
   for (const w of db.warehouses.filter((x) => x.active && isPermanentWarehouse(x))) {
-    const levels = productId ? productLocationLevels(db, productId, w.id) : { location: null, sublocation: null };
-    out[w.id] = { location: levels.location?.id ?? null, sublocation: levels.sublocation?.id ?? null };
+    out[w.id] = productId ? productLocationChain(db, productId, w.id).map((l) => l.id) : [];
   }
   return out;
 }
+
+const levelLabel = (i: number) => (i === 0 ? "Ubicazione" : `Livello ${i + 1}`);
 
 /** Creazione / modifica di un prodotto a catalogo. La giacenza non si modifica qui: si registra un movimento. */
 export function ProductDialog({ product, trigger, redirectOnCreate = true }: { product?: Product; trigger: React.ReactNode; redirectOnCreate?: boolean }) {
@@ -121,10 +122,10 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
     const before = initialLocations(db, product?.id);
     const failed: string[] = [];
     for (const w of permanent) {
-      const now = locations[w.id] ?? { location: null, sublocation: null };
-      const prev = before[w.id] ?? { location: null, sublocation: null };
-      const target = now.sublocation ?? now.location;
-      if (target === (prev.sublocation ?? prev.location)) continue;
+      const now = locations[w.id] ?? [];
+      const prev = before[w.id] ?? [];
+      const target = now.at(-1) ?? null;
+      if (target === (prev.at(-1) ?? null)) continue;
       const res = await runAsync(setProductLocation, { productId, warehouseId: w.id, locationId: target }, {});
       if (!res.ok) failed.push(w.name);
     }
@@ -257,34 +258,37 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
             <fieldset className="min-w-0 space-y-3 sm:col-span-2">
               <legend className="text-sm font-semibold text-navy">Dove si trova</legend>
               {permanent.map((w) => {
-                const choice = locations[w.id] ?? { location: null, sublocation: null };
+                const chain = locations[w.id] ?? [];
                 const set = (next: LocationChoice) => setLocations((prev) => ({ ...prev, [w.id]: next }));
+                // Un menu per livello: il successivo compare quando il precedente è scelto (al massimo 6).
+                const levels = Math.min(chain.length + 1, MAX_LOCATION_DEPTH);
+                const path = chain.map((id) => db.locations.find((l) => l.id === id)?.name ?? "?").join(LOCATION_SEPARATOR);
                 return (
                   <div key={w.id} className="min-w-0 rounded-md border border-border p-3">
                     <p className="mb-2 text-sm font-medium text-foreground">{w.name}</p>
-                    <CascadeSelect
-                      first={{
-                        label: "Ubicazione",
-                        value: choice.location,
-                        options: withCurrent(locationsOf(db, w.id, null), db.locations, choice.location),
-                        onChange: (id) => set({ location: id, sublocation: null }),
-                        onCreate: (name) => newLocation(w.id, null, name),
-                        emptyLabel: "Nessuna",
-                        maxLength: 40,
-                        busy: pending,
-                      }}
-                      second={{
-                        label: "Sotto-ubicazione",
-                        value: choice.sublocation,
-                        options: choice.location ? withCurrent(locationsOf(db, w.id, choice.location), db.locations, choice.sublocation) : [],
-                        onChange: (id) => set({ ...choice, sublocation: id }),
-                        onCreate: choice.location ? (name) => newLocation(w.id, choice.location, name) : undefined,
-                        emptyLabel: "Nessuna",
-                        disabledHint: "Scegli prima l'ubicazione",
-                        maxLength: 40,
-                        busy: pending,
-                      }}
-                    />
+                    <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                      {Array.from({ length: levels }, (_, i) => {
+                        const parentId = i === 0 ? null : chain[i - 1];
+                        return (
+                          <SelectWithCreate
+                            key={`${w.id}-${i}-${parentId ?? "root"}`}
+                            label={levelLabel(i)}
+                            value={chain[i] ?? null}
+                            options={withCurrent(locationsOf(db, w.id, parentId), db.locations, chain[i] ?? null)}
+                            onChange={(id) => set(id ? [...chain.slice(0, i), id] : chain.slice(0, i))}
+                            onCreate={(name) => newLocation(w.id, parentId, name)}
+                            emptyLabel={i === 0 ? "Nessuna" : "Nessun livello in più"}
+                            maxLength={40}
+                            busy={pending}
+                          />
+                        );
+                      })}
+                    </div>
+                    {chain.length > 0 && (
+                      <p className="mt-2 break-words text-xs text-muted-foreground">
+                        Percorso: {w.name}{LOCATION_SEPARATOR}{path}
+                      </p>
+                    )}
                   </div>
                 );
               })}

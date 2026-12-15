@@ -8,6 +8,7 @@ import {
   renameLocation,
   renameWarehouse,
   setLocationActive,
+  reactivationPlan,
 } from "@/features/inventory/warehouses";
 import { createProductCategory, mainCategories, renameProductCategory, setProductCategoryActive, subcategoriesOf } from "@/features/inventory/categories";
 import { locationsOf } from "@/features/inventory/locations";
@@ -165,11 +166,11 @@ describe("Ubicazioni: rinomina, disattivazione e riattivazione", () => {
   it("disattivare un'ubicazione disattiva le sotto-ubicazioni attive (elencate nell'audit); non si propone più ma resta", () => {
     const { db, a, a1, a2 } = withLocations();
     const r = must(db, setLocationActive, { id: a, active: false });
-    expect(r.value).toEqual({ changed: true, children: ["PA1", "PA2"] });
+    expect(r.value).toEqual({ changed: true, children: ["Scaffale Prova A › PA1", "Scaffale Prova A › PA2"] });
     for (const id of [a, a1, a2]) expect(r.db.locations.find((l) => l.id === id)!.active).toBe(false);
     expect(r.db.locations).toHaveLength(db.locations.length);
     expect(lastAudit(r.db).action).toBe("ubicazione.disattivata");
-    expect(lastAudit(r.db).summary).toContain("2 sotto-ubicazioni: PA1, PA2");
+    expect(lastAudit(r.db).summary).toContain("2 sotto-ubicazioni: Scaffale Prova A › PA1, Scaffale Prova A › PA2");
     expect(locationsOf(r.db, main.id, null).map((l) => l.id)).not.toContain(a);
     expect(r.db.movements).toBe(db.movements);
     // Ripetere non cambia nulla.
@@ -178,17 +179,19 @@ describe("Ubicazioni: rinomina, disattivazione e riattivazione", () => {
     expect(again.db).toBe(r.db);
   });
 
-  it("riattivare il padre non riattiva le figlie; una figlia si riattiva solo con il padre attivo", () => {
+  it("0023: riattivare il padre riattiva le figlie spente con lui, non quelle spente prima; una figlia si riattiva solo con il padre attivo", () => {
     const { db, a, a1, a2 } = withLocations();
-    const off = must(db, setLocationActive, { id: a, active: false }).db;
+    const a2Off = must(db, setLocationActive, { id: a2, active: false }).db;
+    const off = must(a2Off, setLocationActive, { id: a, active: false }).db;
     expect(fails(off, setLocationActive, { id: a1, active: true })).toContain("riattivala prima");
+    expect(reactivationPlan(off, a)).toMatchObject({ together: [{ id: a1 }], others: [{ id: a2 }] });
     const on = must(off, setLocationActive, { id: a, active: true });
     expect(on.db.locations.find((l) => l.id === a)!.active).toBe(true);
-    expect(on.db.locations.find((l) => l.id === a1)!.active).toBe(false);
+    expect(on.db.locations.find((l) => l.id === a1)!.active).toBe(true);
     expect(on.db.locations.find((l) => l.id === a2)!.active).toBe(false);
     expect(lastAudit(on.db).action).toBe("ubicazione.riattivata");
-    const child = must(on.db, setLocationActive, { id: a1, active: true });
-    expect(child.db.locations.find((l) => l.id === a1)!.active).toBe(true);
+    const child = must(on.db, setLocationActive, { id: a2, active: true });
+    expect(child.db.locations.find((l) => l.id === a2)!.active).toBe(true);
     // Disattivata: non si rinomina finché non torna attiva.
     expect(fails(off, renameLocation, { id: a2, name: "PA2 bis" })).toContain("riattivala prima");
   });
