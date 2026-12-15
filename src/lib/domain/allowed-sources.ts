@@ -144,3 +144,77 @@ export function reportScope(user: Pick<DemoUser, "role" | "employeeId">, report:
 export function consumptionScope(user: Pick<DemoUser, "role" | "employeeId">, siteId: ID): ConsumeScope {
   return { siteId, context: "consumo", report: null, role: user.role, callerEmployeeId: user.employeeId };
 }
+
+/** Ambito del lavoro dell'operaio (`register_work_entry`, contesto «lavoro»). */
+export function workScope(user: Pick<DemoUser, "role" | "employeeId">, siteId: ID): ConsumeScope {
+  return { siteId, context: "lavoro", report: null, role: user.role, callerEmployeeId: user.employeeId };
+}
+
+/** Provenienza leggibile: «Furgone FUR-01 (AB123CD)», «magazzino del cantiere». */
+export function sourcePlace(s: Pick<MaterialSource, "warehouseName" | "warehouseKind" | "plate">): string {
+  if (s.warehouseKind === "cantiere") return "magazzino del cantiere";
+  return s.plate ? `${s.warehouseName} (${s.plate})` : s.warehouseName;
+}
+
+/** Voce sceglibile: un articolo in un magazzino ammesso, con quanto ne resta. */
+export interface SourceOption {
+  /** Chiave stabile `magazzino:articolo`. */
+  value: string;
+  warehouseId: ID;
+  productId: ID;
+  available: number;
+  /** «affidato a te: 4 pz (Furgone FUR-01)» oppure «nel magazzino del cantiere: 4 pz». Mai «in magazzino». */
+  detail: string;
+}
+
+export const sourceKey = (warehouseId: ID, productId: ID) => `${warehouseId}:${productId}`;
+
+/**
+ * Le sole voci che si possono scegliere nei materiali usati (lavoro e rapportino): articoli attivi con giacenza
+ * > 0 in un magazzino ammesso. `units` dà l'etichetta dell'unità (es. «pz») per articolo; senza unità resta il numero.
+ */
+export function sourceOptions(
+  sources: readonly MaterialSource[],
+  products: readonly { id: ID; active: boolean }[],
+  unitOf: (productId: ID, qty: number) => string = (_id, q) => String(q),
+): SourceOption[] {
+  const active = new Set(products.filter((p) => p.active).map((p) => p.id));
+  return sources
+    .filter((s) => s.available > 0 && active.has(s.productId))
+    .map((s) => ({
+      value: sourceKey(s.warehouseId, s.productId),
+      warehouseId: s.warehouseId,
+      productId: s.productId,
+      available: s.available,
+      detail:
+        s.warehouseKind === "cantiere"
+          ? `nel magazzino del cantiere: ${unitOf(s.productId, s.available)}`
+          : `affidato a te: ${unitOf(s.productId, s.available)} (${sourcePlace(s)})`,
+    }));
+}
+
+/**
+ * Quantità indicate oltre il disponibile, sommando le righe dello stesso articolo e magazzino (`extra` = quanto
+ * conta già come scaricato, es. righe già inviate: si confronta solo l'aumento). Vuoto = tutto entro il disponibile.
+ */
+export function overAvailable(
+  lines: readonly { productId: ID; warehouseId: ID | null; quantity: number }[],
+  sources: readonly MaterialSource[],
+  extra: (warehouseId: ID, productId: ID) => number = () => 0,
+): { warehouseId: ID; productId: ID; requested: number; available: number }[] {
+  const asked = new Map<string, { warehouseId: ID; productId: ID; q: number }>();
+  for (const l of lines) {
+    if (!l.warehouseId || !(l.quantity > 0)) continue;
+    const k = sourceKey(l.warehouseId, l.productId);
+    const cur = asked.get(k) ?? { warehouseId: l.warehouseId, productId: l.productId, q: 0 };
+    cur.q = roundQty(cur.q + l.quantity);
+    asked.set(k, cur);
+  }
+  const out: { warehouseId: ID; productId: ID; requested: number; available: number }[] = [];
+  for (const [k, a] of asked) {
+    const s = sources.find((x) => sourceKey(x.warehouseId, x.productId) === k);
+    const available = roundQty((s?.available ?? 0) + extra(a.warehouseId, a.productId));
+    if (a.q > available) out.push({ warehouseId: a.warehouseId, productId: a.productId, requested: a.q, available });
+  }
+  return out;
+}

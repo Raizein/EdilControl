@@ -3073,7 +3073,7 @@ async function lavoriOperaiChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one"
 
   // --- Disponibilità all'invio ---------------------------------------------------------------
   console.log("\n  Disponibilità: il controllo definitivo è l'invio");
-  await safe("due lavori che insieme superano la giacenza: salvataggio ammesso, invio rifiutato (EC_GIACENZA), nessun movimento, giacenza mai negativa", async () => {
+  await safe("due lavori che insieme superano la giacenza: bozza del rapportino rifiutata (EC_GIACENZA, 0022), nessun movimento, giacenza mai negativa", async () => {
     const avail = await stockOf(db, villaWh, "CEM-001");
     const half = Math.floor(avail / 2) + 1;
     const ids: string[] = [];
@@ -3086,14 +3086,62 @@ async function lavoriOperaiChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one"
     }
     const rep = randomUUID();
     const lines = ids.map(() => ({ id: randomUUID(), product_id: productCem, quantity: String(half), source: "affidato", warehouse_id: villaWh, employee_id: EMP_GIUSEPPE }));
-    await as("luca");
-    await saveWith(reportBody(rep, lines, { date: "2026-12-13" }), ids, randomUUID());
+    // Dalla 0022 il rifiuto arriva già al salvataggio della bozza (prima: all'invio). Il controllo all'invio resta
+    // ed è provato nella sezione 0022 e in db:verify:concurrency.
     const mv = await count("select 1 from stock_movements");
     await as("luca");
-    const e = await fails("select public.submit_daily_report($1)", [rep]);
+    const e = await saveWithFails(reportBody(rep, lines, { date: "2026-12-13" }), ids, randomUUID());
     const after = await stockOf(db, villaWh, "CEM-001");
-    return [code(e) === "EC_GIACENZA" && (await count("select 1 from stock_movements")) === mv && after === avail && after >= 0, `${e} | ${avail} → ${after}`];
+    return [code(e) === "EC_GIACENZA" && (await count("select 1 from stock_movements")) === mv && after === avail && after >= 0
+      && (await count("select 1 from daily_reports where id = $1", [rep])) === 0, `${e} | ${avail} → ${after}`];
   });
+  // --- 0022: giacenza controllata al salvataggio --------------------------------------------
+  console.log("\n  Materiali affidati: giacenza al salvataggio (0022)");
+  await db.exec("reset role");
+  const zeroPid = (await one<{ id: string }>(
+    `select p.id from products p where p.organization_id = $1 and p.active
+       and coalesce((select sum(case when m.to_warehouse_id = $2 then m.quantity else -m.quantity end) from stock_movements m
+                      where m.product_id = p.id and (m.to_warehouse_id = $2 or m.from_warehouse_id = $2)), 0) = 0 order by p.sku limit 1`, [ORG, villaWh]))!.id;
+  const villaCem = await stockOf(db, villaWh, "CEM-001");
+  // Il lavoro lo registra solo l'operaio (il capocantiere: rapportino, sotto).
+  for (const who of ["giuseppe"] as const) {
+    await safe(`${who}: lavoro con articolo a giacenza 0 o oltre la giacenza → EC_GIACENZA; nessun lavoro creato`, async () => {
+      const n0 = await count("select 1 from work_entries");
+      await as(who);
+      const a = await rpcFails("register_work_entry", workBody({ materials: [{ product_id: zeroPid, quantity: 2 }] }));
+      await as(who);
+      const b = await rpcFails("register_work_entry", workBody({ materials: [{ product_id: productCem, quantity: villaCem + 1 }] }));
+      return [code(a) === "EC_GIACENZA" && code(b) === "EC_GIACENZA" && (await count("select 1 from work_entries")) === n0, `${a} | ${b}`];
+    });
+  }
+  await safe("operaio: furgone di cui non fa parte → EC_PERMESSO (richiesta costruita a mano)", async () => {
+    await as("giuseppe");
+    const e = await rpcFails("register_work_entry", workBody({ warehouse_id: WH_FURGONE, materials: [{ product_id: productCem, quantity: 1 }] }));
+    return [code(e) === "EC_PERMESSO" || code(e) === "EC_DATI", e ?? "nessun errore"];
+  });
+  await safe("capocantiere: bozza con articolo a 0 o oltre la giacenza → EC_GIACENZA, niente salvato", async () => {
+    const before = await snapshot();
+    await as("luca");
+    const a = await rpcFails("save_daily_report", reportBody(randomUUID(), [{ id: randomUUID(), product_id: zeroPid, quantity: "2", source: "affidato", warehouse_id: villaWh, employee_id: EMP_GIUSEPPE }], { date: "2026-12-14" }));
+    await as("luca");
+    const b = await saveWithFails(reportBody(randomUUID(), [{ id: randomUUID(), product_id: productCem, quantity: String(villaCem + 1), source: "affidato", warehouse_id: villaWh, employee_id: EMP_GIUSEPPE }], { date: "2026-12-14" }), [], randomUUID());
+    return [code(a) === "EC_GIACENZA" && code(b) === "EC_GIACENZA" && (await snapshot()) === before, `${a} | ${b}`];
+  });
+  await safe("operaio: «già presente in cantiere» rifiutato (EC_PERMESSO); al capocantiere ammesso, senza scarico", async () => {
+    await as("giuseppe");
+    const a = await rpcFails("save_daily_report", reportBody(randomUUID(), [{ id: randomUUID(), product_id: zeroPid, quantity: "2", source: "cantiere" }], { date: "2026-12-15" }));
+    await as("luca");
+    const b = await rpcFails("save_daily_report", reportBody(randomUUID(), [{ id: randomUUID(), product_id: zeroPid, quantity: "2", source: "cantiere" }], { date: "2026-12-16" }));
+    return [code(a) === "EC_PERMESSO" && b === null, `${a} | ${b}`];
+  });
+  await safe("riga entro la giacenza: bozza accettata; report_material_sources non restituisce righe a 0", async () => {
+    await as("luca");
+    const e = await rpcFails("save_daily_report", reportBody(randomUUID(), [{ id: randomUUID(), product_id: productCem, quantity: "1", source: "affidato", warehouse_id: villaWh, employee_id: EMP_GIUSEPPE }], { date: "2026-12-17" }));
+    await as("giuseppe");
+    const zero = await count("select 1 from public.report_material_sources($1) where available <= 0", [SITE_VILLA]);
+    return [e === null && zero === 0, `${e} | ${zero}`];
+  });
+
   await safe("invio del rapportino con lavori: scarica solo le righe del rapportino (un movimento), i lavori restano collegati", async () => {
     await as("luca");
     const n = await submitCount(db, rep1);

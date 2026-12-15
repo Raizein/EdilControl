@@ -5,7 +5,7 @@
  * finti di `tests/fixtures/`.
  *
  * Uso:  npm run db:verify:clean
- * Controprova: EDIL_SKIP_MIGRATIONS=20261214000020 npm run db:verify:clean  (deve fallire).
+ * Controprova: EDIL_SKIP_MIGRATIONS=20261214000020 (o 20261216000022) npm run db:verify:clean  (deve fallire).
  *
  * Limiti: PGlite non è Supabase (niente Auth, PostgREST, Storage reali). Dati: solo finti.
  */
@@ -32,7 +32,7 @@ const AUTH = { titolare: "b0000000-0000-4000-8000-000000000001", capo: "b0000000
 const fix = (n: string) => parseCsv(decodeCsvBytes(readFileSync(join(FIX, n))).text, ";");
 
 /** Funzioni che DEVONO esistere se tutte le migrazioni sono state applicate (la controprova ne salta una). */
-const EXPECTED_FUNCTIONS = ["import_initial_inventory", "register_stock_operation", "save_daily_report_with_work", "register_work_entry", "rename_warehouse", "close_warehouse", "set_product_category_active", "register_assignment", "cancel_assignment", "my_equipment"];
+const EXPECTED_FUNCTIONS = ["import_initial_inventory", "register_stock_operation", "save_daily_report_with_work", "register_work_entry", "rename_warehouse", "close_warehouse", "set_product_category_active", "register_assignment", "cancel_assignment", "my_equipment", "guard_work_entry_stock", "guard_report_material_stock"];
 const DEMO_MARKERS = [/de000000-/i, /\bdemo\b/i, /@[a-z0-9.-]*\.example/i, /fittizi/i];
 
 async function main() {
