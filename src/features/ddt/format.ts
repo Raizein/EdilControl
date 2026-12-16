@@ -78,11 +78,29 @@ export function romeDate(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** Etichetta del campo fiscale nei riquadri mittente/destinatario (modulo e stampa). */
+export const TAX_ID_LABEL = "P.IVA / C.F.";
+export const TAX_ID_MAX = 20;
+
+/** P.IVA o codice fiscale mentre si scrive: maiuscole, solo lettere e cifre, al massimo 20 caratteri (nessuna cifra di controllo). */
+export function normTaxId(v: string | null | undefined): string {
+  return (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, TAX_ID_MAX);
+}
+
+/**
+ * P.IVA o codice fiscale copiati da un'anagrafica (azienda, fornitore), stessa regola di `_ddt_tax_id_norm`:
+ * maiuscole, senza spazi, punti, trattini e barre, ignorando quanto segue una parentesi; se non è valido, vuoto.
+ */
+export function taxIdFrom(v: string | null | undefined): string {
+  const t = (v ?? "").split("(")[0].toUpperCase().replace(/[\s./-]/g, "");
+  return /^[A-Z0-9]{1,20}$/.test(t) ? t : "";
+}
+
 /** Mittente proposto: l'azienda (ragione sociale e sede operativa, altrimenti legale). */
 export function companyParty(org: Organization): DdtParty {
   const address =
     org.operatingAddress?.trim() || org.legalAddress?.trim() || [org.address, org.city].map((x) => x?.trim()).filter(Boolean).join(", ");
-  return { name: org.legalName?.trim() || org.name, address, vat: org.vatNumber ?? "", place: org.operatingAddress?.trim() ?? "" };
+  return { name: org.legalName?.trim() || org.name, address, vat: taxIdFrom(org.vatNumber) || taxIdFrom(org.fiscalCode), place: org.operatingAddress?.trim() ?? "" };
 }
 
 export function emptyParty(): DdtParty {

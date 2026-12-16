@@ -174,14 +174,14 @@ export function DdtSheet({ d, org, logo, job }: { d: DdtDocument; org: Organizat
                   <h2>Mittente / Luogo di Carico</h2>
                   <p><span className="ddtp-k">Rag. Soc.: </span>{d.sender.name}</p>
                   <p><span className="ddtp-k">Indirizzo: </span>{d.sender.address}</p>
-                  {d.sender.vat && <p><span className="ddtp-k">P.IVA: </span>{d.sender.vat}</p>}
+                  {d.sender.vat && <p><span className="ddtp-k">P.IVA / C.F.: </span>{d.sender.vat}</p>}
                   {d.sender.place && <p><span className="ddtp-k">Luogo di carico: </span>{d.sender.place}</p>}
                 </div>
                 <div className="ddtp-box">
                   <h2>Destinatario</h2>
                   <p><span className="ddtp-k">Rag. Soc.: </span>{d.recipient.name}</p>
                   <p><span className="ddtp-k">Indirizzo: </span>{d.recipient.address}</p>
-                  {d.recipient.vat && <p><span className="ddtp-k">P.IVA: </span>{d.recipient.vat}</p>}
+                  {d.recipient.vat && <p><span className="ddtp-k">P.IVA / C.F.: </span>{d.recipient.vat}</p>}
                 </div>
               </div>
               <div className="ddtp-notes">

@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Field, FormSection } from "@/components/shared/form-field";
 import { SuggestInput } from "./suggest-input";
 import { useFieldSuggestions, usePartySuggestions } from "./use-suggestions";
-import { companyParty, type DdtTextField } from "@/features/ddt/format";
+import { companyParty, normTaxId, TAX_ID_LABEL, type DdtTextField } from "@/features/ddt/format";
 import type { DdtFormFields } from "@/features/ddt/service";
 import type { DdtParty, DemoDatabase } from "@/types/domain";
 
@@ -33,7 +33,7 @@ export function emptyForm(db: DemoDatabase, extra: Partial<DdtFormFields> = {}):
   };
 }
 
-/** Mittente o destinatario: ragione sociale con suggerimenti (compila tutto il riquadro), indirizzo, P.IVA e luogo. */
+/** Mittente o destinatario: ragione sociale con suggerimenti (compila tutto il riquadro), indirizzo, P.IVA / C.F. e luogo. */
 export function PartyBox({
   role,
   value,
@@ -63,15 +63,15 @@ export function PartyBox({
             suggestions={suggestions
               .filter((s) => s.name !== value.name || s.address !== value.address)
               .map((s) => ({ key: `${s.name}|${s.address}`, label: s.name, detail: [s.source === "azienda" ? "La tua azienda" : null, s.address].filter(Boolean).join(" · "), value: s }))}
-            onPick={(s) => onChange({ name: s.value.name, address: s.value.address, vat: s.value.vat, place: s.value.place })}
+            onPick={(s) => onChange({ name: s.value.name, address: s.value.address, vat: normTaxId(s.value.vat), place: s.value.place })}
             placeholder="Scrivi o scegli tra quelli già usati"
           />
         </Field>
         <Field label="Indirizzo" required htmlFor={`${idPrefix}-address`} className="sm:col-span-2">
           <Input id={`${idPrefix}-address`} value={value.address} maxLength={250} onChange={(e) => onChange({ ...value, address: e.target.value })} placeholder="Via, numero, CAP, città" />
         </Field>
-        <Field label="P.IVA" htmlFor={`${idPrefix}-vat`}>
-          <Input id={`${idPrefix}-vat`} value={value.vat} maxLength={30} onChange={(e) => onChange({ ...value, vat: e.target.value })} inputMode="text" />
+        <Field label={TAX_ID_LABEL} htmlFor={`${idPrefix}-vat`}>
+          <Input id={`${idPrefix}-vat`} value={value.vat} onChange={(e) => onChange({ ...value, vat: normTaxId(e.target.value) })} inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} />
         </Field>
         <Field label={placeLabel} htmlFor={`${idPrefix}-place`} hint={role === "destinatario" ? "Resta nei dati, non si stampa." : undefined}>
           <Input id={`${idPrefix}-place`} value={value.place} maxLength={250} onChange={(e) => onChange({ ...value, place: e.target.value })} />

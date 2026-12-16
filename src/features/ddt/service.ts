@@ -18,6 +18,9 @@ import { registerStockOperation } from "@/features/inventory/operations";
 import {
   DDT_SERIES,
   companyParty,
+  taxIdFrom,
+  TAX_ID_LABEL,
+  TAX_ID_MAX,
   ddtList,
   formatDdtRef,
   formatDocDate,
@@ -106,7 +109,7 @@ export interface DdtResult {
 // Aiuti
 // ---------------------------------------------------------------------------
 
-const MAX = { name: 150, address: 250, vat: 30, place: 250, causale: 100, transportBy: 60, carrier: 250, goods: 100, port: 60, notes: 1000, jobRef: 150 };
+const MAX = { name: 150, address: 250, place: 250, causale: 100, transportBy: 60, carrier: 250, goods: 100, port: 60, notes: 1000, jobRef: 150 };
 
 function text(v: string | null | undefined, label: string, max: number): string {
   const t = (v ?? "").trim();
@@ -114,11 +117,18 @@ function text(v: string | null | undefined, label: string, max: number): string 
   return t;
 }
 
+function taxId(v: string | null | undefined, who: "Mittente" | "Destinatario"): string {
+  const t = (v ?? "").trim();
+  if (t.length > TAX_ID_MAX) throw new DomainError(`${who}: ${TAX_ID_LABEL} al massimo ${TAX_ID_MAX} caratteri.`);
+  if (!/^[A-Z0-9]*$/.test(t)) throw new DomainError(`${who}: ${TAX_ID_LABEL} solo lettere maiuscole e cifre, senza spazi.`);
+  return t;
+}
+
 function cleanParty(p: DdtParty, who: "Mittente" | "Destinatario"): DdtParty {
   return {
     name: text(p.name, `${who}: ragione sociale`, MAX.name),
     address: text(p.address, `${who}: indirizzo`, MAX.address),
-    vat: text(p.vat, `${who}: P.IVA`, MAX.vat),
+    vat: taxId(p.vat, who),
     place: text(p.place, who === "Mittente" ? "Luogo di carico" : "Luogo di destinazione", MAX.place),
   };
 }
@@ -250,7 +260,7 @@ function createIncoming(db: DemoDatabase, ctx: ActionContext, deliveryId: ID, nu
   const doc: DdtDocument = {
     ...baseDoc(ctx, id),
     direction: "entrata", kind: "entrata", status: "emesso", year, supplierNumber: n, docDate: date,
-    sender: { name: supplier?.name ?? "", address: [supplier?.address, supplier?.city].map((x) => x?.trim()).filter(Boolean).join(", "), vat: supplier?.vatNumber ?? "", place: "" },
+    sender: { name: supplier?.name ?? "", address: [supplier?.address, supplier?.city].map((x) => x?.trim()).filter(Boolean).join(", "), vat: taxIdFrom(supplier?.vatNumber), place: "" },
     recipient: co,
     supplierId: order.supplierId, purchaseOrderId: order.id, deliveryId, warehouseId: delivery.warehouseId, attachmentPath: attachment,
     lines, issuedAt: iso(ctx.now), issuedBy: ctx.user.id,

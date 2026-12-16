@@ -510,6 +510,49 @@ export async function ddtChecks({ db, one, as, fails, check }: DdtCtx) {
     const rows = (await db.query<{ name: string }>("select * from public.ddt_party_suggestions('destinatario', '')")).rows;
     return [rows.length === 10 && rows[0].name === "Destinatario 10" && rows[9].name === "Destinatario 01", rows.map((r) => r.name).join(",")];
   });
+  // --- P.IVA / Codice fiscale nei riquadri -------------------------------------------------------------------
+  await safe("P.IVA / C.F.: facoltativo, fino a 20 lettere maiuscole e cifre (P.IVA o codice fiscale, senza cifra di controllo)", async () => {
+    await as("admin");
+    const saved: string[] = [];
+    for (const vat of ["", "12345678901", "RSSMRA80A01H501U", "ABCDEFGHIJ0123456789", "00000000000"]) {
+      const id = randomUUID();
+      await call("save_ddt_draft", { ...draft(), id, sender_vat: vat, recipient_vat: vat, operation_key: randomUUID() });
+      await su();
+      const r = await one<{ s: string; r: string }>("select sender_vat s, recipient_vat r from ddt_documents where id = $1", [id]);
+      await as("admin");
+      if (r!.s === vat && r!.r === vat) saved.push(vat);
+    }
+    return [saved.length === 5, saved.join(",")];
+  });
+  await safe("P.IVA / C.F.: minuscole, spazi, simboli o oltre 20 caratteri → EC_DATI (mittente e destinatario); vincolo in tabella", async () => {
+    await as("admin");
+    const res: string[] = [];
+    for (const vat of ["rssmra80a01h501u", "IT 12345678901", "IT-123", "ABCDEFGHIJ01234567890"]) {
+      res.push(await err("save_ddt_draft", { ...draft(), id: randomUUID(), recipient_vat: vat, operation_key: randomUUID() }));
+      res.push(await err("save_ddt_draft", { ...draft(), id: randomUUID(), sender_vat: vat, operation_key: randomUUID() }));
+    }
+    const msg = await fails("select public.save_ddt_draft($1::jsonb)", [JSON.stringify({ ...draft(), id: randomUUID(), recipient_vat: "it 1", operation_key: randomUUID() })]);
+    await su();
+    const direct = await fails("update ddt_documents set recipient_vat = 'it 1' where id = $1", [draftId]);
+    return [res.every((x) => x === "EC_DATI") && /P\.IVA \/ C\.F\./.test(msg ?? "") && direct !== null, `${res.join(",")} | ${msg} | ${direct}`];
+  });
+  await safe("P.IVA / C.F. copiata da azienda o fornitore: maiuscole, senza separatori, testo tra parentesi ignorato; non valida → vuota", async () => {
+    await su();
+    const r = await one<{ a: string; b: string; c: string; d: string; e: string }>(`select public._ddt_tax_id_norm('IT00000000000 (fittizia)') a,
+      public._ddt_tax_id_norm('it 012.345-678/90') b, public._ddt_tax_id_norm('P.IVA: 0123') c, public._ddt_tax_id_norm(repeat('A', 21)) d,
+      public._ddt_tax_id_norm(null) e`);
+    return [r!.a === "IT00000000000" && r!.b === "IT01234567890" && r!.c === "" && r!.d === "" && r!.e === "", JSON.stringify(r)];
+  });
+  await safe("P.IVA / C.F.: il mittente proposto prende la P.IVA dell'azienda; i suggerimenti compilano anche questo campo", async () => {
+    await as("admin");
+    const id = randomUUID();
+    await call("save_ddt_draft", { ...draft(), id, recipient_name: "Cliente fiscale", recipient_address: "Via Fiscale 1", recipient_vat: "RSSMRA80A01H501U", operation_key: randomUUID() });
+    await call("issue_ddt", { id, confirm_no_stock: true, operation_key: randomUUID() });
+    const m = (await db.query<{ vat: string; source: string }>("select * from public.ddt_party_suggestions('mittente', '')")).rows;
+    const d = (await db.query<{ name: string; vat: string }>("select * from public.ddt_party_suggestions('destinatario', 'cliente fiscale')")).rows;
+    return [m[0]?.source === "azienda" && m[0]?.vat === company.vat_number && d.length === 1 && d[0].vat === "RSSMRA80A01H501U",
+      JSON.stringify({ m: m[0], d })];
+  });
   await safe("suggerimenti: nessuna fuga tra organizzazioni (titolare di un'altra impresa)", async () => {
     await asOrgD();
     const a = (await db.query("select * from public.ddt_party_suggestions('destinatario', '')")).rows.length;

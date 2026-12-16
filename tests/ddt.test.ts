@@ -23,6 +23,8 @@ import {
   formatDdtRef,
   formatDocDate,
   normSupplierNumber,
+  normTaxId,
+  taxIdFrom,
   paginateLines,
   partySuggestions,
   returnableOf,
@@ -223,6 +225,47 @@ describe("DDT generico", () => {
     db = must(db, cancelDdt, { id: second.id, reason: "Errore di prova", operationKey: key() }).db;
     expect(issue(new Date("2026-12-31T22:55:00Z")).number).toBe(3);
     expect(issue(new Date("2026-12-31T23:10:00Z"))).toMatchObject({ number: 1, year: 2027, docDate: "2027-01-01" });
+  });
+});
+
+describe("P.IVA / C.F. nei riquadri", () => {
+  const draftInput = (id: string, extra: Partial<DdtFormFields> = {}) => ({ id, ...form(extra), lines: [{ productId: null, code: "", description: "X", quantity: 1, unit: "" }], operationKey: key() });
+  const withVat = (vat: string) => ({ recipient: { name: "Cliente di prova", address: "Via Prova 9", vat, place: "" } });
+  it("facoltativo; P.IVA o codice fiscale, fino a 20 caratteri maiuscoli e cifre, senza cifra di controllo", () => {
+    for (const vat of ["", "12345678901", "RSSMRA80A01H501U", "ABCDEFGHIJ0123456789", "00000000000"]) {
+      const id = randomUUID();
+      const s = must(base, saveDdtDraft, draftInput(id, withVat(vat)));
+      expect(s.db.ddtDocuments!.find((d) => d.id === id)!.recipient.vat).toBe(vat);
+    }
+  });
+  it("rifiuta minuscole, spazi, simboli e oltre 20 caratteri", () => {
+    for (const vat of ["rssmra80a01h501u", "IT 12345678901", "IT-123", "ABCDEFGHIJ01234567890"]) {
+      expect(fails(base, saveDdtDraft, draftInput(randomUUID(), withVat(vat)))).toMatch(/Destinatario: P\.IVA \/ C\.F\./);
+    }
+    expect(fails(base, saveDdtDraft, draftInput(randomUUID(), { sender: { name: "A", address: "B", vat: "a b", place: "" } }))).toMatch(/Mittente: P\.IVA \/ C\.F\./);
+  });
+  it("normalizzazione del modulo e dei dati copiati: maiuscole, solo lettere e cifre, max 20", () => {
+    expect(normTaxId(" it 123-456.789 01 ")).toBe("IT12345678901");
+    expect(normTaxId("rssmra80a01h501u")).toBe("RSSMRA80A01H501U");
+    expect(normTaxId("A".repeat(25))).toHaveLength(20);
+    expect(normTaxId(undefined)).toBe("");
+    expect(taxIdFrom("IT00000000000 (fittizia)")).toBe("IT00000000000");
+    expect(taxIdFrom("it 012.345-678/90")).toBe("IT01234567890");
+    expect(taxIdFrom("P.IVA: 0123")).toBe("");
+    expect(taxIdFrom("A".repeat(21))).toBe("");
+  });
+  it("mittente proposto: P.IVA dell'azienda, altrimenti codice fiscale", () => {
+    const org = base.organization;
+    expect(companyParty({ ...org, vatNumber: "IT 01234567890", fiscalCode: "X" }).vat).toBe("IT01234567890");
+    expect(companyParty({ ...org, vatNumber: "", fiscalCode: "rssmra80a01h501u" }).vat).toBe("RSSMRA80A01H501U");
+    expect(companyParty({ ...org, vatNumber: "", fiscalCode: "" }).vat).toBe("");
+    expect(companyParty({ ...org, vatNumber: "IT00000000000 (fittizia)", fiscalCode: "" }).vat).toBe("IT00000000000");
+  });
+  it("i suggerimenti compilano anche P.IVA / C.F.", () => {
+    const id = randomUUID();
+    let db = must(base, saveDdtDraft, draftInput(id, withVat("RSSMRA80A01H501U"))).db;
+    db = must(db, issueDdt, { id, confirmNoStock: true, operationKey: key() }).db;
+    expect(partySuggestions(db, "destinatario", "cliente di")[0]).toMatchObject({ name: "Cliente di prova", vat: "RSSMRA80A01H501U" });
   });
 });
 

@@ -21,10 +21,16 @@
   tiene il suo numero. Per un reso l'annullamento significa «la merce non è partita»: si registra una **rettifica
   in aumento** nello stesso magazzino (movimento compensativo, il registro resta immutabile) e la nota di credito
   passa a «non dovuta». Con nota di credito già ricevuta l'annullamento è rifiutato.
-- Mittente e destinatario sono testo libero nel modulo (ragione sociale, indirizzo, P.IVA e luogo facoltativi),
-  precompilati dall'azienda (Impostazioni › Azienda) e, per il reso, dal fornitore dell'ordine. All'emissione si
-  copiano nel DDT e non cambiano più. Suggerimenti: valori già usati nei DDT dell'organizzazione, dal più
-  recente, senza doppioni (maiuscole e spazi non contano), massimo 10; per il mittente prima l'azienda.
+- Mittente e destinatario sono testo libero nel modulo (ragione sociale, indirizzo, P.IVA / C.F. e luogo facoltativi),
+  precompilati dall'azienda (Impostazioni › Azienda) e, per il reso, dal fornitore dell'ordine.
+- Il campo «P.IVA / C.F.» accetta la partita IVA oppure il codice fiscale: al massimo 20 caratteri, solo lettere
+  maiuscole e cifre, nessun controllo della cifra di controllo. Il modulo converte in maiuscolo e toglie spazi e
+  simboli mentre si scrive. Dalle anagrafiche (azienda, fornitore) si copia senza spazi, punti, trattini e barre,
+  ignorando il testo tra parentesi; se il valore non è valido il campo resta vuoto da compilare. Il mittente proposto
+  usa la P.IVA dell'azienda, altrimenti il codice fiscale. In stampa compare come «P.IVA / C.F.:» solo se compilato.
+- All'emissione mittente e destinatario si copiano nel DDT e non cambiano più. Suggerimenti (compilano tutto il
+  riquadro, P.IVA / C.F. compresa): valori già usati nei DDT dell'organizzazione, dal più recente, senza doppioni
+  (maiuscole e spazi non contano), massimo 10; per il mittente prima l'azienda.
 - Tutto è **solo del titolare**: capocantiere e operaio non vedono DDT, suggerimenti né allegati.
 
 ## Numerazione

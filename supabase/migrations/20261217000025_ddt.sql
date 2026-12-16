@@ -89,11 +89,11 @@ create table public.ddt_documents (
   return_reason_text         text not null default '' check (length(return_reason_text) <= 300),
   sender_name                text not null default '' check (length(sender_name) <= 150),
   sender_address             text not null default '' check (length(sender_address) <= 250),
-  sender_vat                 text not null default '' check (length(sender_vat) <= 30),
+  sender_vat                 text not null default '' check (length(sender_vat) <= 20 and sender_vat ~ '^[A-Z0-9]*$'),
   sender_place               text not null default '' check (length(sender_place) <= 250),
   recipient_name             text not null default '' check (length(recipient_name) <= 150),
   recipient_address          text not null default '' check (length(recipient_address) <= 250),
-  recipient_vat              text not null default '' check (length(recipient_vat) <= 30),
+  recipient_vat              text not null default '' check (length(recipient_vat) <= 20 and recipient_vat ~ '^[A-Z0-9]*$'),
   recipient_place            text not null default '' check (length(recipient_place) <= 250),
   transport_by               text not null default '' check (length(transport_by) <= 60),
   carrier                    text not null default '' check (length(carrier) <= 250),
@@ -404,6 +404,26 @@ begin
   return v;
 end $$;
 
+-- P.IVA / Codice fiscale nei riquadri: facoltativo, al massimo 20 caratteri, solo lettere maiuscole e cifre
+-- (nessun controllo della cifra di controllo: può essere l'uno o l'altro).
+create or replace function public._ddt_tax_id(p jsonb, p_field text, p_label text) returns text
+language plpgsql set search_path = public as $$
+declare
+  v text := trim(coalesce(p->>p_field, ''));
+begin
+  if length(v) > 20 then perform public._fail('EC_DATI', format('%s: al massimo 20 caratteri', p_label)); end if;
+  if v !~ '^[A-Z0-9]*$' then perform public._fail('EC_DATI', format('%s: solo lettere maiuscole e cifre, senza spazi', p_label)); end if;
+  return v;
+end $$;
+
+-- Valori copiati da anagrafiche (azienda, fornitore): maiuscole, senza spazi, punti, trattini e barre, ignorando
+-- quanto segue una parentesi; se il risultato non è valido il campo resta vuoto (si compila nel modulo).
+create or replace function public._ddt_tax_id_norm(p text) returns text
+language sql immutable set search_path = public as $$
+  select case when v ~ '^[A-Z0-9]{1,20}$' then v else '' end
+  from (select upper(regexp_replace(split_part(coalesce(p, ''), '(', 1), '[\s./-]', '', 'g')) as v) x
+$$;
+
 create or replace function public._ddt_date(p jsonb, p_field text, p_label text) returns date
 language plpgsql set search_path = public as $$
 begin
@@ -455,11 +475,11 @@ begin
   return jsonb_build_object(
     'sender_name', public._ddt_text(p, 'sender_name', 'Mittente: ragione sociale', 150),
     'sender_address', public._ddt_text(p, 'sender_address', 'Mittente: indirizzo', 250),
-    'sender_vat', public._ddt_text(p, 'sender_vat', 'Mittente: P.IVA', 30),
+    'sender_vat', public._ddt_tax_id(p, 'sender_vat', 'Mittente: P.IVA / C.F.'),
     'sender_place', public._ddt_text(p, 'sender_place', 'Luogo di carico', 250),
     'recipient_name', public._ddt_text(p, 'recipient_name', 'Destinatario: ragione sociale', 150),
     'recipient_address', public._ddt_text(p, 'recipient_address', 'Destinatario: indirizzo', 250),
-    'recipient_vat', public._ddt_text(p, 'recipient_vat', 'Destinatario: P.IVA', 30),
+    'recipient_vat', public._ddt_tax_id(p, 'recipient_vat', 'Destinatario: P.IVA / C.F.'),
     'recipient_place', public._ddt_text(p, 'recipient_place', 'Luogo di destinazione', 250),
     'causale', public._ddt_text(p, 'causale', 'Causale del trasporto', 100),
     'transport_by', public._ddt_text(p, 'transport_by', 'Trasporto a cura di', 60),
@@ -508,7 +528,7 @@ language sql stable security definer set search_path = public as $$
     'name', coalesce(nullif(trim(o.legal_name), ''), o.name),
     'address', coalesce(nullif(trim(o.operating_address), ''), nullif(trim(o.legal_address), ''),
                         trim(both ' ,' from concat_ws(', ', nullif(trim(o.address), ''), nullif(trim(o.city), '')))),
-    'vat', o.vat_number,
+    'vat', coalesce(nullif(public._ddt_tax_id_norm(o.vat_number), ''), public._ddt_tax_id_norm(o.fiscal_code)),
     'place', coalesce(nullif(trim(o.operating_address), ''), ''))
   from public.organizations o where o.id = p_org
 $$;
@@ -573,8 +593,8 @@ begin
     issued_at, issued_by, created_by)
   values (
     p_org, 'entrata', 'entrata', 'emesso', 'U', v_year, null, trim(p_number), v_norm, p_date, '',
-    left(s.name, 150), left(trim(both ' ,' from concat_ws(', ', nullif(trim(s.address), ''), nullif(trim(s.city), ''))), 250), left(s.vat_number, 30),
-    left(v_co->>'name', 150), left(v_co->>'address', 250), left(v_co->>'vat', 30), left(v_co->>'place', 250),
+    left(s.name, 150), left(trim(both ' ,' from concat_ws(', ', nullif(trim(s.address), ''), nullif(trim(s.city), ''))), 250), public._ddt_tax_id_norm(s.vat_number),
+    left(v_co->>'name', 150), left(v_co->>'address', 250), v_co->>'vat', left(v_co->>'place', 250),
     s.id, o.id, d.id, d.warehouse_id, p_attachment,
     clock_timestamp(), public.auth_profile_id(), public.auth_profile_id())
   returning id into v_id;
@@ -1283,7 +1303,7 @@ $$;
 -- -----------------------------------------------------------------------------
 revoke all on function public.guard_company_profile(), public.guard_ddt_document(), public.guard_ddt_insert_only(),
   public.guard_ddt_credit_note(), public._ddt_lock(uuid), public._ddt_require_admin(), public._ddt_norm(text),
-  public._ddt_supplier_number_norm(text), public._ddt_qty_text(numeric), public._ddt_next_number(uuid, text, timestamptz), public._ddt_text(jsonb, text, text, integer),
+  public._ddt_supplier_number_norm(text), public._ddt_qty_text(numeric), public._ddt_next_number(uuid, text, timestamptz), public._ddt_text(jsonb, text, text, integer), public._ddt_tax_id(jsonb, text, text), public._ddt_tax_id_norm(text),
   public._ddt_date(jsonb, text, text), public._ddt_time(jsonb, text), public._ddt_form_fields(jsonb, uuid),
   public._ddt_require_parties(jsonb), public._ddt_check_attachment(uuid, text), public._ddt_company(uuid),
   public._ddt_copy_delivery_lines(uuid, uuid, uuid), public._ddt_create_incoming(uuid, uuid, text, date, text),

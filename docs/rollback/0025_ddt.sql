@@ -61,6 +61,8 @@ drop function if exists public._ddt_form_fields(jsonb, uuid);
 drop function if exists public._ddt_time(jsonb, text);
 drop function if exists public._ddt_date(jsonb, text, text);
 drop function if exists public._ddt_text(jsonb, text, text, integer);
+drop function if exists public._ddt_tax_id(jsonb, text, text);
+drop function if exists public._ddt_tax_id_norm(text);
 drop function if exists public._ddt_qty_text(numeric);
 drop function if exists public._ddt_next_number(uuid, text, timestamptz);
 drop function if exists public._ddt_supplier_number_norm(text);

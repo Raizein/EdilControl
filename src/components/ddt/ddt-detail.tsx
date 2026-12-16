@@ -17,7 +17,7 @@ import { ReturnDialog } from "./return-dialog";
 import { DdtForm } from "./ddt-form";
 import { jobRefText } from "./form-fields";
 import { statusDef } from "./ddt-list";
-import { DDT_CREDIT_NOTE, DDT_KIND, DDT_RETURN_REASON, ddtList, formatDdtNumber, formatDdtRef, formatDocDate, returnedByLine, unitLabel } from "@/features/ddt/format";
+import { DDT_CREDIT_NOTE, DDT_KIND, DDT_RETURN_REASON, ddtList, formatDdtNumber, formatDdtRef, formatDocDate, returnedByLine, TAX_ID_LABEL, unitLabel } from "@/features/ddt/format";
 import { cancelDdt, setDdtCreditNote } from "@/features/ddt/service";
 import { userName } from "@/lib/domain/core";
 import { useActions, useAppState, useDb, usePermission } from "@/store/hooks";
@@ -88,7 +88,7 @@ function IssuedDdt({ d }: { d: DdtDocument }) {
           <dl className="grid grid-cols-1 gap-3">
             <InfoItem label="Ragione sociale">{d.sender.name}</InfoItem>
             <InfoItem label="Indirizzo">{d.sender.address}</InfoItem>
-            {d.sender.vat && <InfoItem label="P.IVA">{d.sender.vat}</InfoItem>}
+            {d.sender.vat && <InfoItem label={TAX_ID_LABEL}>{d.sender.vat}</InfoItem>}
             {d.sender.place && <InfoItem label="Luogo di carico">{d.sender.place}</InfoItem>}
           </dl>
         </SectionCard>
@@ -96,7 +96,7 @@ function IssuedDdt({ d }: { d: DdtDocument }) {
           <dl className="grid grid-cols-1 gap-3">
             <InfoItem label="Ragione sociale">{d.recipient.name}</InfoItem>
             <InfoItem label="Indirizzo">{d.recipient.address}</InfoItem>
-            {d.recipient.vat && <InfoItem label="P.IVA">{d.recipient.vat}</InfoItem>}
+            {d.recipient.vat && <InfoItem label={TAX_ID_LABEL}>{d.recipient.vat}</InfoItem>}
             {d.recipient.place && <InfoItem label="Luogo di destinazione">{d.recipient.place}</InfoItem>}
           </dl>
         </SectionCard>

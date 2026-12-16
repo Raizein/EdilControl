@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, FormSection } from "@/components/shared/form-field";
 import { PartyBox, TransportFields, emptyForm } from "./form-fields";
-import { DDT_RETURN_REASON, emptyParty, formatDdtNumber, returnableOf, unitLabel } from "@/features/ddt/format";
+import { DDT_RETURN_REASON, emptyParty, formatDdtNumber, taxIdFrom, returnableOf, unitLabel } from "@/features/ddt/format";
 import { partiesError, returnToSupplier, type DdtFormFields } from "@/features/ddt/service";
 import { useActions, useAppState, useDb } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -21,7 +21,7 @@ import type { DdtDocument, DdtReturnReason, DemoDatabase } from "@/types/domain"
 function supplierParty(db: DemoDatabase, original: DdtDocument) {
   const s = original.supplierId ? db.suppliers.find((x) => x.id === original.supplierId) : undefined;
   if (!s) return { ...emptyParty(), ...original.sender };
-  return { name: s.name, address: [s.address, s.city].map((x) => x?.trim()).filter(Boolean).join(", "), vat: s.vatNumber ?? "", place: "" };
+  return { name: s.name, address: [s.address, s.city].map((x) => x?.trim()).filter(Boolean).join(", "), vat: taxIdFrom(s.vatNumber), place: "" };
 }
 
 /**
