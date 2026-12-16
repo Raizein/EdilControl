@@ -101,6 +101,17 @@ const CASES: Case[] = [
       update public.suppliers set iban = 'IT60X0542811101000000123456' where organization_id = '${ORG}' and id = 'de000000-0006-4000-8000-000000000001';
       update public.equipment set active = false where id = 'de000000-000b-4000-8000-000000000007' and responsible_id is null and site_id is null;`,
   },
+  {
+    migration: "20261217000025",
+    rollback: "docs/rollback/0025_ddt.sql",
+    // Un DDT emesso (come superuser, dentro il contesto privilegiato): i DDT non si cancellano, il rollback deve rifiutarsi.
+    data: `
+      insert into public.document_counters (organization_id, key, year, value) values ('${ORG}', 'ddt:U', 2026, 1);
+      insert into public.ddt_documents (organization_id, direction, kind, status, series, year, number, doc_date, causale,
+                                        sender_name, sender_address, recipient_name, recipient_address, issued_at)
+      values ('${ORG}', 'uscita', 'generico', 'emesso', 'U', 2026, 1, date '2026-12-16', 'Prova',
+              'Mittente di prova', 'Via Prova 1', 'Destinatario di prova', 'Via Prova 2', timestamptz '2026-12-16 10:00:00+01');`,
+  },
 ];
 
 let passed = 0;

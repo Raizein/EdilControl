@@ -42,6 +42,11 @@
  *  18. due creazioni concorrenti di fornitori con la stessa partita IVA (scritta in modo diverso): ne passa uno (EC_DATI);
  *  19. disattivazione di un furgone e assegnazione di un'attrezzatura su quel furgone nello stesso momento, nei due
  *      ordini: mai un'attrezzatura a bordo di un mezzo disattivato.
+ * Scenari (migrazione 0025, DDT):
+ *  20. emissioni concorrenti di DDT e una transazione che fallisce dopo aver preso il numero: 1..N senza buchi né doppioni;
+ *  21. due resi concorrenti sulla stessa riga oltre il ricevuto: uno riesce, l'altro attende e riceve EC_DATI;
+ *  22. reinvii concorrenti dello stesso reso: un DDT, un numero, uno scarico;
+ *  23. reso (mov: → ddt:), emissione (ddt:) e operazione di magazzino (mov:) insieme: nessun deadlock.
  *
  * Uso:  npx tsx scripts/verify-concurrency.ts
  */
@@ -490,6 +495,84 @@ async function main() {
   const [c19, d19] = await Promise.all([asAdmin2(hold(asg19(tool19b, van19b))), asAdmin2(off19(van19b), 300)]);
   check("assegnazione prima: la disattivazione attende e riceve EC_STATO; nessuna attrezzatura su mezzo disattivato",
     ecode(c19) === "ok" && ecode(d19) === "EC_STATO" && d19.ms >= 900 && (await onInactive()) === 0, `${ecode(c19)} / ${ecode(d19)} (${d19.ms} ms)`);
+  await ddtScenarios(hold);
+}
+
+// 20–23. DDT (0025): numerazione annuale, resi concorrenti, stessa chiave, ordine dei lock ----------------
+async function ddtScenarios(hold: (sql: string, ms?: number) => string) {
+  // Lo scenario 17 lascia attivo uno solo dei due titolari: si riattiva quello di prova (superuser, come il SQL Editor).
+  await ok(`update profiles set role = 'admin', active = true where id = '${USERS.admin.profile}';`);
+  const year = Number(await ok("select extract(year from (now() at time zone 'Europe/Rome'))::int;"));
+  const counter = async () => Number(await ok(`select coalesce((select value from document_counters where organization_id = '${ORG}' and key = 'ddt:U' and year = ${year}), 0);`));
+  const numbers = async () => (await ok(`select string_agg(number::text, ',' order by number) from ddt_documents where organization_id = '${ORG}' and direction = 'uscita' and year = ${year} and number is not null;`)).split(",").filter(Boolean).map(Number);
+  const consecutive = (xs: number[]) => xs.every((x, i) => x === i + 1) && new Set(xs).size === xs.length;
+  const party = { sender_name: "Impresa di prova", sender_address: "Via Prova 1", recipient_name: "Destinatario di prova", recipient_address: "Via Prova 2" };
+  const draft = async () => {
+    const id = randomUUID();
+    await ok(`select public.save_ddt_draft(${q(JSON.stringify({ id, operation_key: randomUUID(), causale: "Conto lavorazione", ...party,
+      lines: [{ code: "P-1", description: "Materiale di prova", quantity: 1, unit: "pz" }] }))}::jsonb);`, "admin");
+    return id;
+  };
+  const issue = (id: string, key = randomUUID()) =>
+    `select public.issue_ddt(${q(JSON.stringify({ id, confirm_no_stock: true, operation_key: key }))}::jsonb)::text;`;
+
+  console.log("\n20. Emissioni DDT concorrenti da più sessioni, una annullata a metà dopo aver preso il numero");
+  const c18 = await counter();
+  const drafts = await Promise.all([0, 1, 2, 3, 4, 5, 6].map(() => draft()));
+  const runs18 = await Promise.all([
+    ...drafts.slice(0, 6).map((id, i) => psql(issue(id), "admin", i * 5)),
+    psql(`begin;\n${issue(drafts[6])}\nselect 1/0;\ncommit;`, "admin", 2),
+  ]);
+  const nums18 = await numbers();
+  check("6 emissioni riuscite, quella fallita dopo il numero non lascia traccia; nessun deadlock",
+    runs18.slice(0, 6).every((r) => r.code === 0) && runs18[6].code !== 0, runs18.map(ecode).join(" / "));
+  check("numeri 1..N consecutivi, senza buchi né doppioni; contatore = ultimo numero",
+    (await counter()) === c18 + 6 && consecutive(nums18) && nums18.length === (await counter()), `${nums18.join(",")} · contatore ${await counter()}`);
+  const draftLeft = Number(await ok(`select count(*) from ddt_documents where id = '${drafts[6]}' and status = 'bozza';`));
+  check("la bozza della transazione fallita resta bozza, senza numero", draftLeft === 1);
+
+  // Ricevimento con DDT del fornitore su una riga d'ordine aperta (4 unità), poi resi concorrenti.
+  const row = (await ok(`select o.id || ',' || i.id from purchase_orders o join purchase_order_items i on i.order_id = o.id
+      where o.organization_id = '${ORG}' and o.status in ('inviato','confermato','parzialmente_consegnato') and i.quantity - i.quantity_received >= 4
+      order by i.id limit 1;`)).split(",");
+  const today = await ok("select to_char((now() at time zone 'Europe/Rome')::date, 'YYYY-MM-DD');");
+  const inId = JSON.parse(await ok(`select public.receive_purchase_order_ddt(${q(JSON.stringify({ order_id: row[0], warehouse_id: WH_CENTRAL,
+    ddt_number: "CONC-25", ddt_date: today, lines: [{ item_id: row[1], quantity: 4 }], note: "", operation_key: randomUUID() }))}::jsonb)::text;`, "admin")).id as string;
+  const inLine = await ok(`select id from ddt_lines where ddt_id = '${inId}';`);
+  const ret = (qty: number, key = randomUUID()) => `select public.return_to_supplier(${q(JSON.stringify({ original_ddt_id: inId,
+    lines: [{ original_line_id: inLine, quantity: qty }], return_reason: "difettoso", ...party, operation_key: key }))}::jsonb)::text;`;
+
+  console.log("\n21. Due resi concorrenti sulla stessa riga che insieme superano il ricevuto");
+  const [a19, b19] = await Promise.all([psql(hold(ret(3)), "admin"), psql(ret(3), "admin", 300)]);
+  const returned = Number(await ok(`select coalesce(sum(l.quantity), 0) from ddt_lines l join ddt_documents d on d.id = l.ddt_id
+      where l.original_line_id = '${inLine}' and d.status = 'emesso';`));
+  check("uno riesce, l'altro attende il lock e riceve EC_DATI; reso totale ≤ ricevuto; numeri consecutivi",
+    ecode(a19) === "ok" && ecode(b19) === "EC_DATI" && b19.ms >= 900 && returned === 3 && consecutive(await numbers()),
+    `${ecode(a19)} / ${ecode(b19)} (${b19.ms} ms) · reso ${returned}`);
+
+  console.log("\n22. Reinvii concorrenti dello stesso reso (stessa chiave)");
+  const c20 = await counter();
+  const k20 = randomUUID();
+  const runs20 = await Promise.all([0, 1, 2].map((d) => psql(ret(0.5, k20), "admin", d * 3)));
+  const res20 = runs20.map((r) => (r.code === 0 ? (JSON.parse(r.out) as { id: string; number: number; duplicate: boolean }) : null));
+  check("un DDT solo: uno registra, gli altri «duplicato» con lo stesso numero; contatore +1; un solo scarico",
+    res20.every(Boolean) && res20.filter((r) => !r!.duplicate).length === 1 && new Set(res20.map((r) => r!.number)).size === 1
+      && (await counter()) === c20 + 1
+      && Number(await ok(`select count(*) from stock_movements where operation_id = (select operation_id from ddt_documents where id = '${res20[0]?.id}');`)) === 1,
+    runs20.map((r) => r.out || ecode(r)).join(" / "));
+
+  console.log("\n23. Ordine dei lock: reso (mov: → ddt:), emissione (ddt:) e operazione di magazzino (mov:) insieme");
+  const d21 = await draft();
+  const prod = await ok(`select id from products where organization_id = '${ORG}' and sku = 'CEM-001';`);
+  const carico = `select public.register_stock_operation(${q(JSON.stringify({ kind: "carico", operation_key: randomUUID(), to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: prod, quantity: 1 }] }))}::jsonb)->>'number';`;
+  const runs21 = await Promise.all([psql(hold(issue(d21), 800), "admin"), psql(hold(ret(0.25), 800), "admin", 50), psql(carico, "admin", 100), psql(issue((await draft())), "admin", 150)]);
+  check("nessun deadlock, tutte riescono, numeri ancora consecutivi, nessuna giacenza negativa",
+    runs21.every((r) => r.code === 0) && consecutive(await numbers()) && (await negatives()) === 0, runs21.map(ecode).join(" / "));
+  const lockOrder = Number(await ok(`select count(*) from pg_proc where pronamespace = 'public'::regnamespace
+      and proname in ('return_to_supplier', 'cancel_ddt', 'receive_purchase_order_ddt')
+      and substring(lower(prosrc) from '\\mbegin\\M\\s+([^;]*);') like 'perform pg_advisory_xact_lock(hashtext(''mov:''%';`));
+  check("resi, annullamenti e ricevimenti con DDT prendono `mov:` come prima istruzione (poi `ddt:`)", lockOrder === 3, String(lockOrder));
 }
 
 main()
