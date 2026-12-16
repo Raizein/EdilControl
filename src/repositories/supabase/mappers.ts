@@ -507,7 +507,7 @@ export function organizationFromRow(r: ReadRow<"organizations">): Organization {
 /** DDT letti (solo il titolare li riceve): assenti per gli altri ruoli, che non vedono la voce. */
 function ddtCollection(rows: ReadRows): Pick<DemoDatabase, "ddtDocuments"> {
   const docs = rows.ddt_documents ?? [];
-  if (docs.length === 0 && (rows.ddt_lines ?? []).length === 0) return { ddtDocuments: [] };
+  if (docs.length === 0) return {};
   const lines = groupBy(rows.ddt_lines ?? [], (l) => l.ddt_id);
   const credits = new Map((rows.ddt_credit_notes ?? []).map((c) => [c.ddt_id, c]));
   return { ddtDocuments: docs.map((d) => ddtFromRows(d, lines.get(d.id) ?? [], credits.get(d.id))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };

@@ -1157,7 +1157,8 @@ export function returnPayload(v: Parameters<typeof returnToSupplier>[1]): Record
   return {
     original_ddt_id: v.originalDdtId,
     lines: v.lines.filter((l) => l.quantity > 0).map((l) => ({ original_line_id: l.originalLineId, quantity: l.quantity })),
-    return_reason: v.returnReason, return_reason_text: v.returnReasonText.trim(), ...ddtFormPayload(v), operation_key: v.operationKey,
+    // La causale del reso la fissa il server («Reso a fornitore»): non si invia.
+    return_reason: v.returnReason, return_reason_text: v.returnReasonText.trim(), ...ddtFormPayload({ ...v, causale: undefined }), operation_key: v.operationKey,
   };
 }
 
