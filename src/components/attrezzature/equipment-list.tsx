@@ -34,6 +34,8 @@ export function EquipmentList() {
   const [category, setCategory] = useState(ALL);
   const [site, setSite] = useState(params.get("cantiere") ?? ALL);
   const [maint, setMaint] = useState(params.get("manutenzione") ?? ALL);
+  // Disattivati (dismessi, 0024): nascosti di default, visibili con il filtro «Mostra».
+  const [shown, setShown] = useState<string>("attivi");
 
   if (!can("equipment.view")) return <AccessDenied />;
 
@@ -41,9 +43,11 @@ export function EquipmentList() {
   const assign = can("equipment.assign");
   const showCost = can("costs.view");
   const siteName = (id: string | null) => (id ? db.sites.find((s) => s.id === id)?.name ?? "—" : "Deposito");
-  const items = db.equipment;
+  const items = db.equipment.filter((e) => e.active);
 
-  const rows = items.filter((e) => {
+  const rows = db.equipment.filter((e) => {
+    if (shown === "attivi" && !e.active) return false;
+    if (shown === "disattivati" && e.active) return false;
     if (status !== ALL && e.status !== status) return false;
     if (category !== ALL && e.category !== category) return false;
     if (site === DEPOT && e.siteId) return false;
@@ -62,7 +66,7 @@ export function EquipmentList() {
     { value: DEPOT, label: "In deposito" },
     ...[...new Set(items.map((e) => e.siteId).filter(Boolean) as string[])].map((id) => ({ value: id, label: siteName(id) })),
   ];
-  const activeFilters = [status, category, site, maint].filter((v) => v !== ALL).length;
+  const activeFilters = [status, category, site, maint].filter((v) => v !== ALL).length + (shown !== "attivi" ? 1 : 0);
   const count = (n: number) => `${n} ${n === 1 ? "mezzo o attrezzatura" : "mezzi e attrezzature"}`;
   const toggleMaint = (filter: string) => setMaint(maint === filter ? ALL : filter);
 
@@ -80,7 +84,10 @@ export function EquipmentList() {
         </div>
       ),
     },
-    { key: "status", header: "Stato", sortValue: (e) => e.status, cell: (e) => <StatusBadge def={EQUIPMENT_STATUS[e.status]} /> },
+    {
+      key: "status", header: "Stato", sortValue: (e) => e.status,
+      cell: (e) => (e.active ? <StatusBadge def={EQUIPMENT_STATUS[e.status]} /> : <StatusBadge label="Disattivato" tone="neutral" />),
+    },
     { key: "site", header: "Ubicazione", sortValue: (e) => siteName(e.siteId), cell: (e) => <span className={e.siteId ? undefined : "text-muted-foreground"}>{siteName(e.siteId)}</span> },
     { key: "resp", header: "Responsabile", sortValue: (e) => employeeName(db, e.responsibleId), cell: (e) => employeeName(db, e.responsibleId) },
     { key: "maint", header: "Prossima manutenzione", sortValue: (e) => e.nextMaintenance ?? "9999", cell: (e) => <MaintenanceDate value={e.nextMaintenance} now={now} stacked /> },
@@ -163,6 +170,7 @@ export function EquipmentList() {
           setCategory(ALL);
           setSite(ALL);
           setMaint(ALL);
+          setShown("attivi");
         }}
         summary={rows.length === items.length ? count(items.length) : `${rows.length} di ${count(items.length)}`}
         resultCount={rows.length}
@@ -170,6 +178,7 @@ export function EquipmentList() {
         <FilterSelect label="Stato" value={status} onChange={setStatus} options={(Object.keys(EQUIPMENT_STATUS) as EquipmentStatus[]).map((s) => ({ value: s, label: EQUIPMENT_STATUS[s].label }))} allLabel="Tutti gli stati" />
         <FilterSelect label="Categoria" value={category} onChange={setCategory} options={(Object.keys(EQUIPMENT_CATEGORY) as EquipmentCategory[]).map((c) => ({ value: c, label: EQUIPMENT_CATEGORY[c] }))} allLabel="Tutte le categorie" />
         <FilterSelect label="Ubicazione" value={site} onChange={setSite} options={siteOptions} allLabel="Tutte le ubicazioni" />
+        <FilterSelect label="Mostra" value={shown} onChange={setShown} options={[{ value: "attivi", label: "Solo attivi" }, { value: "disattivati", label: "Solo disattivati" }]} allLabel="Attivi e disattivati" />
       </FilterBar>
 
       <DataTable
@@ -184,6 +193,7 @@ export function EquipmentList() {
             <div className="flex items-start justify-between gap-3">
               <p className="min-w-0 truncate text-sm font-semibold text-navy">{e.name}</p>
               <StatusBadge def={EQUIPMENT_STATUS[e.status]} />
+              {!e.active && <StatusBadge label="Disattivato" tone="neutral" />}
             </div>
             <p className="truncate text-xs text-muted-foreground">
               <Mono className="text-xs">{e.code}</Mono> · {EQUIPMENT_CATEGORY[e.category]}

@@ -93,6 +93,14 @@ const CASES: Case[] = [
       select l.organization_id, l.warehouse_id, l.id, 'Terzo livello' from public.warehouse_locations l
        where l.organization_id = '${ORG}' and l.parent_id is not null limit 1;`,
   },
+  {
+    migration: "20261217000024",
+    rollback: "docs/rollback/0024_anagrafiche_mezzi_fornitori.sql",
+    // Un fornitore con IBAN e un mezzo disattivato: prima della 0024 non esistono, il rollback deve rifiutarsi.
+    data: `
+      update public.suppliers set iban = 'IT60X0542811101000000123456' where organization_id = '${ORG}' and id = 'de000000-0006-4000-8000-000000000001';
+      update public.equipment set active = false where id = 'de000000-000b-4000-8000-000000000007' and responsible_id is null and site_id is null;`,
+  },
 ];
 
 let passed = 0;

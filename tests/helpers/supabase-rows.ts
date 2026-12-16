@@ -33,7 +33,13 @@ export function seedToReadRows(db: DemoDatabase): { rows: ReadRows; costs: CostR
     employeePrivate: rows.employees.map((e) => ({
       employee_id: e.id as string, status: e.status as string, hire_date: e.hire_date as string | null, notes: e.notes as string,
     })),
+    supplierPrivate: rows.suppliers.map((s) => ({ supplier_id: s.id as string, payment_terms: s.payment_terms as string, iban: s.iban as string })),
   };
+  // 0024: condizioni di pagamento e IBAN non leggibili dalla tabella.
+  for (const r of rows.suppliers) {
+    delete r.payment_terms;
+    delete r.iban;
+  }
   // Come per `authenticated`: le colonne dei costi non sono leggibili dalle tabelle.
   for (const r of rows.products) delete r.unit_cost;
   for (const r of rows.stock_movements) delete r.unit_cost;

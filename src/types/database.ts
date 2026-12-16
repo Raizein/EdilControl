@@ -772,6 +772,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           vehicle_id: string | null;
+          active: boolean;
         };
         Insert: {
           id?: string;
@@ -789,6 +790,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           vehicle_id?: string | null;
+          active?: boolean;
         };
         Update: {
           id?: string;
@@ -806,6 +808,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           vehicle_id?: string | null;
+          active?: boolean;
         };
         Relationships: [
           {
@@ -3380,6 +3383,9 @@ export type Database = {
           active: boolean;
           created_at: string;
           updated_at: string;
+          code: string;
+          payment_terms: string;
+          iban: string;
         };
         Insert: {
           id?: string;
@@ -3396,6 +3402,9 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           updated_at?: string;
+          code?: string;
+          payment_terms?: string;
+          iban?: string;
         };
         Update: {
           id?: string;
@@ -3412,6 +3421,9 @@ export type Database = {
           active?: boolean;
           created_at?: string;
           updated_at?: string;
+          code?: string;
+          payment_terms?: string;
+          iban?: string;
         };
         Relationships: [
           {
@@ -3860,6 +3872,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      create_equipment: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       create_location: {
         Args: { p_warehouse: string; p_parent: string; p_name: string };
         Returns: string;
@@ -3869,6 +3885,10 @@ export type Database = {
         Returns: string;
       };
       create_site: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      create_supplier: {
         Args: { p: Json };
         Returns: Json;
       };
@@ -3996,6 +4016,10 @@ export type Database = {
         Args: { p: Json; p_work_entry_ids: string[]; p_operation_key: string };
         Returns: Json;
       };
+      set_equipment_active: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       set_location_active: {
         Args: { p_location: string; p_active: boolean };
         Returns: boolean;
@@ -4020,6 +4044,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      set_supplier_active: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       set_warehouse_responsible: {
         Args: { p_warehouse: string; p_employee: string };
         Returns: undefined;
@@ -4040,11 +4068,19 @@ export type Database = {
         Args: { p_report: string; p_operation_key: string };
         Returns: Json;
       };
+      supplier_private: {
+        Args: Record<PropertyKey, never>;
+        Returns: { supplier_id: string; payment_terms: string; iban: string }[];
+      };
       update_activity_progress: {
         Args: { p_activity: string; p_status: string; p_progress: number; p_add_hours?: number };
         Returns: undefined;
       };
       update_employee: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      update_equipment: {
         Args: { p: Json };
         Returns: Json;
       };
@@ -4055,6 +4091,10 @@ export type Database = {
       update_site_status: {
         Args: { p_site: string; p_status: string; p_progress: number };
         Returns: undefined;
+      };
+      update_supplier: {
+        Args: { p: Json };
+        Returns: Json;
       };
       update_work_entry: {
         Args: { p: Json };

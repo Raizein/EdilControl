@@ -47,8 +47,8 @@ describe("Dataset dimostrativo", () => {
   });
 
   it("è alla versione 6 dello schema, con magazzini tipizzati, categorie a due livelli e conte", () => {
-    expect(SCHEMA_VERSION).toBe(7);
-    expect(db.schemaVersion).toBe(7);
+    expect(SCHEMA_VERSION).toBe(8);
+    expect(db.schemaVersion).toBe(8);
     expect(db.productCategories.filter((c) => !c.parentId).map((c) => c.name)).toEqual(["ATTREZZATURA", "COMPONENTI", "DISPOSITIVI", "DPI-VESTIARIO"]);
     expect(db.productCategories.some((c) => c.name === "PASSANTI a SIGILLO")).toBe(true);
     expect(db.warehouses.map((w) => [w.id, w.kind, w.isMain, w.active])).toEqual([

@@ -38,6 +38,7 @@ import {
   userName,
 } from "@/lib/domain/core";
 import { ISSUE_SEVERITY } from "@/config/labels";
+import { normalizeIban, normalizeVat, vatError, vatKey } from "@/lib/validation/fiscal";
 import { parseInput } from "@/lib/domain/parse";
 import { formatCurrency } from "@/lib/utils/format";
 import type { PhotoMeta } from "@/features/reports/service";
@@ -47,45 +48,101 @@ import type { ProductCategory } from "@/types/domain";
 // Fornitori
 // ---------------------------------------------------------------------------
 
-export const createSupplier: Action<SupplierInput, ID> = (db, input, ctx) =>
+/** Stati degli ordini ancora aperti: un fornitore con ordini aperti non si disattiva (come `set_supplier_active`, 0024). */
+const OPEN_ORDER_STATUSES = new Set(["bozza", "inviato", "confermato", "parzialmente_consegnato"]);
+
+/**
+ * Regole comuni a creazione e modifica (stesse di `_sup_fields`, 0024): ragione sociale, codice e partita IVA univoci;
+ * partita IVA controllata solo se nuova o cambiata (i valori già presenti, anche dimostrativi, restano); IBAN formale.
+ */
+function supplierValues(db: DemoDatabase, v: SupplierInput, exceptId: ID | null, oldVat: string | null) {
+  const name = v.name.trim();
+  const code = v.code.trim().toUpperCase();
+  let vatNumber = v.vatNumber.trim();
+  if (oldVat === null || vatKey(vatNumber) !== vatKey(oldVat)) {
+    const err = vatError(vatNumber);
+    if (err) throw new DomainError(`${err}.`);
+    vatNumber = normalizeVat(vatNumber);
+  }
+  const others = db.suppliers.filter((s) => s.id !== exceptId);
+  if (others.some((s) => s.name.trim().toLowerCase() === name.toLowerCase())) {
+    throw new DomainError("Esiste già un fornitore con questa ragione sociale.");
+  }
+  if (code && others.some((s) => s.code && s.code.toUpperCase() === code)) {
+    throw new DomainError(`Il codice ${code} è già usato da un altro fornitore.`);
+  }
+  if (vatNumber && others.some((s) => s.vatNumber && vatKey(s.vatNumber) === vatKey(vatNumber))) {
+    throw new DomainError("Esiste già un fornitore con questa partita IVA.");
+  }
+  return {
+    name,
+    code,
+    contactName: v.contactName.trim(),
+    phone: v.phone.trim(),
+    email: v.email.trim().toLowerCase(),
+    address: v.address.trim(),
+    city: v.city.trim(),
+    vatNumber,
+    categories: [...new Set(v.categories)] as ProductCategory[],
+    paymentTerms: v.paymentTerms.trim(),
+    iban: normalizeIban(v.iban),
+    notes: v.notes.trim(),
+  };
+}
+
+/** `operationKey` (UUID del modulo): usata solo in modalità Supabase per l'idempotenza (0024). */
+export const createSupplier: Action<SupplierInput & { operationKey?: string }, ID> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "suppliers.manage");
     const v = parseInput(supplierSchema, input);
-    if (db.suppliers.some((s) => s.name.trim().toLowerCase() === v.name.trim().toLowerCase())) {
-      throw new DomainError("Esiste già un fornitore con questa ragione sociale.");
-    }
     const supplier: Supplier = {
       id: ctx.newId(),
-      ...v,
-      categories: v.categories as ProductCategory[],
+      ...supplierValues(db, v, null, null),
       active: true,
       createdAt: iso(ctx.now),
       updatedAt: iso(ctx.now),
     };
     let next = { ...db, suppliers: [...db.suppliers, supplier] };
-    next = addAudit(next, ctx, { action: "fornitore.creato", entityType: "supplier", entityId: supplier.id, summary: `Creato il fornitore ${v.name}` });
+    next = addAudit(next, ctx, { action: "fornitore.creato", entityType: "supplier", entityId: supplier.id, summary: `Creato il fornitore ${supplier.name}` });
     return ok(next, supplier.id);
   });
 
-export const updateSupplier: Action<{ id: ID; values: SupplierInput; active?: boolean }> = (db, { id, values, active }, ctx) =>
+export const updateSupplier: Action<{ id: ID; values: SupplierInput; operationKey?: string }> = (db, { id, values }, ctx) =>
   guard(() => {
     assertCan(ctx.user, "suppliers.manage");
     const v = parseInput(supplierSchema, values);
     const current = findOrThrow(db.suppliers, id, "Fornitore");
-    if (db.suppliers.some((s) => s.id !== id && s.name.trim().toLowerCase() === v.name.trim().toLowerCase())) {
-      throw new DomainError("Esiste già un fornitore con questa ragione sociale.");
+    const fields = supplierValues(db, v, id, current.vatNumber);
+    // Riservati non leggibili (null): restano come sono, mai azzerati per omissione.
+    const paymentTerms = current.paymentTerms === null && fields.paymentTerms === "" ? null : fields.paymentTerms;
+    const iban = current.iban === null && fields.iban === "" ? null : fields.iban;
+    const changes = [
+      ...(paymentTerms !== current.paymentTerms ? ["condizioni di pagamento modificate"] : []),
+      ...(iban !== current.iban ? [`IBAN modificato (${iban ? `…${iban.slice(-4)}` : "nessuno"})`] : []),
+    ];
+    let next = { ...db, suppliers: replaceById(db.suppliers, { ...current, ...fields, paymentTerms, iban, updatedAt: iso(ctx.now) }) };
+    next = addAudit(next, ctx, {
+      action: "fornitore.modificato", entityType: "supplier", entityId: id,
+      summary: `Aggiornato il fornitore ${fields.name}${changes.length ? `: ${changes.join(", ")}` : ""}`,
+    });
+    return ok(next, undefined);
+  });
+
+/** Disattiva o riattiva un fornitore (mai cancellato). Con ordini aperti non si disattiva. */
+export const setSupplierActive: Action<{ id: ID; active: boolean; operationKey?: string }> = (db, { id, active }, ctx) =>
+  guard(() => {
+    assertCan(ctx.user, "suppliers.manage");
+    const current = findOrThrow(db.suppliers, id, "Fornitore");
+    if (current.active === active) throw new DomainError("Nessun cambiamento.");
+    if (!active) {
+      const open = db.purchaseOrders.filter((o) => o.supplierId === id && OPEN_ORDER_STATUSES.has(o.status)).length;
+      if (open > 0) throw new DomainError(`${current.name} ha ${open} ordini aperti: chiudili o annullali prima di disattivarlo.`);
     }
-    let next = {
-      ...db,
-      suppliers: replaceById(db.suppliers, {
-        ...current,
-        ...v,
-        categories: v.categories as ProductCategory[],
-        active: active ?? current.active,
-        updatedAt: iso(ctx.now),
-      }),
-    };
-    next = addAudit(next, ctx, { action: "fornitore.modificato", entityType: "supplier", entityId: id, summary: `Aggiornato il fornitore ${v.name}` });
+    let next = { ...db, suppliers: replaceById(db.suppliers, { ...current, active, updatedAt: iso(ctx.now) }) };
+    next = addAudit(next, ctx, {
+      action: active ? "fornitore.riattivato" : "fornitore.disattivato", entityType: "supplier", entityId: id,
+      summary: `Fornitore ${current.name} ${active ? "riattivato" : "disattivato"}`,
+    });
     return ok(next, undefined);
   });
 
@@ -93,31 +150,79 @@ export const updateSupplier: Action<{ id: ID; values: SupplierInput; active?: bo
 // Mezzi e attrezzature
 // ---------------------------------------------------------------------------
 
-export const createEquipment: Action<EquipmentInput, ID> = (db, input, ctx) =>
+const VEHICLE_CATEGORIES = new Set(["veicoli", "mezzi_movimento_terra", "sollevamento"]);
+
+/** «In uso» non si sceglie: deriva dalla commessa, come `register_assignment` (0020) e `_eq_fields` (0024). */
+function derivedStatus(status: Equipment["status"], siteId: ID | null): Equipment["status"] {
+  if (status === "disponibile" || status === "in_uso") return siteId ? "in_uso" : "disponibile";
+  return status;
+}
+
+/** Motivo per cui il mezzo non si può disattivare (o cambiare tra mezzo e attrezzatura), oppure `null`. */
+export function equipmentLinkError(db: DemoDatabase, eq: Equipment): string | null {
+  if (eq.responsibleId || eq.siteId || eq.vehicleId) return `${eq.code} è assegnato a una persona, a una commessa o a un mezzo: prima riassegna o restituisci.`;
+  if (db.equipment.some((x) => x.vehicleId === eq.id)) return `Su ${eq.code} ci sono attrezzature: prima riassegna o restituisci.`;
+  if (db.warehouses.some((w) => w.equipmentId === eq.id && w.active)) {
+    return `${eq.code} ha un magazzino-furgone aperto (materiale affidato): prima restituisci il materiale e chiudi il magazzino.`;
+  }
+  return null;
+}
+
+/** `operationKey` (UUID del modulo): usata solo in modalità Supabase per l'idempotenza (0024). */
+export const createEquipment: Action<EquipmentInput & { operationKey?: string }, ID> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "equipment.manage");
     const v = parseInput(equipmentSchema, input);
     if (db.equipment.some((e) => e.code.toUpperCase() === v.code.toUpperCase())) throw new DomainError(`Codice ${v.code} già utilizzato.`);
     // Nasce in deposito, senza responsabile né mezzo: l'assegnazione si registra poi nel registro ASS (0020).
-    const status = v.status === "in_uso" ? "disponibile" : v.status;
-    const eq: Equipment = { id: ctx.newId(), ...v, status, siteId: null, responsibleId: null, vehicleId: null, code: v.code.toUpperCase(), createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
+    const eq: Equipment = {
+      id: ctx.newId(), ...v, status: derivedStatus(v.status, null), siteId: null, responsibleId: null, vehicleId: null,
+      code: v.code.toUpperCase(), active: true, createdAt: iso(ctx.now), updatedAt: iso(ctx.now),
+    };
     let next: DemoDatabase = { ...db, equipment: [...db.equipment, eq] };
     next = addAudit(next, ctx, { action: "attrezzatura.creata", entityType: "equipment", entityId: eq.id, summary: `Creata l'attrezzatura ${eq.code} – ${eq.name}` });
     return ok(next, eq.id);
   });
 
-export const updateEquipment: Action<{ id: ID; values: EquipmentInput }> = (db, { id, values }, ctx) =>
+export const updateEquipment: Action<{ id: ID; values: EquipmentInput; operationKey?: string }> = (db, { id, values }, ctx) =>
   guard(() => {
     assertCan(ctx.user, "equipment.manage");
     const v = parseInput(equipmentSchema, values);
     const current = findOrThrow(db.equipment, id, "Attrezzatura");
+    if (!current.active) throw new DomainError(`${current.code} non è attivo: riattivalo prima di modificarlo.`);
     if (db.equipment.some((e) => e.id !== id && e.code.toUpperCase() === v.code.toUpperCase())) throw new DomainError(`Codice ${v.code} già utilizzato.`);
+    const kindChanged = VEHICLE_CATEGORIES.has(v.category) !== VEHICLE_CATEGORIES.has(current.category)
+      || (v.category !== current.category && current.category === "veicoli");
+    if (kindChanged && equipmentLinkError(db, current)) {
+      throw new DomainError("Categoria: il mezzo è assegnato o collegato a un furgone: prima riassegna o restituisci.");
+    }
     // Responsabile, commessa e mezzo cambiano solo con una nuova assegnazione (registro ASS)
     let next = {
       ...db,
-      equipment: replaceById(db.equipment, { ...current, ...v, code: v.code.toUpperCase(), siteId: current.siteId, responsibleId: current.responsibleId, vehicleId: current.vehicleId, updatedAt: iso(ctx.now) }),
+      equipment: replaceById(db.equipment, {
+        ...current, ...v, status: derivedStatus(v.status, current.siteId), code: v.code.toUpperCase(),
+        siteId: current.siteId, responsibleId: current.responsibleId, vehicleId: current.vehicleId, active: current.active, updatedAt: iso(ctx.now),
+      }),
     };
-    next = addAudit(next, ctx, { action: "attrezzatura.modificata", entityType: "equipment", entityId: id, summary: `Aggiornata l'attrezzatura ${v.code}` });
+    next = addAudit(next, ctx, { action: "attrezzatura.modificata", entityType: "equipment", entityId: id, summary: `Aggiornata l'attrezzatura ${v.code.toUpperCase()}` });
+    return ok(next, undefined);
+  });
+
+/** Disattiva (dismette) o riattiva un mezzo; mai cancellato. Bloccato se assegnato o con un furgone aperto. */
+export const setEquipmentActive: Action<{ id: ID; active: boolean; operationKey?: string }> = (db, { id, active }, ctx) =>
+  guard(() => {
+    assertCan(ctx.user, "equipment.manage");
+    const current = findOrThrow(db.equipment, id, "Attrezzatura");
+    if (current.active === active) throw new DomainError("Nessun cambiamento.");
+    if (!active) {
+      const err = equipmentLinkError(db, current);
+      if (err) throw new DomainError(err);
+    }
+    let next = { ...db, equipment: replaceById(db.equipment, { ...current, active, updatedAt: iso(ctx.now) }) };
+    next = addAudit(next, ctx, {
+      action: active ? "attrezzatura.riattivata" : "attrezzatura.disattivata", entityType: "equipment", entityId: id,
+      summary: `${current.code} – ${current.name} ${active ? "riattivato" : "disattivato"}`,
+    });
     return ok(next, undefined);
   });
 

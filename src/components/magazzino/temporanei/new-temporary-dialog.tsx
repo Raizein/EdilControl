@@ -48,7 +48,7 @@ export function NewTemporaryDialog() {
   const [responsibleId, setResponsibleId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const freeVehicles = db.equipment.filter((e) => e.category === "veicoli" && !db.warehouses.some((w) => w.active && w.equipmentId === e.id));
+  const freeVehicles = db.equipment.filter((e) => e.category === "veicoli" && e.active && !db.warehouses.some((w) => w.active && w.equipmentId === e.id));
   const openSites = db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato");
   const sitesWithoutWarehouse = openSites.filter((s) => !db.warehouses.some((w) => w.active && w.kind === "cantiere" && w.siteId === s.id));
   const people = db.employees

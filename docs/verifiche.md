@@ -271,6 +271,31 @@ Nessuna migrazione. Marchio da `NEXT_PUBLIC_BRAND_NAME` / `_TAGLINE` / `_LOGO` (
 **Non verificato:** progetto Supabase reale (RLS via PostgREST, collegamento con un account vero di Authentication, e-mail
 di conferma); «Serve la connessione» si vede solo in modalità Supabase (in demo le azioni restano locali).
 
+## Pacchetto «Anagrafiche su database» — parte B: fornitori, mezzi e attrezzature (migrazione 0024, 17 dicembre 2026)
+
+| Controllo | Dove | Esito |
+|---|---|---|
+| `npm run typecheck`, `npm run lint` | locale | 0 errori, 0 avvisi |
+| `npm test` (Vitest) | locale | 512 superati su 512 (baseline 498 + `anagrafiche-b` 14: partita IVA e IBAN, regole demo, audit senza dati riservati, comandi solo online, payload, lettura senza `supplier_private`, dati locali v7 → v8) |
+| `npm run db:verify` | PGlite | 623 superati, 0 falliti (sezione 0024: catalogo e privilegi, solo titolare, EC_PERMESSO per capocantiere e operaio, scrittura diretta rifiutata anche con GRANT e policy ripristinati, duplicati di codice/P.IVA/ragione sociale, idempotenza, pagamento e IBAN non leggibili da capocantiere, operaio, anon e nemmeno dal titolare sulla tabella, audit senza dati riservati in chiaro, disattivazioni bloccate, flusso furgone, nessun effetto su movimenti e giacenze) |
+| Controprova `EDIL_SKIP_MIGRATIONS=20261217000024 npm run db:verify` | PGlite | fallisce (codice 1): controlli 0024 falliti, scrittura diretta del titolare ancora possibile |
+| `npm run db:verify:clean` | PGlite, senza seed | 91 superati, 0 falliti; con la 0024 saltata fallisce |
+| `npm run db:verify:rollback` | PGlite | 46 superati, 0 falliti (0024: catalogo identico dopo rollback e riapplicazione; rifiuto con IBAN o mezzo disattivato, nessuna modifica a metà) |
+| `npm run db:verify:concurrency` | **PostgreSQL 16 reale** | 36 superati, 0 falliti: stessa partita IVA da due sessioni → un solo fornitore (l'altra EC_DATI); disattivazione del furgone contro assegnazione di un'attrezzatura a bordo, nei due ordini → mai un'attrezzatura su un mezzo disattivato |
+| `npm run build` | locale | riuscita |
+| Chromium 375 px, demo (build di produzione) | browser | tre ruoli su Fornitori, Mezzi e scheda mezzo: nessuno sbordo, nessun errore di console; capocantiere e operaio: Fornitori «riservata al titolare», nessun pulsante di gestione mezzi. Titolare: nuovo fornitore (codice maiuscolo, P.IVA e IBAN normalizzati nei dati salvati), IBAN errato segnalato sul campo, P.IVA doppia scritta diversa rifiutata e non salvata, audit senza IBAN; nuovo mezzo disattivato (sparisce dall'elenco, niente Modifica/Assegna), mezzo assegnato non disattivabile |
+
+Test esistenti modificati (nessuno indebolito): in `scripts/verify-sql.ts` «titolare: disattiva un articolo e un fornitore»
+(ora con `set_supplier_active` e in più verifica che l'UPDATE diretto sia rifiutato), «titolare: crea e modifica cantieri e
+mezzi» (mezzo con `create_equipment`/`update_equipment`, stessi valori economici riletti), «responsabile, commessa e mezzo
+non si cambiano con UPDATE/INSERT diretti» (ora tutto rifiutato, note comprese; aggiunta la prova con GRANT ripristinato che
+la guardia 0020 risponde ancora EC_PERMESSO e una prova che le note si cambiano con `update_equipment`); in
+`scripts/verify-clean-start.ts` le guardie attese passano da 4 a 6. Vitest: versione dei dati 7 → 8 e lista bianca 41 → 47.
+
+**Non verificato:** progetto Supabase reale (lettura per colonna via PostgREST, `supplier_private()` dall'app, tipi generati
+dal progetto remoto); «Serve la connessione» si vede solo in modalità Supabase (in demo le azioni restano locali);
+il blocco della migrazione con partite IVA doppie già presenti (scritto nella migrazione, non provato con dati).
+
 ## Non verificato
 
 - Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite

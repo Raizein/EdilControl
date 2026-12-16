@@ -16,7 +16,10 @@ import { DataTable, type Column } from "@/components/shared/data-table";
 import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { SupplierFormDialog } from "./supplier-form-dialog";
 import { useActions, useDb, usePermission } from "@/store/hooks";
-import { updateSupplier } from "@/features/misc/service";
+import { setSupplierActive } from "@/features/misc/service";
+import { appStore } from "@/store/app-store";
+import { useOnline } from "@/hooks/use-online";
+import { useOperationKey } from "@/hooks/use-operation-key";
 import { orderOpenValue, orderTotal } from "@/features/procurement/orders";
 import { MOVEMENT_TYPE, ORDER_STATUS, PRODUCT_CATEGORY } from "@/config/labels";
 import { userName } from "@/lib/domain/core";
@@ -30,7 +33,10 @@ import type { PurchaseOrder, StockMovement } from "@/types/domain";
 export function SupplierDetail({ id }: { id: string }) {
   const db = useDb();
   const can = usePermission();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
+  const online = useOnline();
+  const offline = appStore.isRemote && !online;
+  const [opKey, renewKey] = useOperationKey();
 
   const supplier = db.suppliers.find((s) => s.id === id);
   if (!supplier) return <NotFoundState what="Fornitore" backHref="/fornitori" backLabel="Torna ai fornitori" />;
@@ -46,21 +52,13 @@ export function SupplierDetail({ id }: { id: string }) {
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const received = movements.reduce((s, m) => s + (m.type === "acquisto" ? 1 : -1) * m.quantity * (m.unitCost ?? 0), 0);
 
-  const toggleActive = () => {
-    const values = {
-      name: supplier.name,
-      contactName: supplier.contactName,
-      phone: supplier.phone,
-      email: supplier.email,
-      address: supplier.address,
-      city: supplier.city,
-      vatNumber: supplier.vatNumber,
-      categories: [...supplier.categories],
-      notes: supplier.notes,
-    };
-    const res = run(updateSupplier, { id: supplier.id, values, active: !supplier.active }, {
+  // Solo online (set_supplier_active, 0024): con ordini aperti il fornitore non si disattiva.
+  const toggleActive = async () => {
+    const res = await runAsync(setSupplierActive, { id: supplier.id, active: !supplier.active, operationKey: opKey }, {
       success: supplier.active ? "Fornitore disattivato" : "Fornitore riattivato",
+      duplicate: "Già salvato: nulla è stato registrato due volte.",
     });
+    if (res.ok) renewKey();
     return res.ok;
   };
 
@@ -132,14 +130,15 @@ export function SupplierDetail({ id }: { id: string }) {
             <MoreActions label="Altre azioni sul fornitore">
               <ConfirmDialog
                 trigger={
-                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                  <DropdownMenuItem onSelect={(e) => e.preventDefault()} disabled={offline || pending}>
                     <Power /> {supplier.active ? "Disattiva fornitore" : "Riattiva fornitore"}
+                    {offline && <span className="ml-auto text-xs text-muted-foreground">Serve la connessione</span>}
                   </DropdownMenuItem>
                 }
                 title={supplier.active ? "Disattivare il fornitore?" : "Riattivare il fornitore?"}
                 description={
                   supplier.active
-                    ? "Il fornitore resterà nello storico di ordini e movimenti, ma non sarà proposto per i nuovi ordini."
+                    ? "Il fornitore resterà nello storico di ordini e movimenti, ma non sarà proposto per i nuovi ordini. Con ordini aperti non si disattiva."
                     : "Il fornitore tornerà disponibile per i nuovi ordini."
                 }
                 confirmLabel={supplier.active ? "Disattiva" : "Riattiva"}
@@ -250,9 +249,24 @@ export function SupplierDetail({ id }: { id: string }) {
               <InfoItem label="Indirizzo" className="col-span-2">
                 {[supplier.address, supplier.city].filter(Boolean).join(", ")}
               </InfoItem>
-              <InfoItem label="Partita IVA (dimostrativa)">
-                <span className="tabular">{supplier.vatNumber}</span>
+              {supplier.code && (
+                <InfoItem label="Codice">
+                  <Mono>{supplier.code}</Mono>
+                </InfoItem>
+              )}
+              <InfoItem label="Partita IVA">
+                <span className="tabular break-all">{supplier.vatNumber || "—"}</span>
               </InfoItem>
+              {supplier.paymentTerms !== null && (
+                <InfoItem label="Condizioni di pagamento" className="col-span-2">
+                  <span className="font-normal">{supplier.paymentTerms || "—"}</span>
+                </InfoItem>
+              )}
+              {supplier.iban !== null && (
+                <InfoItem label="IBAN" className="col-span-2">
+                  <span className="tabular break-all">{supplier.iban || "—"}</span>
+                </InfoItem>
+              )}
               <InfoItem label="Categorie" className="col-span-2">
                 {supplier.categories.map((c) => PRODUCT_CATEGORY[c]).join(", ")}
               </InfoItem>

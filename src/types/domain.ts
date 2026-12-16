@@ -719,7 +719,12 @@ export interface Supplier {
   address: string;
   city: string;
   vatNumber: string; // fittizia
+  /** Codice interno facoltativo (univoco se compilato, 0024). */
+  code: string;
   categories: ProductCategory[];
+  /** Condizioni di pagamento e IBAN: riservati al titolare (`supplier_private()`, 0024). `null` se non leggibili. */
+  paymentTerms: string | null;
+  iban: string | null;
   notes: string;
   active: boolean;
   createdAt: ISODateTime;
@@ -804,6 +809,8 @@ export interface Equipment {
   /** Costo giornaliero indicativo. `null` se non leggibile (solo il titolare lo vede). */
   dailyCost: number | null;
   notes: string;
+  /** Disattivato = dismesso (diverso da «fuori servizio»): nascosto dagli elenchi, non assegnabile (0024). */
+  active: boolean;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }

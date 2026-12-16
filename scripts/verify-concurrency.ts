@@ -38,6 +38,11 @@
  *  15. due creazioni concorrenti di cantieri con lo stesso codice: una sola riesce (EC_DATI);
  *  16. ultimo titolare: due titolari si declassano o disattivano a vicenda: resta sempre un titolare attivo.
  *
+ * Scenari (migrazione 0024, fornitori e mezzi):
+ *  18. due creazioni concorrenti di fornitori con la stessa partita IVA (scritta in modo diverso): ne passa uno (EC_DATI);
+ *  19. disattivazione di un furgone e assegnazione di un'attrezzatura su quel furgone nello stesso momento, nei due
+ *      ordini: mai un'attrezzatura a bordo di un mezzo disattivato.
+ *
  * Uso:  npx tsx scripts/verify-concurrency.ts
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -453,6 +458,38 @@ async function main() {
   check("disattivazione: una riesce, l'altra attende e viene rifiutata; resta esattamente un titolare attivo",
     ecode(c16) === "ok" && ["EC_PERMESSO", "EC_STATO"].includes(ecode(d16)) && d16.ms >= 900 && after16b === 1,
     `${ecode(c16)} / ${ecode(d16)} (${d16.ms} ms) · titolari attivi ${after16b}`);
+
+  // 18–19. Fornitori e mezzi (0024). Dopo la 17 il titolare attivo è il secondo. ------------------------------------
+  console.log("\n18. Due creazioni concorrenti di fornitori con la stessa partita IVA (chiavi diverse, scrittura diversa)");
+  const sup18 = (name: string, vat: string) => `select public.create_supplier(${q(JSON.stringify({ operation_key: randomUUID(), name, vat_number: vat }))}::jsonb)->>'id';`;
+  const [a18, b18] = await Promise.all([asAdmin2(hold(sup18("Concorrenza A", "12345678903"))), asAdmin2(sup18("Concorrenza B", "IT 12345678903"), 300)]);
+  const n18 = Number(await ok("select count(*) from suppliers where public._vat_key(vat_number) = '12345678903';"));
+  check("uno crea il fornitore, l'altro attende il lock e riceve EC_DATI (partita IVA già usata); un solo fornitore",
+    ecode(a18) === "ok" && ecode(b18) === "EC_DATI" && b18.ms >= 900 && n18 === 1, `${ecode(a18)} / ${ecode(b18)} (${b18.ms} ms) · ${n18} fornitori`);
+
+  console.log("\n19. Disattivazione di un furgone e attrezzatura assegnata su quel furgone, in contemporanea (due ordini)");
+  const eq19 = async (code: string, category: string) => {
+    const r = await asAdmin2(`select public.create_equipment(${q(JSON.stringify({ operation_key: randomUUID(), code, name: code,
+      category, status: "disponibile", daily_cost: 0 }))}::jsonb)->>'id';`);
+    if (r.code !== 0) throw new Error(r.err);
+    return r.out;
+  };
+  const off19 = (id: string) => `select public.set_equipment_active(${q(JSON.stringify({ operation_key: randomUUID(), id, active: false }))}::jsonb);`;
+  const asg19 = (eq: string, veh: string) => `select public.register_assignment(${q(JSON.stringify({ operation_key: randomUUID(), equipment_id: eq,
+    responsible_id: EMP_DAVIDE, vehicle_id: veh, site_id: null, note: "" }))}::jsonb);`;
+  const onInactive = async () => Number(await ok("select count(*) from equipment x join equipment v on v.id = x.vehicle_id where not v.active;"));
+  // a) prima la disattivazione (tiene il lock), poi l'assegnazione
+  const van19a = (await eq19("CONC-24-VA", "veicoli")).trim();
+  const tool19a = (await eq19("CONC-24-TA", "utensili")).trim();
+  const [a19, b19] = await Promise.all([asAdmin2(hold(off19(van19a))), asAdmin2(asg19(tool19a, van19a), 300)]);
+  check("disattivazione prima: l'assegnazione attende e riceve EC_STATO; nessuna attrezzatura su mezzo disattivato",
+    ecode(a19) === "ok" && ecode(b19) === "EC_STATO" && b19.ms >= 900 && (await onInactive()) === 0, `${ecode(a19)} / ${ecode(b19)} (${b19.ms} ms)`);
+  // b) prima l'assegnazione (tiene il lock), poi la disattivazione
+  const van19b = (await eq19("CONC-24-VB", "veicoli")).trim();
+  const tool19b = (await eq19("CONC-24-TB", "utensili")).trim();
+  const [c19, d19] = await Promise.all([asAdmin2(hold(asg19(tool19b, van19b))), asAdmin2(off19(van19b), 300)]);
+  check("assegnazione prima: la disattivazione attende e riceve EC_STATO; nessuna attrezzatura su mezzo disattivato",
+    ecode(c19) === "ok" && ecode(d19) === "EC_STATO" && d19.ms >= 900 && (await onInactive()) === 0, `${ecode(c19)} / ${ecode(d19)} (${d19.ms} ms)`);
 }
 
 main()

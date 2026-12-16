@@ -12,6 +12,9 @@
  * Pacchetto 7c: lavori degli operai (register/update/review_work_entry, solo online) e rapportino con
  * `save_daily_report_with_work` (in coda, ripiego su `save_daily_report` se la funzione manca).
  *
+ * Anagrafiche (0021 cantieri, personale e account; 0024 fornitori, mezzi e attrezzature): solo online, con la chiave
+ * del modulo.
+ *
  * Tutto ciò che non è qui resta «Disponibile a breve» in modalità Supabase: nessun salvataggio locale silenzioso.
  */
 import type { DemoDatabase, DemoUser, ID } from "@/types/domain";
@@ -45,8 +48,10 @@ import { saveReportDraft, submitReport } from "@/features/reports/service";
 import { cancelAssignment, registerAssignment, type AssignmentResult } from "@/features/equipment/assignments";
 import { createSite, updateSite, updateSiteStatus } from "@/features/sites/service";
 import { assignEmployee, createEmployee, updateEmployee } from "@/features/employees/service";
+import { createEquipment, createSupplier, setEquipmentActive, setSupplierActive, updateEquipment, updateSupplier } from "@/features/misc/service";
+import { normalizeIban } from "@/lib/validation/fiscal";
 import { linkAccount, normalizeEmail, setProfileActive, setProfileRole } from "@/features/employees/accounts";
-import type { EmployeeInput, SiteInput } from "@/lib/validation/schemas";
+import type { EmployeeInput, EquipmentInput, SiteInput, SupplierInput } from "@/lib/validation/schemas";
 import { confirmWorkEntry, registerWork, requestWorkEntryCorrection, updateWorkEntry } from "@/features/worker/service";
 import { MOVEMENT_TYPE, STOCK_OPERATION_KIND } from "@/config/labels";
 import { formatDate, formatQty } from "@/lib/utils/format";
@@ -897,6 +902,106 @@ const accountActive: CommandFor<typeof setProfileActive> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Anagrafiche (0024): fornitori, mezzi e attrezzature. Solo online, chiave del modulo.
+// ---------------------------------------------------------------------------
+
+const SUPPLIER_TABLES = ["suppliers"] as const satisfies readonly ReadTable[];
+const EQUIPMENT_TABLES = ["equipment"] as const satisfies readonly ReadTable[];
+
+/**
+ * Payload di `create_supplier` / `update_supplier`. Condizioni di pagamento e IBAN si inviano solo se leggibili
+ * (titolare): un valore non letto (`null`) non si invia, così il server non lo azzera.
+ */
+export function supplierPayload(v: SupplierInput, operationKey: string, reserved: { paymentTerms: boolean; iban: boolean } = { paymentTerms: true, iban: true }): Record<string, unknown> {
+  return {
+    operation_key: operationKey,
+    code: v.code.trim().toUpperCase(),
+    name: v.name.trim(),
+    contact_name: v.contactName.trim(),
+    phone: v.phone.trim(),
+    email: v.email.trim().toLowerCase(),
+    address: v.address.trim(),
+    city: v.city.trim(),
+    vat_number: v.vatNumber.trim(),
+    categories: [...new Set(v.categories)].sort(),
+    ...(reserved.paymentTerms ? { payment_terms: v.paymentTerms.trim() } : {}),
+    ...(reserved.iban ? { iban: normalizeIban(v.iban) } : {}),
+    notes: v.notes.trim(),
+  };
+}
+
+/** Payload di `create_equipment` / `update_equipment`: mai responsabile, commessa o mezzo (solo assegnazioni, 0020). */
+export function equipmentPayload(v: EquipmentInput, operationKey: string): Record<string, unknown> {
+  return {
+    operation_key: operationKey,
+    code: v.code.trim().toUpperCase(),
+    name: v.name.trim(),
+    category: v.category,
+    status: v.status,
+    purchase_date: v.purchaseDate || null,
+    next_maintenance: v.nextMaintenance || null,
+    daily_cost: v.dailyCost,
+    notes: v.notes.trim(),
+  };
+}
+
+const supplierCreate: CommandFor<typeof createSupplier> = {
+  name: "suppliers.create",
+  reload: SUPPLIER_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("create_supplier", { p: supplierPayload(input, requireKey(input.operationKey)) }));
+    return { value: r.id, duplicate: r.duplicate };
+  },
+};
+
+const supplierUpdate: CommandFor<typeof updateSupplier> = {
+  name: "suppliers.update",
+  reload: SUPPLIER_TABLES,
+  async send(w, { input, before }) {
+    const cur = before.suppliers.find((s) => s.id === input.id);
+    const reserved = { paymentTerms: cur?.paymentTerms != null, iban: cur?.iban != null };
+    const r = registryValue(await w.rpc("update_supplier", { p: { ...supplierPayload(input.values, requireKey(input.operationKey), reserved), id: input.id } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const supplierActive: CommandFor<typeof setSupplierActive> = {
+  name: "suppliers.active",
+  reload: SUPPLIER_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("set_supplier_active", { p: { operation_key: requireKey(input.operationKey), id: input.id, active: input.active } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const equipmentCreate: CommandFor<typeof createEquipment> = {
+  name: "equipment.create",
+  reload: EQUIPMENT_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("create_equipment", { p: equipmentPayload(input, requireKey(input.operationKey)) }));
+    return { value: r.id, duplicate: r.duplicate };
+  },
+};
+
+const equipmentUpdate: CommandFor<typeof updateEquipment> = {
+  name: "equipment.update",
+  reload: EQUIPMENT_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("update_equipment", { p: { ...equipmentPayload(input.values, requireKey(input.operationKey)), id: input.id } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const equipmentActive: CommandFor<typeof setEquipmentActive> = {
+  name: "equipment.active",
+  reload: EQUIPMENT_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("set_equipment_active", { p: { operation_key: requireKey(input.operationKey), id: input.id, active: input.active } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
 /** Payload di `review_work_entry`: conferma o richiesta di correzione. */
 export function reviewPayload(id: ID, action: "conferma" | "correzione", note: string, operationKey: string): Record<string, unknown> {
   return { id, action, note: note.trim(), operation_key: operationKey };
@@ -1034,6 +1139,12 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [linkAccount, accountLink],
   [setProfileRole, accountRole],
   [setProfileActive, accountActive],
+  [createSupplier, supplierCreate],
+  [updateSupplier, supplierUpdate],
+  [setSupplierActive, supplierActive],
+  [createEquipment, equipmentCreate],
+  [updateEquipment, equipmentUpdate],
+  [setEquipmentActive, equipmentActive],
 ]);
 
 export function remoteCommandFor<I, T>(action: Action<I, T>): RemoteCommand<I, T> | null {

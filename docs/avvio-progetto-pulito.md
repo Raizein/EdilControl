@@ -43,6 +43,7 @@ SQL Editor → New query → incolla il **contenuto intero** del file → Run. S
 | 21 | `20261215000021_anagrafiche_cantieri_personale.sql` |
 | 22 | `20261216000022_materiali_affidati.sql` |
 | 23 | `20261216000023_ubicazioni_livelli.sql` |
+| 24 | `20261217000024_anagrafiche_mezzi_fornitori.sql` |
 
 Non esistono altri file da incollare. Un test (`tests/documentazione-avvio.test.ts`) controlla che questa tabella coincida con la cartella `supabase/migrations/`: se aggiungi una migrazione, aggiorna anche questa pagina.
 

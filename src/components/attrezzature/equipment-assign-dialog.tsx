@@ -43,7 +43,7 @@ export function EquipmentAssignDialog({ equipment, trigger }: { equipment: Equip
     (s) => !s.deletedAt && s.status !== "completato" && s.status !== "archiviato" && (visible === null || visible.has(s.id)),
   );
   const employees = db.employees.filter((e) => availabilityOf(e) !== "non_attivo");
-  const vehicles = db.equipment.filter((e) => e.category === "veicoli" && e.id !== equipment.id && e.status !== "fuori_servizio");
+  const vehicles = db.equipment.filter((e) => e.category === "veicoli" && e.active && e.id !== equipment.id && e.status !== "fuori_servizio");
   const unavailable = equipment.status === "manutenzione" || equipment.status === "fuori_servizio";
   // Il capocantiere non toglie dalla commessa: «Deposito» è solo del titolare.
   const canDepot = user?.role === "admin";

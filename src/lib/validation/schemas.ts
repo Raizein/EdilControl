@@ -1,3 +1,4 @@
+import { ibanError } from "@/lib/validation/fiscal";
 import { z } from "zod";
 import type { Unit } from "@/types/domain";
 import { quantityError } from "@/lib/domain/quantity";
@@ -350,7 +351,14 @@ export const supplierSchema = z.object({
   address: text("Indirizzo", 160),
   city: text("Città", 80),
   vatNumber: text("Partita IVA", 40),
+  /** Codice interno facoltativo (0024): univoco se compilato. */
+  code: text("Codice", 20).refine((v) => v.trim() === "" || /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v.trim()), {
+    message: "Codice: solo lettere, cifre, punto, trattino e trattino basso",
+  }),
   categories: z.array(z.string()),
+  /** Riservati al titolare (0024). Il controllo della partita IVA è nel servizio: vale solo per valori nuovi o cambiati. */
+  paymentTerms: text("Condizioni di pagamento", 200),
+  iban: text("IBAN", 40).refine((v) => ibanError(v) === null, { message: "IBAN non valido: controlla lunghezza, caratteri e codice di controllo" }),
   notes: text("Note", 1000),
 });
 export type SupplierInput = z.infer<typeof supplierSchema>;

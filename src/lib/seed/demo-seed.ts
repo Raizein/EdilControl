@@ -33,7 +33,7 @@ import { syncAlerts } from "@/features/notifications/alerts";
 import { EMP, EQ_FURGONE, ORG_ID, SITE, SUP, TABLE, USER, WH, demoId, p } from "./ids";
 
 /** Versione dello schema demo. v3: magazzini con tipo, ubicazioni e operazioni; v4: categorie; v5: conte di fine giornata; v6: storico dei nomi dei magazzini. */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 /**
  * Crea il database dimostrativo di "Impresa Edile Demo".
@@ -179,8 +179,11 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
     [1, "A1"], [2, "A2"], [3, "A3"], [4, "B1"], [5, "B2"], [16, "Armadio DPI"], [17, "Armadio DPI"],
   ] as const).map(([n, name]) => ({ productId: p(n), warehouseId: WH.central, locationId: locByName(name) }));
 
-  const supplier = (s: Omit<Supplier, "createdAt" | "updatedAt" | "active">): Supplier => ({
+  const supplier = (s: Omit<Supplier, "createdAt" | "updatedAt" | "active" | "code" | "paymentTerms" | "iban">): Supplier => ({
     ...s,
+    code: "",
+    paymentTerms: "",
+    iban: "",
     active: true,
     createdAt: at(-400),
     updatedAt: at(-60),
@@ -735,7 +738,7 @@ export function createDemoDatabase(now: Date = new Date()): DemoDatabase {
   ];
   const equipment: Equipment[] = edefs.map(([code, name, category, status, siteId, responsibleId, purchaseDate, maint, dailyCost, notes], i) => ({
     id: demoId(TABLE.equipment, i + 1), code, name, category, status, siteId, responsibleId, vehicleId: null, purchaseDate,
-    nextMaintenance: maint === null ? null : date(maint), dailyCost, notes, createdAt: at(-300), updatedAt: at(-10),
+    nextMaintenance: maint === null ? null : date(maint), dailyCost, notes, active: true, createdAt: at(-300), updatedAt: at(-10),
   }));
   const equipmentAssignments: EquipmentAssignment[] = [
     { id: demoId(TABLE.equipmentAssignments, 1), equipmentId: equipment[0].id, siteId: SITE.bianchi, responsibleId: EMP.giuseppe, startDate: date(-118), endDate: date(-58), note: "", createdBy: USER.admin },

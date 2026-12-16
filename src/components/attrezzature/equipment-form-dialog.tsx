@@ -14,6 +14,11 @@ import { EQUIPMENT_CATEGORY, EQUIPMENT_STATUS } from "@/config/labels";
 import { equipmentSchema, type EquipmentInput } from "@/lib/validation/schemas";
 import { createEquipment, updateEquipment } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
+import { appStore } from "@/store/app-store";
+import { useOnline } from "@/hooks/use-online";
+import { useOperationKey } from "@/hooks/use-operation-key";
+import { InlineNote } from "@/components/shared/inline-note";
+import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
 import type { Equipment, EquipmentCategory, EquipmentStatus } from "@/types/domain";
 
@@ -61,14 +66,19 @@ function toInput(eq: Equipment | undefined, codes: string[]): EquipmentInput {
 export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipment; trigger: React.ReactNode }) {
   const db = useDb();
   const router = useRouter();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
+  const online = useOnline();
+  const offline = appStore.isRemote && !online;
+  const [opKey, renewKey] = useOperationKey();
   const [open, setOpen] = useState(false);
   const codes = db.equipment.map((e) => e.code);
   const form = useForm<EquipmentInput>({ resolver: zodResolver(equipmentSchema), defaultValues: toInput(equipment, codes) });
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
 
-  const onSubmit = handleSubmit((values) => {
+  // In modalità Supabase la scrittura va subito al server (create_equipment / update_equipment): niente coda offline.
+  const onSubmit = handleSubmit(async (values) => {
+    const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (equipment) {
       // Stato "in uso" coerente solo con un cantiere assegnato
       if (values.status === "in_uso" && !equipment.siteId) {
@@ -79,13 +89,17 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
         form.setError("status", { message: "È assegnata a un cantiere: per renderla disponibile falla rientrare in deposito con «Nuova assegnazione»." });
         return;
       }
-      const res = run(updateEquipment, { id: equipment.id, values }, { success: "Attrezzatura aggiornata" });
-      if (res.ok) setOpen(false);
+      const res = await runAsync(updateEquipment, { id: equipment.id, values, operationKey: opKey }, { success: "Attrezzatura aggiornata", duplicate });
+      if (res.ok) {
+        renewKey();
+        setOpen(false);
+      }
     } else {
       // Nasce in deposito: commessa e responsabile si danno poi con «Nuova assegnazione» (registro ASS).
       const payload: EquipmentInput = { ...values, status: values.status === "in_uso" ? "disponibile" : values.status, siteId: null, responsibleId: null };
-      const res = run(createEquipment, payload, { success: `${values.code.toUpperCase()} aggiunto a Mezzi e attrezzature` });
+      const res = await runAsync(createEquipment, { ...payload, operationKey: opKey }, { success: `${values.code.toUpperCase()} aggiunto a Mezzi e attrezzature`, duplicate });
       if (res.ok) {
+        renewKey();
         setOpen(false);
         router.push(`/attrezzature/${res.value}`);
       }
@@ -154,9 +168,14 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
             <Textarea id="eq-notes" rows={2} {...register("notes")} />
           </Field>
         </form>
+        {offline && (
+          <InlineNote tone="warning" icon={WifiOff} title="Serve la connessione">
+            La scheda si salva subito sul server e non si mette in coda. Riprova quando torna la rete.
+          </InlineNote>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="equipment-form">{equipment ? "Salva modifiche" : "Aggiungi mezzo"}</Button>
+          <Button type="submit" form="equipment-form" disabled={formState.isSubmitting || pending || offline}>{equipment ? "Salva modifiche" : "Aggiungi mezzo"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

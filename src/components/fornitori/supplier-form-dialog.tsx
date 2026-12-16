@@ -14,6 +14,11 @@ import { PRODUCT_CATEGORY } from "@/config/labels";
 import { supplierSchema, type SupplierInput } from "@/lib/validation/schemas";
 import { createSupplier, updateSupplier } from "@/features/misc/service";
 import { useActions } from "@/store/hooks";
+import { appStore } from "@/store/app-store";
+import { useOnline } from "@/hooks/use-online";
+import { useOperationKey } from "@/hooks/use-operation-key";
+import { InlineNote } from "@/components/shared/inline-note";
+import { WifiOff } from "lucide-react";
 import type { ProductCategory, Supplier } from "@/types/domain";
 
 function toInput(s?: Supplier): SupplierInput {
@@ -26,29 +31,42 @@ function toInput(s?: Supplier): SupplierInput {
       address: s.address,
       city: s.city,
       vatNumber: s.vatNumber,
+      code: s.code,
       categories: [...s.categories],
+      // Non leggibili (null): campo vuoto; il salvataggio non li invia e restano come sono.
+      paymentTerms: s.paymentTerms ?? "",
+      iban: s.iban ?? "",
       notes: s.notes,
     };
   }
-  return { name: "", contactName: "", phone: "", email: "", address: "", city: "", vatNumber: "", categories: [], notes: "" };
+  return { name: "", contactName: "", phone: "", email: "", address: "", city: "", vatNumber: "", code: "", categories: [], paymentTerms: "", iban: "", notes: "" };
 }
 
 /** Creazione / modifica anagrafica fornitore. */
 export function SupplierFormDialog({ supplier, trigger }: { supplier?: Supplier; trigger: React.ReactNode }) {
   const router = useRouter();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
+  const online = useOnline();
+  const offline = appStore.isRemote && !online;
+  const [opKey, renewKey] = useOperationKey();
   const [open, setOpen] = useState(false);
   const form = useForm<SupplierInput>({ resolver: zodResolver(supplierSchema), defaultValues: toInput(supplier) });
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
 
-  const onSubmit = handleSubmit((values) => {
+  // In modalità Supabase la scrittura va subito al server (create_supplier / update_supplier): niente coda offline.
+  const onSubmit = handleSubmit(async (values) => {
+    const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (supplier) {
-      const res = run(updateSupplier, { id: supplier.id, values }, { success: "Fornitore aggiornato" });
-      if (res.ok) setOpen(false);
-    } else {
-      const res = run(createSupplier, values, { success: `Fornitore ${values.name} creato` });
+      const res = await runAsync(updateSupplier, { id: supplier.id, values, operationKey: opKey }, { success: "Fornitore aggiornato", duplicate });
       if (res.ok) {
+        renewKey();
+        setOpen(false);
+      }
+    } else {
+      const res = await runAsync(createSupplier, { ...values, operationKey: opKey }, { success: `Fornitore ${values.name.trim()} creato`, duplicate });
+      if (res.ok) {
+        renewKey();
         setOpen(false);
         router.push(`/fornitori/${res.value}`);
       }
@@ -73,11 +91,14 @@ export function SupplierFormDialog({ supplier, trigger }: { supplier?: Supplier;
           <Field label="Ragione sociale" required error={e.name?.message} htmlFor="sup-name" className="sm:col-span-2">
             <Input id="sup-name" {...register("name")} aria-invalid={Boolean(e.name)} />
           </Field>
+          <Field label="Codice" error={e.code?.message} htmlFor="sup-code" hint="Facoltativo, univoco (es. FOR-001).">
+            <Input id="sup-code" autoCapitalize="characters" {...register("code")} aria-invalid={Boolean(e.code)} />
+          </Field>
           <Field label="Referente" htmlFor="sup-contact">
             <Input id="sup-contact" {...register("contactName")} />
           </Field>
-          <Field label="Partita IVA" htmlFor="sup-vat" hint="Nella demo: valore dimostrativo, chiaramente fittizio.">
-            <Input id="sup-vat" {...register("vatNumber")} placeholder="IT00000000000 (fittizia)" />
+          <Field label="Partita IVA" error={e.vatNumber?.message} htmlFor="sup-vat" hint="11 cifre (IT facoltativo) o partita IVA UE con prefisso. Nella demo solo valori fittizi.">
+            <Input id="sup-vat" autoCapitalize="characters" {...register("vatNumber")} aria-invalid={Boolean(e.vatNumber)} />
           </Field>
           <Field label="Telefono" htmlFor="sup-phone">
             <Input id="sup-phone" type="tel" inputMode="tel" {...register("phone")} />
@@ -113,13 +134,24 @@ export function SupplierFormDialog({ supplier, trigger }: { supplier?: Supplier;
               )}
             />
           </Field>
+          <Field label="Condizioni di pagamento" error={e.paymentTerms?.message} htmlFor="sup-terms" className="sm:col-span-2" hint="Riservate al titolare. Es. Bonifico 60 gg fine mese.">
+            <Input id="sup-terms" {...register("paymentTerms")} aria-invalid={Boolean(e.paymentTerms)} />
+          </Field>
+          <Field label="IBAN" error={e.iban?.message} htmlFor="sup-iban" className="sm:col-span-2" hint="Riservato al titolare. Nella demo solo IBAN di esempio.">
+            <Input id="sup-iban" autoCapitalize="characters" autoComplete="off" spellCheck={false} {...register("iban")} aria-invalid={Boolean(e.iban)} />
+          </Field>
           <Field label="Note" className="sm:col-span-2" htmlFor="sup-notes">
             <Textarea id="sup-notes" rows={2} {...register("notes")} />
           </Field>
         </form>
+        {offline && (
+          <InlineNote tone="warning" icon={WifiOff} title="Serve la connessione">
+            Il fornitore si salva subito sul server e non si mette in coda. Riprova quando torna la rete.
+          </InlineNote>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button type="submit" form="supplier-form">{supplier ? "Salva modifiche" : "Crea fornitore"}</Button>
+          <Button type="submit" form="supplier-form" disabled={formState.isSubmitting || pending || offline}>{supplier ? "Salva modifiche" : "Crea fornitore"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

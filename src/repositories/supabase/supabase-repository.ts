@@ -140,7 +140,7 @@ export class SupabaseDataRepository implements DataRepository {
     const full = kind === "completo";
     // Dopo una scrittura: si rileggono anche le tabelle che la scrittura ha toccato (le incrementali lo sono già).
     const extra = FULL_TABLES.filter((t) => extraTables.includes(t));
-    const [tables, productCosts, employeeCosts, employeePrivate, siteFinancials, equipmentCosts, people] = await Promise.all([
+    const [tables, productCosts, employeeCosts, employeePrivate, siteFinancials, equipmentCosts, people, supplierPrivate] = await Promise.all([
       full ? this.readTables(FULL_TABLES) : extra.length ? this.readTables(extra) : Promise.resolve(null),
       (full || extra.includes("products")) && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
       (full || extra.includes("employees")) && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
@@ -148,6 +148,7 @@ export class SupabaseDataRepository implements DataRepository {
       (full || extra.includes("sites")) && this.isAdmin ? this.readSiteFinancials() : Promise.resolve(null),
       (full || extra.includes("equipment")) && this.isAdmin ? this.readEquipmentCosts() : Promise.resolve(null),
       full || extra.includes("profiles") || extra.includes("employees") ? this.readPeople() : Promise.resolve(undefined),
+      (full || extra.includes("suppliers")) && this.isAdmin ? this.readSupplierPrivate() : Promise.resolve(null),
     ]);
     if (people !== undefined) this.people = people;
     const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
@@ -171,6 +172,7 @@ export class SupabaseDataRepository implements DataRepository {
         employeePrivate: employeePrivate ?? this.costs.employeePrivate,
         sites: siteFinancials ?? this.costs.sites,
         equipment: equipmentCosts ?? this.costs.equipment,
+        supplierPrivate: supplierPrivate ?? this.costs.supplierPrivate,
         movements: scopeChanged ? (movementCosts ?? []) : mergeBy(this.costs.movements, movementCosts ?? [], (c) => c.movement_id),
       };
     }
@@ -224,7 +226,7 @@ export class SupabaseDataRepository implements DataRepository {
     const rows = await fetchAllPages("mezzi in carico", (from, to) => this.client.rpc("my_equipment").order("code").range(from, to));
     return (rows as { id: string; code: string; name: string; category: string; status: string; responsible_id: string | null; site_id: string | null; vehicle_id: string | null }[]).map((r) => ({
       id: r.id, code: r.code, name: r.name, category: r.category, status: r.status, site_id: r.site_id, vehicle_id: r.vehicle_id,
-      responsible_id: r.responsible_id, purchase_date: null, next_maintenance: null, notes: "", created_at: "", updated_at: "",
+      responsible_id: r.responsible_id, purchase_date: null, next_maintenance: null, notes: "", active: true, created_at: "", updated_at: "",
     })) as unknown as ReadRow<"equipment">[];
   }
 
@@ -291,6 +293,13 @@ export class SupabaseDataRepository implements DataRepository {
     );
   }
 
+  /** Condizioni di pagamento e IBAN dei fornitori: solo titolare (`supplier_private()`, 0024). */
+  private readSupplierPrivate() {
+    return fetchAllPages<NonNullable<CostRows["supplierPrivate"]>[number]>("dati riservati dei fornitori", (from, to) =>
+      this.client.rpc("supplier_private").order("supplier_id").range(from, to),
+    );
+  }
+
   private readEquipmentCosts() {
     return fetchAllPages<CostRows["equipment"][number]>("costi dei mezzi", (from, to) =>
       this.client.rpc("equipment_costs").order("equipment_id").range(from, to),
@@ -323,15 +332,16 @@ export class SupabaseDataRepository implements DataRepository {
   }
 
   private async readAllCosts(): Promise<CostRows> {
-    const [products, employees, movements, sites, equipment, employeePrivate] = await Promise.all([
+    const [products, employees, movements, sites, equipment, employeePrivate, supplierPrivate] = await Promise.all([
       this.readProductCosts(),
       this.readEmployeeCosts(),
       this.readMovementCosts(0),
       this.readSiteFinancials(),
       this.readEquipmentCosts(),
       this.readEmployeePrivate(),
+      this.readSupplierPrivate(),
     ]);
-    return { products, employees, movements, sites, equipment, employeePrivate };
+    return { products, employees, movements, sites, equipment, employeePrivate, supplierPrivate };
   }
 
   /**
@@ -478,6 +488,8 @@ export function supabaseCommands(client: Client) {
     /** Stato, data di assunzione e note dei dipendenti: solo titolare. */
     employeePrivate: () => client.rpc("employee_private"),
     equipmentCosts: () => client.rpc("equipment_costs"),
+    /** Condizioni di pagamento e IBAN dei fornitori: solo titolare (0024). */
+    supplierPrivate: () => client.rpc("supplier_private"),
     submitDailyReport: (reportId: string) =>
       client.rpc("submit_daily_report", { p_report: reportId }),
     reviewDailyReport: (reportId: string, decision: "revisione" | "approva" | "respingi", reason = "") =>

@@ -128,7 +128,7 @@ export const COLUMNS: Record<ReadTable, string> = {
     "id, code, name, client, address, city, description, start_date, expected_end_date, foreman_id, status, progress, notes, created_at, updated_at, deleted_at",
   site_assignments: "id, employee_id, site_id, start_date, end_date, note, created_by",
   equipment:
-    "id, code, name, category, status, site_id, responsible_id, vehicle_id, purchase_date, next_maintenance, notes, created_at, updated_at",
+    "id, code, name, category, status, site_id, responsible_id, vehicle_id, purchase_date, next_maintenance, notes, active, created_at, updated_at",
   equipment_assignments: "id, equipment_id, site_id, responsible_id, start_date, end_date, note, created_by",
   equipment_assignment_log:
     "id, seq, number, kind, equipment_id, responsible_id, vehicle_id, site_id, prev_responsible_id, prev_vehicle_id, prev_site_id, " +
@@ -138,7 +138,8 @@ export const COLUMNS: Record<ReadTable, string> = {
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
   warehouse_renames: "id, warehouse_id, old_name, old_address, new_name, new_address, changed_at",
   warehouse_locations: "id, warehouse_id, parent_id, name, active, created_at, deactivated_with",
-  suppliers: "id, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
+  // payment_terms e iban: non leggibili dalla tabella (0024), il titolare li legge con supplier_private().
+  suppliers: "id, code, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
   product_categories: "id, parent_id, name, active, created_at",
   products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
   product_locations: "id, product_id, warehouse_id, location_id",
@@ -271,7 +272,7 @@ export function toRows(db: DemoDatabase): SeedRows {
     })),
     equipment: db.equipment.map((e) => ({
       id: e.id, organization_id: org, code: e.code, name: e.name, category: e.category, status: e.status, site_id: e.siteId, responsible_id: e.responsibleId,
-      purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost ?? 0, notes: e.notes, created_at: e.createdAt, updated_at: e.updatedAt,
+      purchase_date: e.purchaseDate, next_maintenance: e.nextMaintenance, daily_cost: e.dailyCost ?? 0, notes: e.notes, active: e.active, created_at: e.createdAt, updated_at: e.updatedAt,
     })),
     warehouses: db.warehouses.map((w) => ({
       id: w.id, organization_id: org, name: w.name, code: w.code, address: w.address, is_main: w.isMain, kind: w.kind, active: w.active,
@@ -285,7 +286,8 @@ export function toRows(db: DemoDatabase): SeedRows {
     })),
     suppliers: db.suppliers.map((s) => ({
       id: s.id, organization_id: org, name: s.name, contact_name: s.contactName, phone: s.phone, email: s.email, address: s.address, city: s.city,
-      vat_number: s.vatNumber, categories: s.categories, notes: s.notes, active: s.active, created_at: s.createdAt, updated_at: s.updatedAt,
+      vat_number: s.vatNumber, code: s.code, categories: s.categories, payment_terms: s.paymentTerms ?? "", iban: s.iban ?? "", notes: s.notes, active: s.active,
+      created_at: s.createdAt, updated_at: s.updatedAt,
     })),
     // Categorie: prima le principali, poi le sottocategorie.
     product_categories: [...db.productCategories].sort((a, b) => Number(a.parentId !== null) - Number(b.parentId !== null)).map((c) => ({
@@ -420,6 +422,8 @@ export interface CostRows {
   equipment: { equipment_id: string; daily_cost: number }[];
   /** Stato, data di assunzione e note dei dipendenti (`employee_private()`, migrazione 0011). */
   employeePrivate: { employee_id: string; status: string; hire_date: string | null; notes: string }[];
+  /** Condizioni di pagamento e IBAN dei fornitori (`supplier_private()`, migrazione 0024). Assente = non letti. */
+  supplierPrivate?: { supplier_id: string; payment_terms: string; iban: string }[];
 }
 
 export interface FromRowsContext {
@@ -552,6 +556,7 @@ export function costMaps(costs: CostRows | null | undefined) {
     equipment: costMap(costs?.equipment, (r) => r.equipment_id, (r) => r.daily_cost),
     sites: costs?.sites ? new Map(costs.sites.map((r) => [r.site_id, r])) : null,
     employeePrivate: costs?.employeePrivate ? new Map(costs.employeePrivate.map((r) => [r.employee_id, r])) : null,
+    supplierPrivate: costs?.supplierPrivate ? new Map(costs.supplierPrivate.map((r) => [r.supplier_id, r])) : null,
   };
 }
 
@@ -703,14 +708,18 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     stockCounts: rows.stock_counts.map(stockCountFromRow),
     materialRequests,
     suppliers: rows.suppliers.map((s) => ({
-      id: s.id, name: s.name, contactName: s.contact_name, phone: s.phone, email: s.email, address: s.address, city: s.city, vatNumber: s.vat_number,
-      categories: s.categories as DemoDatabase["suppliers"][number]["categories"], notes: s.notes, active: s.active, createdAt: s.created_at, updatedAt: s.updated_at,
+      id: s.id, code: s.code ?? "", name: s.name, contactName: s.contact_name, phone: s.phone, email: s.email, address: s.address, city: s.city, vatNumber: s.vat_number,
+      categories: s.categories as DemoDatabase["suppliers"][number]["categories"],
+      // Riservati: solo dal titolare (supplier_private), per gli altri null.
+      paymentTerms: cost.supplierPrivate ? (cost.supplierPrivate.get(s.id)?.payment_terms ?? "") : null,
+      iban: cost.supplierPrivate ? (cost.supplierPrivate.get(s.id)?.iban ?? "") : null,
+      notes: s.notes, active: s.active, createdAt: s.created_at, updatedAt: s.updated_at,
     })),
     purchaseOrders,
     equipment: rows.equipment.map((e) => ({
       id: e.id, code: e.code, name: e.name, category: e.category as DemoDatabase["equipment"][number]["category"], status: e.status as DemoDatabase["equipment"][number]["status"],
       siteId: e.site_id, responsibleId: e.responsible_id, vehicleId: e.vehicle_id ?? null, purchaseDate: e.purchase_date ?? "", nextMaintenance: e.next_maintenance, dailyCost: costLookup(cost.equipment, e.id),
-      notes: e.notes, createdAt: e.created_at, updatedAt: e.updated_at,
+      notes: e.notes, active: e.active ?? true, createdAt: e.created_at, updatedAt: e.updated_at,
     })),
     equipmentAssignments: rows.equipment_assignments.map((a) => ({
       id: a.id, equipmentId: a.equipment_id, siteId: a.site_id, responsibleId: a.responsible_id, startDate: a.start_date, endDate: a.end_date, note: a.note, createdBy: ref(a.created_by),
