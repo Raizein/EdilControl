@@ -1,0 +1,187 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  MAX_BODY_BYTES,
+  bearerKey,
+  defaultDeps,
+  handleArticoli,
+  handleGiacenze,
+  handleMagazzini,
+  handleMovimenti,
+  handleScarichi,
+  type ErpApiDeps,
+  type RpcCall,
+} from "@/features/erp-api/server";
+import { openApiSpec } from "@/features/erp-api/openapi";
+import { isErpApiPath, isPublicPath } from "@/lib/auth/paths";
+
+/**
+ * API per l'ERP (0027) — route handler con un database finto.
+ * Le regole vere (chiave, ambiti, limiti, idempotenza, giacenza) sono provate in db:verify (PGlite)
+ * e db:verify:concurrency (PostgreSQL 16): qui si prova solo il comportamento delle route.
+ * Le chiavi sono generate al volo e non sono credenziali reali.
+ */
+
+const KEY = `ec_abcd1234_${"A".repeat(43)}`;
+const BASE = "https://edilcontrol.invalid/api/v1";
+
+function fakeDeps(result: unknown = { status: 200, body: { data: [] } }, error: { code?: string } | null = null) {
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const logs: string[] = [];
+  const rpc: RpcCall = vi.fn(async (fn, args) => {
+    calls.push({ fn, args });
+    return { data: result, error };
+  });
+  const deps: ErpApiDeps = { rpc, log: (m) => logs.push(m) };
+  return { deps, calls, logs };
+}
+
+const get = (path: string, key: string | null = KEY) =>
+  new Request(`${BASE}${path}`, { headers: key === null ? {} : { authorization: `Bearer ${key}` } });
+const post = (body: string, headers: Record<string, string> = {}) =>
+  new Request(`${BASE}/scarichi`, { method: "POST", body, headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json", ...headers } });
+
+describe("chiave API", () => {
+  it("legge solo `Authorization: Bearer <chiave>`", () => {
+    expect(bearerKey(get("/magazzini"))).toBe(KEY);
+    expect(bearerKey(get("/magazzini", null))).toBe("");
+    expect(bearerKey(new Request(BASE, { headers: { authorization: `Basic ${KEY}` } }))).toBe("");
+    expect(bearerKey(new Request(BASE, { headers: { authorization: "Bearer a b" } }))).toBe("");
+  });
+
+  it("la route inoltra la chiave intera al database, mai un hash", async () => {
+    const { deps, calls } = fakeDeps();
+    await handleMagazzini(get("/magazzini"), deps);
+    expect(calls).toEqual([{ fn: "api_v1_magazzini", args: { p_key: KEY } }]);
+  });
+
+  it("senza chiave chiama comunque il database (che risponde 401 e registra il tentativo)", async () => {
+    const { deps, calls } = fakeDeps({ status: 401, body: { error: { code: "chiave_non_valida", message: "x" } } });
+    const r = await handleMagazzini(get("/magazzini", null), deps);
+    expect(calls[0].args.p_key).toBe("");
+    expect(r.status).toBe(401);
+    expect(r.headers.get("www-authenticate")).toMatch(/^Bearer/);
+  });
+});
+
+describe("risposte", () => {
+  it.each([200, 401, 403, 404, 409, 422, 429])("lo stato %i del database diventa lo stato HTTP, con no-store", async (status) => {
+    const body = status === 200 ? { data: [1] } : { error: { code: "c", message: "m" } };
+    const { deps } = fakeDeps({ status, body });
+    const r = await handleArticoli(get("/articoli"), deps);
+    expect(r.status).toBe(status);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual(body);
+    if (status === 429) expect(r.headers.get("retry-after")).toBe("60");
+  });
+
+  it("errore o eccezione del collegamento → 503 senza dettagli; nel log mai la chiave", async () => {
+    const a = fakeDeps(null, { code: "PGRST202" });
+    const r1 = await handleMovimenti(get("/movimenti?after=5"), a.deps);
+    expect(r1.status).toBe(503);
+    expect(JSON.stringify(await r1.json())).not.toMatch(/PGRST|api_v1/);
+    const logs: string[] = [];
+    const r2 = await handleMovimenti(get("/movimenti"), { rpc: async () => { throw new Error(`fallito con ${KEY}`); }, log: (m) => logs.push(m) });
+    expect(r2.status).toBe(503);
+    expect([...a.logs, ...logs].join(" ")).not.toContain(KEY);
+  });
+
+  it("API non configurata (senza URL o chiave pubblica) → 503", async () => {
+    const deps = defaultDeps({});
+    expect(deps.rpc).toBeNull();
+    const r = await handleMagazzini(get("/magazzini"), deps);
+    expect(r.status).toBe(503);
+  });
+});
+
+describe("parametri di query", () => {
+  it("cursori e limiti validi passano al database con il nome atteso", async () => {
+    const { deps, calls } = fakeDeps();
+    await handleMovimenti(get("/movimenti?after=120&limit=50"), deps);
+    await handleArticoli(get("/articoli?after=0D0E0000-0000-4000-8000-000000000001&limit=10"), deps);
+    await handleGiacenze(get("/giacenze?after_seq=7&updated_since=2026-12-16T10:00:00Z"), deps);
+    expect(calls.map((c) => c.args)).toEqual([
+      { p_key: KEY, p_after: 120, p_limit: 50 },
+      { p_key: KEY, p_after: "0d0e0000-0000-4000-8000-000000000001", p_limit: 10 },
+      { p_key: KEY, p_after_seq: 7, p_updated_since: "2026-12-16T10:00:00Z" },
+    ]);
+  });
+
+  it.each(["/movimenti?after=-1", "/movimenti?limit=501", "/movimenti?after=abc", "/articoli?after=1", "/giacenze?updated_since=ieri"])(
+    "%s → 422 senza toccare il database",
+    async (path) => {
+      const { deps, calls } = fakeDeps();
+      const handler = path.startsWith("/articoli") ? handleArticoli : path.startsWith("/giacenze") ? handleGiacenze : handleMovimenti;
+      const r = await handler(get(path), deps);
+      expect(r.status).toBe(422);
+      expect(calls).toHaveLength(0);
+    },
+  );
+});
+
+describe("POST /scarichi", () => {
+  const scarico = { event_id: "ERP-1", product_id: "0d0e0000-0000-4000-8000-000000000001", quantity: 2, site_code: "COMM-1",
+    operator_code: "OP-1", warehouse: "commessa", occurred_at: "2026-12-16T10:30:00+01:00" };
+
+  it("inoltra l'oggetto così com'è (la validazione è nel database)", async () => {
+    const { deps, calls } = fakeDeps({ status: 201, body: { event_id: "ERP-1", duplicate: false } });
+    const r = await handleScarichi(post(JSON.stringify(scarico)), deps);
+    expect(r.status).toBe(201);
+    expect(calls).toEqual([{ fn: "api_v1_scarichi", args: { p_key: KEY, p: scarico } }]);
+  });
+
+  it("giacenza insufficiente: il 422 porta la quantità disponibile", async () => {
+    const body = { error: { code: "giacenza_insufficiente", message: "m", available: 3 } };
+    const { deps } = fakeDeps({ status: 422, body });
+    const r = await handleScarichi(post(JSON.stringify(scarico)), deps);
+    expect(r.status).toBe(422);
+    expect((await r.json()).error.available).toBe(3);
+  });
+
+  it("Content-Type diverso da JSON → 415; corpo troppo grande → 413; JSON non valido o non oggetto → 422; nessuna chiamata", async () => {
+    const { deps, calls } = fakeDeps();
+    expect((await handleScarichi(post(JSON.stringify(scarico), { "content-type": "text/plain" }), deps)).status).toBe(415);
+    expect((await handleScarichi(post(JSON.stringify({ ...scarico, pad: "x".repeat(MAX_BODY_BYTES) })), deps)).status).toBe(413);
+    expect((await handleScarichi(post("{non json"), deps)).status).toBe(422);
+    expect((await handleScarichi(post("[1,2]"), deps)).status).toBe(422);
+    expect((await handleScarichi(post("null"), deps)).status).toBe(422);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("sicurezza del codice", () => {
+  const files = [join("src", "features", "erp-api", "server.ts"), ...readdirSync(join("src", "app", "api", "v1"), { recursive: true })
+    .map(String).filter((f) => f.endsWith(".ts")).map((f) => join("src", "app", "api", "v1", f))];
+
+  it("nessun service_role e nessun segreto non pubblico nelle route dell'API", () => {
+    for (const f of files) {
+      // Solo il codice: i commenti possono citare service_role per dire che non si usa.
+      const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+      expect(src, f).not.toMatch(/service_role|SERVICE_ROLE|SUPABASE_SECRET|createHash|sha256/i);
+    }
+  });
+
+  it("nessuna variabile d'ambiente fa da interruttore delle scritture (vale solo il flag per azienda nel database)", () => {
+    const src = readFileSync(join("src", "features", "erp-api", "server.ts"), "utf8");
+    expect(src).not.toMatch(/ERP_API_WRITES/);
+    expect(src.match(/env\.[A-Z_]+/g)?.sort()).toEqual(["env.NEXT_PUBLIC_SUPABASE_ANON_KEY", "env.NEXT_PUBLIC_SUPABASE_URL"]);
+  });
+
+  it("il proxy lascia passare /api/v1 senza sessione; il resto resta protetto", () => {
+    expect(isErpApiPath("/api/v1/movimenti")).toBe(true);
+    expect(isErpApiPath("/api/v1")).toBe(true);
+    expect(isErpApiPath("/api/v10/x")).toBe(false);
+    expect(isErpApiPath("/api/assistant")).toBe(false);
+    expect(isPublicPath("/api/v1/movimenti")).toBe(false);
+  });
+});
+
+describe("OpenAPI", () => {
+  it("descrive tutti gli endpoint e nessun campo riservato", () => {
+    expect(Object.keys(openApiSpec.paths).sort()).toEqual(["/articoli", "/cantieri", "/giacenze", "/magazzini", "/movimenti", "/scarichi"]);
+    const txt = JSON.stringify(openApiSpec.components.schemas);
+    expect(txt).not.toMatch(/unit_cost|price|iban|budget|contract_value|supplier|hourly_cost|"client"|phone|email/);
+    expect(openApiSpec.components.schemas.Scarico.required).toEqual(["event_id", "product_id", "quantity", "site_code", "operator_code", "warehouse", "occurred_at"]);
+  });
+});

@@ -20,6 +20,11 @@ export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => matches(pathname, p));
 }
 
+/** API per l'ERP: autenticata con chiave API (verificata nel database), non con la sessione. */
+export function isErpApiPath(pathname: string): boolean {
+  return matches(pathname, "/api/v1");
+}
+
 export function isGuestOnlyPath(pathname: string): boolean {
   return GUEST_ONLY_PATHS.some((p) => matches(pathname, p));
 }

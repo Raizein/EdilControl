@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAuthEnabled } from "@/config/env";
-import { DEFAULT_AFTER_LOGIN, isGuestOnlyPath, isPublicPath, loginUrlFor } from "@/lib/auth/paths";
+import { DEFAULT_AFTER_LOGIN, isErpApiPath, isGuestOnlyPath, isPublicPath, loginUrlFor } from "@/lib/auth/paths";
 import { redirectWithSession, updateSession } from "@/lib/supabase/proxy";
 
 /**
@@ -14,6 +14,8 @@ import { redirectWithSession, updateSession } from "@/lib/supabase/proxy";
  * profilo, le Server Action verificano la sessione e i dati sono protetti da RLS.
  */
 export async function proxy(request: NextRequest) {
+  // API per l'ERP: niente sessione né rinvio al login; la chiave API è verificata nel database.
+  if (isErpApiPath(request.nextUrl.pathname)) return NextResponse.next();
   if (!isAuthEnabled) return NextResponse.next();
 
   const { response, userId } = await updateSession(request);

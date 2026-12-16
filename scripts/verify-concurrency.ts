@@ -161,6 +161,7 @@ async function main() {
   const squad = async (code: string, resp: string, qty: number) => {
     const id = await ok(`select public.create_warehouse(${q(JSON.stringify({ name: `Squadra ${code} (concorrenza)`, code, kind: "squadra", responsible_employee_id: resp }))}::jsonb)::text;`, "admin");
     await ok(`do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
+      select pg_advisory_xact_lock(hashtext('mov:${ORG}'));
       select public._post_movement('${ORG}', jsonb_build_object('product_id', p.id::text, 'quantity', ${qty}, 'type', 'affidamento',
         'from_warehouse_id', '${WH_CENTRAL}', 'to_warehouse_id', '${id}', 'employee_id', '${resp}', 'source_type', 'manuale',
         'reason', 'Affidamento di prova', 'operation_key', 'concorrenza:' || gen_random_uuid()::text))
