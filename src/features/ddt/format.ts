@@ -191,10 +191,10 @@ function round3(n: number): number {
 }
 
 /** Righe per pagina della stampa: la prima pagina ha trasporto e firme solo se è anche l'ultima. */
-export const PRINT_ROWS_SINGLE = 14;
-export const PRINT_ROWS_FIRST = 24;
-export const PRINT_ROWS_MIDDLE = 30;
-export const PRINT_ROWS_LAST = 18;
+export const PRINT_ROWS_SINGLE = 19;
+export const PRINT_ROWS_FIRST = 26;
+export const PRINT_ROWS_MIDDLE = 33;
+export const PRINT_ROWS_LAST = 25;
 
 /**
  * Divide le righe in pagine A4. Una pagina sola se ci stanno (righe vuote fino a riempire); altrimenti la prima

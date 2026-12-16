@@ -96,3 +96,15 @@ stanno nella pagina, il DDT continua su altre pagine con intestazione e testata 
 ## Rollback
 `docs/rollback/0025_ddt.sql`: si rifiuta se esiste almeno un DDT, una nota di credito, una serie, un contatore
 `ddt:%`, un logo o dati dell'azienda nelle colonne nuove. Altrimenti torna alla 0023/0024 senza perdite.
+
+## Collaudo su Supabase reale (non verificabile in PGlite/PostgreSQL 16 locale)
+1. Applicare la 0025 dopo la 0024 (`20261217000025_ddt.sql`); `npm run db:types` è già allineato.
+2. Titolare: Impostazioni › Azienda › Modifica, caricare un logo PNG: il file compare in Storage in
+   `documents/{org}/azienda/`; la stampa del DDT lo mostra (URL firmato, 60 s).
+3. Ricevimento di un ordine con numero, data e foto del DDT: file in `documents/{org}/ddt/{anno}/`, foto ridotta
+   (lato lungo 1600 px). «Vedi allegato» apre un URL firmato che scade dopo 60 secondi.
+4. Con un capocantiere: nessuna voce «Documenti di trasporto», nessun DDT letto, `select` su
+   `storage.objects` della cartella `ddt/` vuota; con il titolare di un'altra azienda: nessun allegato visibile.
+5. Reso da un DDT in entrata: operazione `reso_fornitore` in Magazzino, DDT 1 dell'anno, stampa A4 da Chrome,
+   Safari e Firefox con «Salva come PDF» (margini nessuno, scala 100 %), poi su carta.
+6. Annullamento del reso: rettifica in aumento visibile nei movimenti, nota di credito «non dovuta».

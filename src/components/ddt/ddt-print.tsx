@@ -23,34 +23,33 @@ const CSS = `
   font-family: Arial, "Liberation Sans", Helvetica, sans-serif; font-size: 8.5pt; line-height: 1.25; display: flex; flex-direction: column; gap: 3mm;
   margin: 0 auto 6mm; box-shadow: 0 1px 4px rgba(0,0,0,.15); position: relative; overflow: hidden; }
 .ddtp-head { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: stretch; }
-.ddtp-company { border: 0.5pt solid #CBD5E0; background: #F7FAFC; padding: 2.5mm 3mm; display: flex; gap: 3mm; align-items: center; min-height: 30mm; }
+.ddtp-company { border: 0.5pt solid #CBD5E0; background: #F7FAFC; padding: 2.5mm 3mm; display: flex; gap: 3mm; align-items: center; justify-content: space-between; min-height: 36mm; }
 .ddtp-company img { width: 34mm; height: 27mm; object-fit: contain; flex: none; }
 .ddtp-company p { margin: 0; color: #4A5568; font-size: 8pt; }
 .ddtp-company .ddtp-name { color: #1A202C; font-weight: 700; font-size: 9.5pt; margin-bottom: 1mm; }
 .ddtp-title { text-align: right; display: flex; flex-direction: column; justify-content: space-between; }
 .ddtp-title h1 { margin: 0; color: #2B6CB0; font-size: 18pt; font-weight: 700; letter-spacing: .5pt; }
-.ddtp-title .ddtp-sub { margin: 0.5mm 0 2mm; color: #718096; font-size: 7.5pt; font-style: italic; }
+.ddtp-title .ddtp-sub { margin: 0.5mm 0 2mm; color: #718096; font-size: 7.5pt; font-style: italic; line-height: 1.35; }
 .ddtp-numbox { display: grid; grid-template-columns: 1fr 1fr; border: 0.5pt solid #CBD5E0; }
-.ddtp-numbox > div { background: #EBF8FF; padding: 1.5mm 2mm; text-align: center; }
+.ddtp-numbox > div { text-align: center; }
 .ddtp-numbox > div + div { border-left: 0.5pt solid #CBD5E0; }
-.ddtp-numbox .ddtp-lbl { color: #2B6CB0; font-size: 8pt; font-weight: 700; display: block; }
-.ddtp-numbox .ddtp-num { font-size: 14pt; font-weight: 700; color: #1A202C; display: block; }
-.ddtp-numbox .ddtp-date { font-size: 9.5pt; font-weight: 700; color: #1A202C; display: block; padding-top: 1.6mm; }
+.ddtp-numbox .ddtp-lbl { background: #EBF8FF; border-bottom: 0.5pt solid #CBD5E0; color: #2B6CB0; font-size: 8pt; font-weight: 700; display: block; padding: 1.4mm 2mm; }
+.ddtp-numbox .ddtp-num { font-size: 14pt; font-weight: 700; color: #1A202C; display: block; padding: 1.5mm 2mm 2.5mm; }
+.ddtp-numbox .ddtp-date { font-size: 9.5pt; font-weight: 700; color: #1A202C; display: block; padding: 2mm 2mm 3mm; }
 .ddtp-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
 .ddtp-box { border: 0.5pt solid #CBD5E0; background: #F7FAFC; padding: 2mm 3mm; }
 .ddtp-box h2 { margin: 0 0 1.2mm; color: #4A5568; font-size: 8.5pt; font-weight: 700; }
-.ddtp-box p { margin: 0 0 0.6mm; font-size: 8.5pt; color: #2D3748; }
-.ddtp-box .ddtp-k { color: #718096; font-size: 8pt; }
-.ddtp-notes { border: 0.5pt solid #CBD5E0; padding: 2mm 3mm; min-height: 17mm; display: flex; flex-direction: column; justify-content: space-between; }
-.ddtp-notes .ddtp-text { white-space: pre-line; color: #2D3748; font-size: 8.5pt; }
-.ddtp-notes .ddtp-job { color: #4A5568; font-size: 8pt; font-weight: 700; margin-top: 1.5mm; }
+.ddtp-box { min-height: 22mm; }
+.ddtp-box p { margin: 0 0 0.8mm; font-size: 8.5pt; color: #1A202C; font-weight: 700; }
+.ddtp-box .ddtp-k { color: #718096; font-size: 8pt; font-weight: 400; }
+.ddtp-notes { border: 0.5pt solid #CBD5E0; background: #F7FAFC; display: flex; flex-direction: column; }
+.ddtp-notes .ddtp-text { white-space: pre-line; color: #4A5568; font-size: 8pt; font-weight: 700; padding: 2mm 3mm; min-height: 13mm; }
+.ddtp-notes .ddtp-job { color: #4A5568; font-size: 8pt; font-weight: 700; padding: 1.6mm 3mm; border-top: 0.5pt solid #CBD5E0; }
 .ddtp-notes .ddtp-job span { font-weight: 400; color: #2D3748; }
-.ddtp-lines { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.ddtp-lines th { background: #2B6CB0; color: #fff; font-size: 8.5pt; font-weight: 700; padding: 1.4mm 2mm; text-align: left; height: 5.8mm; }
+.ddtp-lines { width: 87.5%; margin: 0 auto; border-collapse: collapse; table-layout: fixed; }
+.ddtp-lines th { background: #2B6CB0; color: #fff; font-size: 8.5pt; font-weight: 700; padding: 1.4mm 2mm; text-align: left; height: 5.8mm; border: 0.5pt solid #CBD5E0; }
 .ddtp-lines th.ddtp-c, .ddtp-lines td.ddtp-c { text-align: center; }
-.ddtp-lines td { border-bottom: 0.5pt solid #CBD5E0; padding: 0 2mm; height: 6.6mm; font-size: 8.5pt; color: #2D3748; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ddtp-lines tr td:first-child, .ddtp-lines tr th:first-child { border-left: 0.5pt solid #CBD5E0; }
-.ddtp-lines tr td:last-child, .ddtp-lines tr th:last-child { border-right: 0.5pt solid #CBD5E0; }
+.ddtp-lines td { border: 0.5pt solid #CBD5E0; padding: 0 2mm; height: 6.6mm; font-size: 8.5pt; color: #1A202C; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ddtp-transport { display: grid; grid-template-columns: 1fr 1fr; border: 0.5pt solid #CBD5E0; }
 .ddtp-transport > div { padding: 1.4mm 3mm; min-height: 10mm; background: #F7FAFC; border-bottom: 0.5pt solid #CBD5E0; }
 .ddtp-transport > div:nth-child(odd) { border-right: 0.5pt solid #CBD5E0; }
@@ -80,10 +79,6 @@ function CompanyBox({ org, logo }: { org: Organization; logo: string | null }) {
   const legal = org.legalAddress?.trim() || [org.address, org.city].filter(Boolean).join(", ");
   return (
     <div className="ddtp-company">
-      {logo && (
-        // eslint-disable-next-line @next/next/no-img-element -- URL firmato a scadenza breve: niente ottimizzazione di Next.
-        <img src={logo} alt="" />
-      )}
       <div>
         {!logo && <p className="ddtp-name">{org.legalName?.trim() || org.name}</p>}
         {legal && <p>Sede Legale: {legal}</p>}
@@ -92,6 +87,10 @@ function CompanyBox({ org, logo }: { org: Organization; logo: string | null }) {
         {org.email && <p>{org.email}</p>}
         {logo && org.vatNumber && <p>P.IVA {org.vatNumber}</p>}
       </div>
+      {logo && (
+        // eslint-disable-next-line @next/next/no-img-element -- URL firmato a scadenza breve: niente ottimizzazione di Next.
+        <img src={logo} alt="" />
+      )}
     </div>
   );
 }
@@ -103,7 +102,7 @@ function Header({ d, org, logo, page, pages }: { d: DdtDocument; org: Organizati
       <div className="ddtp-title">
         <div>
           <h1>D.D.T.</h1>
-          <p className="ddtp-sub">Documento di Trasporto (D.P.R. 14 Agosto 1996, n. 472){pages > 1 ? ` · Pag. ${page} di ${pages}` : ""}</p>
+          <p className="ddtp-sub">Documento di Trasporto<br />(D.P.R. 14 Agosto 1996, n. 472){pages > 1 ? <><br />Pag. {page} di {pages}</> : null}</p>
         </div>
         <div className="ddtp-numbox">
           <div>
