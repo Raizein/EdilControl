@@ -89,6 +89,12 @@ const RPC_FUNCTIONS = [
   "set_ddt_credit_note",
   "ddt_party_suggestions",
   "ddt_field_suggestions",
+  "ddt_operation_defaults",
+  "save_operation_ddt",
+  "issue_operation_ddt",
+  "register_operation_client_ddt",
+  "register_stock_operation_with_ddt",
+  "ddt_site_products",
 ];
 
 function tsType(udt: string): string {

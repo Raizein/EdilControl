@@ -23,6 +23,7 @@ import {
   readMigration,
 } from "./lib/pglite-supabase";
 import { ddtChecks } from "./lib/verify-ddt";
+import { ddtOperazioniChecks } from "./lib/verify-ddt-operazioni";
 import { canConsumeFrom, type ConsumeContext } from "../src/lib/domain/allowed-sources";
 import type { AppRole } from "../src/types/domain";
 
@@ -122,7 +123,7 @@ async function main() {
   }
 
   if (only) {
-    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }) };
+    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); } };
     if (!sections[only]) throw new Error(`EDIL_VERIFY_ONLY: sezione sconosciuta ${only}`);
     await sections[only]({ db, one, as, fails });
     await db.exec("reset role");
@@ -284,6 +285,7 @@ async function main() {
   await ubicazioniLivelliChecks({ db, one, as, fails });
   await anagraficheBChecks({ db, one, as, fails });
   await ddtChecks({ db, one, as, fails, check });
+  await ddtOperazioniChecks({ db, one, as, fails, check });
 
   await db.exec("reset role");
   await db.close();

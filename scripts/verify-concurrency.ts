@@ -496,6 +496,7 @@ async function main() {
   check("assegnazione prima: la disattivazione attende e riceve EC_STATO; nessuna attrezzatura su mezzo disattivato",
     ecode(c19) === "ok" && ecode(d19) === "EC_STATO" && d19.ms >= 900 && (await onInactive()) === 0, `${ecode(c19)} / ${ecode(d19)} (${d19.ms} ms)`);
   await ddtScenarios(hold);
+  await ddtOperazioniScenarios(hold);
 }
 
 // 20–23. DDT (0025): numerazione annuale, resi concorrenti, stessa chiave, ordine dei lock ----------------
@@ -573,6 +574,44 @@ async function ddtScenarios(hold: (sql: string, ms?: number) => string) {
       and proname in ('return_to_supplier', 'cancel_ddt', 'receive_purchase_order_ddt')
       and substring(lower(prosrc) from '\\mbegin\\M\\s+([^;]*);') like 'perform pg_advisory_xact_lock(hashtext(''mov:''%';`));
   check("resi, annullamenti e ricevimenti con DDT prendono `mov:` come prima istruzione (poi `ddt:`)", lockOrder === 3, String(lockOrder));
+}
+
+async function ddtOperazioniScenarios(hold: (sql: string, ms?: number) => string) {
+  const year = Number(await ok("select extract(year from (now() at time zone 'Europe/Rome'))::int;"));
+  const numbers = async () => (await ok(`select string_agg(number::text, ',' order by number) from ddt_documents where organization_id = '${ORG}' and direction = 'uscita' and year = ${year} and number is not null;`)).split(",").filter(Boolean).map(Number);
+  const consecutive = (xs: number[]) => xs.every((x, i) => x === i + 1) && new Set(xs).size === xs.length;
+  const party = { sender_name: "Impresa di prova", sender_address: "Via Prova 1", recipient_name: "Impresa di prova", recipient_address: "Via Prova 1",
+    causale: "Consegna a cantiere/commessa" };
+  const prod = await ok(`select id from products where organization_id = '${ORG}' and sku = 'CEM-001';`);
+  const site = await ok(`select id from sites where organization_id = '${ORG}' and code = 'CNT-001';`);
+  const affida = async () => JSON.parse(await ok(`select public.register_stock_operation(${q(JSON.stringify({ kind: "affidamento", operation_key: randomUUID(),
+    from_warehouse_id: WH_CENTRAL, site_id: site, lines: [{ product_id: prod, quantity: 1 }] }))}::jsonb)::text;`, "admin")).id as string;
+  const save = (op: string, id = randomUUID(), key = randomUUID()) =>
+    `select public.save_operation_ddt(${q(JSON.stringify({ id, operation_id: op, ...party, operation_key: key }))}::jsonb)::text;`;
+
+  console.log("\n24. Due DDT concorrenti per la stessa operazione (id e chiavi diversi)");
+  const op24 = await affida();
+  const runs24 = await Promise.all([psql(hold(save(op24)), "admin"), psql(save(op24), "admin", 300)]);
+  const active24 = Number(await ok(`select count(*) from ddt_documents where operation_id = '${op24}' and status <> 'annullato';`));
+  check("uno crea la bozza, l'altro attende il lock e riceve EC_STATO; un solo DDT attivo",
+    ecode(runs24[0]) === "ok" && ecode(runs24[1]) === "EC_STATO" && active24 === 1, `${ecode(runs24[0])} / ${ecode(runs24[1])} · attivi ${active24}`);
+
+  console.log("\n25. Operazione + DDT emesso insieme a emissioni 0025 e DDT da operazione, da più sessioni");
+  const withDdt = () => `select public.register_stock_operation_with_ddt(${q(JSON.stringify({ operation: { kind: "affidamento", operation_key: randomUUID(),
+    from_warehouse_id: WH_CENTRAL, site_id: site, lines: [{ product_id: prod, quantity: 1 }] }, ddt: party, issue: true, operation_key: randomUUID() }))}::jsonb)::text;`;
+  const ops25 = await Promise.all([affida(), affida()]);
+  const ids25 = await Promise.all(ops25.map(async (op) => JSON.parse(await ok(save(op), "admin")).id as string));
+  const issueOp = (id: string) => `select public.issue_operation_ddt(${q(JSON.stringify({ id, operation_key: randomUUID() }))}::jsonb)::text;`;
+  const mov0 = Number(await ok("select count(*) from stock_movements;"));
+  const runs25 = await Promise.all([psql(hold(withDdt(), 600), "admin"), psql(withDdt(), "admin", 50), psql(issueOp(ids25[0]), "admin", 100), psql(issueOp(ids25[1]), "admin", 150)]);
+  const mov1 = Number(await ok("select count(*) from stock_movements;"));
+  check("tutte riescono senza deadlock; numeri consecutivi; movimenti solo delle 2 nuove operazioni (nessun doppio scarico)",
+    runs25.every((r) => r.code === 0) && consecutive(await numbers()) && mov1 === mov0 + 2 && (await negatives()) === 0,
+    `${runs25.map(ecode).join(" / ")} · movimenti +${mov1 - mov0}`);
+  const lockOrder = Number(await ok(`select count(*) from pg_proc where pronamespace = 'public'::regnamespace
+      and proname = 'register_stock_operation_with_ddt'
+      and substring(lower(prosrc) from '\\mbegin\\M\\s+([^;]*);') like 'perform pg_advisory_xact_lock(hashtext(''mov:''%';`));
+  check("operazione + DDT prende `mov:` come prima istruzione (poi `ddt:`)", lockOrder === 1, String(lockOrder));
 }
 
 main()

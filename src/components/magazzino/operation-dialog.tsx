@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Printer, Trash2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileText, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -26,7 +26,11 @@ import {
 } from "@/features/inventory/operation-lines";
 import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
-import { useActions, useCurrentUser, useDb } from "@/store/hooks";
+import { useActions, useAppState, useCurrentUser, useDb, usePermission } from "@/store/hooks";
+import { useOnline } from "@/hooks/use-online";
+import { GenerateDdtButton, NewOperationDdtSection, clientFields, opDdtErrors, opDdtLines, type OpDdtState } from "@/components/ddt/operation-ddt";
+import { fileErrorMessage, uploadAttachment } from "@/components/ddt/attachment";
+import { CLIENT_RETURN_REASON, operationDdtDefaults, registerOperationWithDdt } from "@/features/ddt/operations";
 import { employeeName } from "@/lib/domain/core";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -110,6 +114,12 @@ export function OperationDialog({
   const [savedNumber, setSavedNumber] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<ID | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const can = usePermission();
+  const { mode } = useAppState();
+  const online = useOnline();
+  const [ddtState, setDdtState] = useState<OpDdtState | null>(null);
+  const [savedDdtId, setSavedDdtId] = useState<ID | null>(null);
+  const [ddtKey, renewDdtKey] = useOperationKey();
   const errorsRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef<HTMLHeadingElement>(null);
 
@@ -156,6 +166,9 @@ export function OperationDialog({
     setSavedNumber(null);
     setSavedId(null);
     setConfirmed(false);
+    setDdtState(null);
+    setSavedDdtId(null);
+    renewDdtKey();
     const source = correction?.values ?? preset?.values;
     if (source) {
       const v = source;
@@ -192,6 +205,7 @@ export function OperationDialog({
   const setKind = (kind: StockOperationKind) => {
     const fresh = emptyHeader(kind);
     setHeader((h) => ({ ...fresh, note: h.note }));
+    setDdtState(null);
     setErrors([]);
   };
 
@@ -221,10 +235,28 @@ export function OperationDialog({
       adjustment: isRect ? header.adjustment : null,
       note: header.note.trim(),
       reason: isRect ? header.reason.trim() : "",
-      documentRef: HAS_DDT.includes(k) ? (header.presetRef ?? supplierDocumentRef(header.ddtNumber, header.ddtDate)) : "",
+      documentRef: HAS_DDT.includes(k)
+        ? k === "carico" && ddtState
+          ? supplierDocumentRef(ddtState.client.number, ddtState.client.date)
+          : (header.presetRef ?? supplierDocumentRef(header.ddtNumber, header.ddtDate))
+        : "",
       lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
     };
   };
+
+  // DDT generato insieme all'operazione: solo titolare, non per le correzioni dalla coda.
+  const ddtInfo = (() => {
+    if (!can("ddt.manage") || correction || !header.kind) return null;
+    const v = values();
+    const info = operationDdtDefaults(
+      db,
+      { kind: v.kind, fromWarehouseId: v.fromWarehouseId, toWarehouseId: v.toWarehouseId, siteId: v.siteId, supplierId: v.supplierId, reason: v.reason,
+        documentRef: v.documentRef, occurredAt: new Date().toISOString(), lines: v.lines.filter((l) => Number.isFinite(l.quantity) && l.quantity > 0) },
+      new Date(),
+    );
+    return info.eligible ? info : null;
+  })();
+  const ddtDisabled = mode === "supabase" && !online ? "Sei offline: il DDT si genera solo con la connessione." : (ddtInfo?.lines.length ?? 0) === 0 ? "Aggiungi prima gli articoli." : null;
 
   const check = (): string[] => {
     const k = header.kind;
@@ -245,6 +277,13 @@ export function OperationDialog({
       const a = availability?.get(l.key);
       if (a?.short && !err) problems.push(`${p.name}: in ${whName(withdrawFrom)} ci sono solo ${formatQty(a.available, p.unit)}.`);
     }
+    if (ddtState && ddtInfo) {
+      const e = opDdtErrors(ddtInfo, ddtState, ddtInfo.direction === "uscita" && ddtState.issueNow);
+      for (const m of Object.values(e)) if (m) problems.push(`DDT: ${m}`);
+    } else if (ddtState && !ddtInfo) {
+      problems.push("DDT: questa operazione non genera un DDT. Togli il DDT o cambia operazione.");
+    }
+    if (ddtState && mode === "supabase" && !online) problems.push("DDT: sei offline, il DDT si genera solo con la connessione.");
     return problems;
   };
 
@@ -254,8 +293,43 @@ export function OperationDialog({
     if (problems.length === 0) setStep("review");
   };
 
+  const confirmWithDdt = async () => {
+    if (pending || !ddtState || !ddtInfo) return;
+    const v = values();
+    const isIn = ddtInfo.direction === "entrata";
+    let path: string | null = null;
+    try {
+      if (isIn) path = await uploadAttachment(mode, db.organization.id, ddtState.client.date, ddtState.client.file);
+    } catch (err) {
+      setErrors([fileErrorMessage(err)]);
+      setStep("edit");
+      return;
+    }
+    const res = await runAsync(
+      registerOperationWithDdt,
+      {
+        values: v, stockOperationKey: opKey,
+        ddt: isIn ? null : { ...ddtState.form, lines: opDdtLines(ddtInfo, ddtState) },
+        client: isIn ? clientFields(ddtState, path) : null,
+        issue: !isIn && ddtState.issueNow,
+        operationKey: ddtKey,
+      },
+      { success: (r) => `${STOCK_OPERATION_KIND[v.kind].label} ${r.operationNumber} registrato con il DDT${r.number ? ` ${r.number}` : ""}` },
+    );
+    if (res.ok) {
+      setSavedNumber(res.value.operationNumber);
+      setSavedDdtId(res.value.id);
+      setSavedId(null);
+      setStep("done");
+    } else {
+      setErrors([res.error]);
+      setStep("edit");
+    }
+  };
+
   const confirm = async () => {
     if (pending) return;
+    if (ddtState) return confirmWithDdt();
     const v = values();
     const label = STOCK_OPERATION_KIND[v.kind].label;
     const res = await runAsync(registerStockOperation, { values: v, operationKey: opKey }, {
@@ -275,6 +349,7 @@ export function OperationDialog({
   };
 
   const kindLabel = header.kind ? STOCK_OPERATION_KIND[header.kind].label : "";
+  const savedOp = savedId ? db.stockOperations.find((o) => o.id === savedId) : undefined;
   const whSelect = (id: string, label: string, list: typeof fromList, value: ID | null, onChange: (v: ID) => void, siteTargets: typeof newSiteTargets = []) => (
     <Field label={label} htmlFor={id} required>
       {(list && list.length > 0) || siteTargets.length > 0 ? (
@@ -312,8 +387,13 @@ export function OperationDialog({
           <div className="space-y-4">
             <InlineNote tone="success" icon={CheckCircle2} title={<span ref={doneRef} tabIndex={-1}>{kindLabel} {savedNumber} registrato</span>}>
               {lines.length} {lines.length === 1 ? "articolo" : "articoli"}. Lo trovi in Magazzino › Movimenti.
+              {savedDdtId && " Il DDT è registrato insieme all'operazione."}
             </InlineNote>
             <DialogFooter>
+              {savedDdtId && (
+                <Button variant="outline" asChild><Link href={`/ddt/${savedDdtId}`}><FileText /> Apri il DDT</Link></Button>
+              )}
+              {savedId && savedOp && <GenerateDdtButton operation={savedOp} size="default" />}
               {savedId && PRINTABLE.includes(header.kind) && (
                 <Button variant="outline" asChild><Link href={`/magazzino/operazioni/${savedId}/stampa`}><Printer /> Stampa foglio</Link></Button>
               )}
@@ -339,6 +419,16 @@ export function OperationDialog({
               {values().documentRef && <div><dt className="text-muted-foreground">Documento</dt><dd className="font-medium">{values().documentRef}</dd></div>}
               {header.reason && header.kind === "rettifica" && <div className="sm:col-span-2"><dt className="text-muted-foreground">Motivo</dt><dd>{header.reason}</dd></div>}
               {header.note && <div className="sm:col-span-2"><dt className="text-muted-foreground">Note</dt><dd>{header.note}</dd></div>}
+              {ddtState && ddtInfo && (
+                <div className="sm:col-span-2">
+                  <dt className="text-muted-foreground">DDT</dt>
+                  <dd className="font-medium">
+                    {ddtInfo.direction === "entrata"
+                      ? `DDT del cliente n. ${ddtState.client.number} · ${ddtState.form.sender.name}`
+                      : `${ddtState.form.causale} → ${ddtState.form.recipient.name} · ${ddtState.issueNow ? "emesso subito" : "in bozza"} (non muove di nuovo il magazzino)`}
+                  </dd>
+                </div>
+              )}
             </dl>
             {header.kind === "affidamento" && (
               <div className="rounded-md border border-amber/40 bg-amber-soft/60 p-3 text-sm">
@@ -417,7 +507,7 @@ export function OperationDialog({
                   <Combobox id="op-sup" value={header.supplierId} onChange={(v) => setHeader((h) => ({ ...h, supplierId: v }))} options={suppliers.map((s) => ({ value: s.id, label: s.name }))} placeholder="Scegli il fornitore" />
                 </Field>
               )}
-              {HAS_DDT.includes(header.kind) && (
+              {HAS_DDT.includes(header.kind) && !(header.kind === "carico" && ddtState) && (
                 <>
                   <Field label={ddtLabels(header.kind).number} htmlFor="op-ddt" hint={header.presetRef ? `Attuale: ${header.presetRef}` : undefined}>
                     <Input id="op-ddt" maxLength={40} value={header.ddtNumber} onChange={(e) => setHeader((h) => ({ ...h, ddtNumber: e.target.value, presetRef: null }))} placeholder="Es. 1234/A" />
@@ -430,6 +520,20 @@ export function OperationDialog({
               {header.kind === "rettifica" && (
                 <Field label="Motivo" htmlFor="op-reason" required className="sm:col-span-2">
                   <Input id="op-reason" maxLength={300} value={header.reason} onChange={(e) => setHeader((h) => ({ ...h, reason: e.target.value }))} placeholder="Es. differenza da inventario fisico" />
+                  {header.adjustment === "diminuzione" && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-pressed={header.reason.startsWith(CLIENT_RETURN_REASON)}
+                        onClick={() => setHeader((h) => ({ ...h, reason: h.reason.startsWith(CLIENT_RETURN_REASON) ? h.reason : `${CLIENT_RETURN_REASON} – ` }))}
+                      >
+                        {CLIENT_RETURN_REASON}
+                      </Button>
+                      <span className="text-xs text-muted-foreground">Motivo rapido: merce restituita al committente (con il DDT di reso).</span>
+                    </div>
+                  )}
                 </Field>
               )}
             </div>
@@ -501,6 +605,8 @@ export function OperationDialog({
               />
               {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
             </fieldset>
+
+            <NewOperationDdtSection info={ddtInfo} value={ddtState} onChange={setDdtState} disabledReason={ddtDisabled} />
 
             <Field label="Note" htmlFor="op-note">
               <Textarea id="op-note" rows={2} maxLength={500} value={header.note} onChange={(e) => setHeader((h) => ({ ...h, note: e.target.value }))} />

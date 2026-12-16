@@ -940,6 +940,52 @@ export type Database = {
           },
         ];
       };
+      ddt_operation_links: {
+        Row: {
+          organization_id: string;
+          ddt_id: string;
+          operation_id: string;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          ddt_id: string;
+          operation_id: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          ddt_id?: string;
+          operation_id?: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ddt_operation_links_ddt_same_org";
+            columns: ["organization_id", "ddt_id"];
+            isOneToOne: false;
+            referencedRelation: "ddt_documents";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_operation_links_op_same_org";
+            columns: ["organization_id", "operation_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_operations";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_operation_links_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ddt_series: {
         Row: {
           organization_id: string;
@@ -4340,9 +4386,17 @@ export type Database = {
         Args: { p_field: string; p_query?: string };
         Returns: { value: string }[];
       };
+      ddt_operation_defaults: {
+        Args: { p_operation: string };
+        Returns: Json;
+      };
       ddt_party_suggestions: {
         Args: { p_role: string; p_query?: string };
         Returns: { name: string; address: string; vat: string; place: string; source: string }[];
+      };
+      ddt_site_products: {
+        Args: { p_site: string; p_query?: string };
+        Returns: { product_id: string; code: string; description: string; unit: string; requested: number; delivered: number }[];
       };
       delete_location: {
         Args: { p: Json };
@@ -4373,6 +4427,10 @@ export type Database = {
         Returns: Json;
       };
       issue_ddt: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      issue_operation_ddt: {
         Args: { p: Json };
         Returns: Json;
       };
@@ -4420,6 +4478,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      register_operation_client_ddt: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       register_stock_count: {
         Args: { p_count: Json };
         Returns: Json;
@@ -4430,6 +4492,10 @@ export type Database = {
       };
       register_stock_operation: {
         Args: { p_operation: Json };
+        Returns: Json;
+      };
+      register_stock_operation_with_ddt: {
+        Args: { p: Json };
         Returns: Json;
       };
       register_work_entry: {
@@ -4481,6 +4547,10 @@ export type Database = {
         Returns: Json;
       };
       save_ddt_draft: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      save_operation_ddt: {
         Args: { p: Json };
         Returns: Json;
       };

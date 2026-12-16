@@ -15,6 +15,7 @@ import { Combobox } from "@/components/shared/combobox";
 import { AccessDenied } from "@/components/shared/misc";
 import { StickyActionBar } from "@/components/shared/sticky-action-bar";
 import { PartyBox, TransportFields, emptyForm } from "./form-fields";
+import { SiteProductsDialog } from "./site-products-dialog";
 import { issueDdt, partiesError, saveDdtDraft, type DdtFormFields } from "@/features/ddt/service";
 import { unitLabel } from "@/features/ddt/format";
 import { useActions, useAppState, useDb, usePermission } from "@/store/hooks";
@@ -154,9 +155,21 @@ export function DdtForm({ draft }: { draft?: DdtDocument }) {
                 </li>
               ))}
             </ul>
-            <Button type="button" variant="outline" onClick={() => setLines((ls) => [...ls, blankLine()])} disabled={lines.length >= 200}>
-              <Plus /> Aggiungi riga
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setLines((ls) => [...ls, blankLine()])} disabled={lines.length >= 200}>
+                <Plus /> Aggiungi riga
+              </Button>
+              {form.siteId ? (
+                <SiteProductsDialog
+                  siteId={form.siteId}
+                  onAdd={(added) =>
+                    setLines((ls) => [...ls.filter((l) => l.description.trim() || l.code.trim() || l.quantity.trim()), ...added.map(toLineDraft)].slice(0, 200))
+                  }
+                />
+              ) : (
+                <p className="self-center text-xs text-muted-foreground">Scegli il cantiere (Rif. commessa) per proporre gli articoli della commessa.</p>
+              )}
+            </div>
           </FormSection>
         </SectionCard>
         <SectionCard contentClassName="grid grid-cols-1 gap-6 p-4 md:p-5">

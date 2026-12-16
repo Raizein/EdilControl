@@ -112,6 +112,16 @@ const CASES: Case[] = [
       values ('${ORG}', 'uscita', 'generico', 'emesso', 'U', 2026, 1, date '2026-12-16', 'Prova',
               'Mittente di prova', 'Via Prova 1', 'Destinatario di prova', 'Via Prova 2', timestamptz '2026-12-16 10:00:00+01');`,
   },
+  {
+    migration: "20261218000026",
+    rollback: "docs/rollback/0026_ddt_operazioni.sql",
+    // Un DDT da operazione (bozza, come superuser): i DDT non si cancellano, il rollback deve rifiutarsi.
+    data: `
+      insert into public.stock_operations (organization_id, number, kind, to_warehouse_id, operation_key)
+      values ('${ORG}', 'MOV-TEST-0026', 'carico', 'de000000-0005-4000-8000-000000000001', 'op:test-0026');
+      insert into public.ddt_documents (organization_id, direction, kind, status, series, operation_id)
+      select '${ORG}', 'uscita', 'operazione', 'bozza', 'U', id from public.stock_operations where operation_key = 'op:test-0026';`,
+  },
 ];
 
 let passed = 0;

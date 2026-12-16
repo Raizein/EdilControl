@@ -83,6 +83,61 @@ end $$;
 `npm run db:verify` esegue questa stessa query (letta da questo file) su un'organizzazione di prova: ultimo = 57
 → primo DDT 58; seconda esecuzione rifiutata; con un DDT già emesso rifiutata.
 
+## DDT dalle operazioni di magazzino (0026)
+Dal modulo «Operazione di magazzino» (sezione «Documento di trasporto», dopo aver scelto gli articoli) e dal
+registro movimenti («Genera DDT» nel gruppo dell'operazione) il DDT nasce con i dati dell'operazione: righe
+(codice, descrizione, unità, quantità), causale, mittente, destinatario, luogo e rif. commessa. Tutto resta
+modificabile; le righe si possono togliere o ridurre, mai superare la quantità dell'operazione.
+
+| Operazione | DDT | Causale proposta | Mittente | Destinatario / luogo |
+|---|---|---|---|---|
+| Reso a fornitore | uscita | Reso a fornitore | azienda | fornitore con P.IVA |
+| Affidamento a magazzino di cantiere | uscita | Consegna a cantiere/commessa | azienda | azienda; luogo = indirizzo del cantiere; rif. commessa = cantiere + committente |
+| Affidamento a furgone/squadra | uscita | Trasferimento a furgone/squadra | azienda | azienda; vettore = mezzo e targa |
+| Trasferimento tra magazzini fissi | uscita | Trasferimento tra magazzini | azienda (luogo: magazzino di origine) | azienda (luogo: magazzino di destinazione) |
+| Rientro, Reso da cantiere | uscita | Rientro da cantiere / Rientro in magazzino | azienda (luogo: cantiere) | azienda |
+| Consumo da furgone/squadra | uscita | Consegna a cantiere/commessa | azienda | come la consegna a cantiere |
+| Carico cliente | entrata | — (DDT del cliente: numero, data, allegato) | cliente | azienda |
+| Rettifica in diminuzione con motivo rapido «Reso al cliente» | uscita | Reso al cliente | azienda | committente |
+
+Non generano DDT: consumo dal magazzino di cantiere (la merce è già lì), rettifiche (salvo il reso al cliente),
+acquisto (DDT del fornitore dal ricevimento ordine), inventario iniziale.
+
+Regole:
+- **Il DDT da operazione non muove il magazzino**: lo scarico o il carico c'è già. Le funzioni della 0026 non
+  chiamano `_post_movement` né `register_stock_operation` su un'operazione esistente.
+- **Un solo DDT attivo per operazione** (bozza o emesso; l'annullato libera l'operazione): indice unico su
+  `ddt_documents.operation_id` e `ddt_operation_links` (oggi uno a uno, pronta per raggruppare più operazioni).
+- **Operazione e DDT insieme** (`register_stock_operation_with_ddt`): reso a fornitore, carico cliente col DDT del
+  cliente e le altre operazioni dal modulo, in una sola transazione (lock `mov:` poi `ddt:`). Se il DDT non è
+  valido non si registra nemmeno l'operazione.
+- **Operazione di un giorno precedente**: all'emissione l'avviso «Il DDT deve accompagnare la merce: generarlo
+  dopo la partenza può non essere regolare» e una conferma esplicita, registrata nell'audit
+  (`dopo_la_partenza`, `conferma_dopo_la_partenza`). Il DDT ha comunque la data di emissione (oggi).
+- **Articoli della commessa**: nel DDT generico, scelto il cantiere, «Articoli della commessa» propone gli
+  articoli richiesti (richieste approvate o consegnate) e consegnati al cantiere; si spuntano righe e quantità.
+- Numerazione ed emissione come sopra (serie U, numero all'emissione). Solo titolare.
+
+### Reso al cliente, nel frattempo
+Finché non esiste un tipo di operazione dedicato: rettifica **in diminuzione** dal magazzino fisso con il motivo
+rapido «Reso al cliente – <committente>», poi «Genera DDT» (causale «Reso al cliente», destinatario il committente,
+righe limitate alle quantità rettificate). Il collegamento DDT↔operazione tiene traccia in entrambe le direzioni:
+quando arriverà il tipo `reso_cliente` queste rettifiche si riconoscono dal motivo e dal DDT collegato, senza
+modificare i movimenti.
+
+### Domande aperte (commercialista e titolare)
+1. Trasferimenti tra proprie sedi, magazzini e furgoni (beni che restano dell'impresa): serve il DDT? Con quale
+   causale? Basta per vincere la presunzione di cessione (DPR 441/1997)?
+2. Consegna in cantiere: destinatario l'impresa (luogo = cantiere) o il committente? Cambia tra posa in opera
+   (appalto) e cessione?
+3. Conto lavorazione: dati e riferimenti tra DDT di uscita e di rientro.
+4. Reso al cliente di materiale del committente: causale e riferimento al DDT del cliente di arrivo.
+5. DDT generato dopo il trasporto (operazione già registrata): è ammesso? Altrimenti va generato sempre dal
+   modulo operazione, prima della partenza.
+6. Serie unica U per tutti i DDT in uscita, compresi i trasferimenti interni.
+7. **Chi emette il DDT alla partenza?** Oggi solo il titolare: capocantiere e operai che caricano il furgone non
+   possono generarlo. Se serve che lo facciano loro, va deciso chi e con quali limiti (pacchetto a parte).
+
 ## Stampa
 `/ddt/[id]/stampa`: A4, «Stampa / Salva come PDF» del browser, nessuna libreria. Riproduce il modello aziendale
 (Arial, blu `#2B6CB0`, margini 10 mm). Logo e dati dell'azienda vengono da Impostazioni › Azienda (il logo
@@ -100,6 +155,8 @@ stanno nella pagina, il DDT continua su altre pagine con intestazione e testata 
 - Valutare se una nota di credito ricevuta debba avere un allegato obbligatorio.
 
 ## Rollback
+`docs/rollback/0026_ddt_operazioni.sql` (DDT dalle operazioni): si rifiuta se esiste un DDT da operazione o del
+cliente; altrimenti toglie funzioni, collegamenti e vincoli della 0026 e torna alla 0025.
 `docs/rollback/0025_ddt.sql`: si rifiuta se esiste almeno un DDT, una nota di credito, una serie, un contatore
 `ddt:%`, un logo o dati dell'azienda nelle colonne nuove. Altrimenti torna alla 0023/0024 senza perdite.
 

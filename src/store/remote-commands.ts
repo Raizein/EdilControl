@@ -53,6 +53,13 @@ import {
   type DdtFormFields,
   type DdtResult,
 } from "@/features/ddt/service";
+import {
+  issueOperationDdt,
+  registerOperationClientDdt,
+  registerOperationWithDdt,
+  saveOperationDdt,
+  type ClientDdtFields,
+} from "@/features/ddt/operations";
 import { deliverRequest } from "@/features/procurement/requests";
 import { assignAndConsume, type AssignConsumeResult } from "@/features/inventory/operations";
 import { regularizeReportReturn } from "@/features/reports/service";
@@ -1204,6 +1211,54 @@ const ddtCredit = ddtCommand<typeof setDdtCreditNote>("ddt.credit", "set_ddt_cre
   ddt_id: v.ddtId, status: v.status, number: v.number.trim(), date: v.date || null, amount: numOrNull(v.amount), note: v.note.trim(), operation_key: v.operationKey,
 }));
 
+// ---------------------------------------------------------------------------
+// DDT dalle operazioni di magazzino (0026): solo online, chiave del modulo.
+// ---------------------------------------------------------------------------
+
+export function operationDdtPayload(v: Parameters<typeof saveOperationDdt>[1]): Record<string, unknown> {
+  return {
+    id: v.id, operation_id: v.operationId, ...ddtFormPayload(v),
+    lines: v.lines.filter((l) => l.quantity > 0).map((l) => ({ product_id: l.productId, quantity: l.quantity })),
+    operation_key: v.operationKey,
+  };
+}
+
+/** Dati del DDT del cliente (carico cliente): mittente = cliente, il destinatario è l'azienda (lo fissa il server). */
+export function clientDdtPayload(c: ClientDdtFields): Record<string, unknown> {
+  return {
+    ddt_number: c.ddtNumber.trim(), ddt_date: c.ddtDate, attachment_path: orNull(c.attachmentPath),
+    sender_name: c.sender.name.trim(), sender_address: c.sender.address.trim(), sender_vat: c.sender.vat.trim(), sender_place: c.sender.place.trim(),
+    site_id: orNull(c.siteId), job_ref: c.jobRef.trim(), notes: c.notes.trim(),
+  };
+}
+
+export function registerWithDdtPayload(v: Parameters<typeof registerOperationWithDdt>[1]): Record<string, unknown> {
+  const ddt = v.client
+    ? clientDdtPayload(v.client)
+    : v.ddt
+      ? { ...ddtFormPayload(v.ddt), lines: v.ddt.lines.filter((l) => l.quantity > 0).map((l) => ({ product_id: l.productId, quantity: l.quantity })) }
+      : {};
+  return { operation: stockOperationPayload(v.values, v.stockOperationKey), ddt, issue: v.issue === true, operation_key: v.operationKey };
+}
+
+const ddtOpDraft = ddtCommand<typeof saveOperationDdt>("ddt.op_draft", "save_operation_ddt", DDT_TABLES, operationDdtPayload);
+const ddtOpIssue = ddtCommand<typeof issueOperationDdt>("ddt.op_issue", "issue_operation_ddt", DDT_TABLES, (v) => ({
+  id: v.id, confirm_late: v.confirmLate === true, operation_key: v.operationKey,
+}));
+const ddtOpClient = ddtCommand<typeof registerOperationClientDdt>("ddt.op_client", "register_operation_client_ddt", DDT_TABLES, (v) => ({
+  operation_id: v.operationId, ...clientDdtPayload(v), operation_key: v.operationKey,
+}));
+const ddtOpRegister: CommandFor<typeof registerOperationWithDdt> = {
+  name: "operations.register_ddt",
+  reload: [...DDT_TABLES, "stock_operations"],
+  async send(w, { input }) {
+    const res = await w.rpc("register_stock_operation_with_ddt", { p: registerWithDdtPayload(input) });
+    const value = ddtValue(res);
+    const number = ((res ?? null) as { operation_number?: string } | null)?.operation_number ?? "";
+    return { value: { ...value, operationNumber: number }, duplicate: value.duplicate };
+  },
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyAction = Action<any, any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1267,6 +1322,10 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [returnToSupplier, ddtReturn],
   [cancelDdt, ddtCancel],
   [setDdtCreditNote, ddtCredit],
+  [saveOperationDdt, ddtOpDraft],
+  [issueOperationDdt, ddtOpIssue],
+  [registerOperationClientDdt, ddtOpClient],
+  [registerOperationWithDdt, ddtOpRegister],
 ]);
 
 export function remoteCommandFor<I, T>(action: Action<I, T>): RemoteCommand<I, T> | null {

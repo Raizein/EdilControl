@@ -10,12 +10,14 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { ALL, FilterBar, FilterSelect, SearchInput } from "@/components/shared/filters";
-import { AccessDenied } from "@/components/shared/misc";
+import { AccessDenied, Mono } from "@/components/shared/misc";
+import { GenerateDdtButton } from "./operation-ddt";
+import { clientLoadsWithoutDdt } from "@/features/ddt/operations";
 import { RegisterIncomingDialog } from "./attachment";
 import {
   DDT_CREDIT_NOTE,
   DDT_IN_STATUS,
-  DDT_KIND,
+  ddtKindLabel,
   DDT_STATUS,
   ddtList,
   deliveriesWithoutDdt,
@@ -38,10 +40,12 @@ export function DdtList() {
   const [status, setStatus] = useState(ALL);
   const [year, setYear] = useState(ALL);
   const [credit, setCredit] = useState(ALL);
+  const [origin, setOrigin] = useState(ALL);
   const [q, setQ] = useState("");
 
   const all = ddtList(db);
   const missing = deliveriesWithoutDdt(db);
+  const missingClient = clientLoadsWithoutDdt(db);
   const years = useMemo(() => [...new Set(all.map((d) => d.year).filter((y): y is number => y !== null))].sort((a, b) => b - a), [all]);
   if (!can("ddt.manage")) return <AccessDenied />;
 
@@ -52,6 +56,8 @@ export function DdtList() {
     if (status !== ALL && d.status !== status) return false;
     if (year !== ALL && String(d.year) !== year) return false;
     if (credit !== ALL && (credit === "nessuna" ? d.creditNote !== null : d.creditNote?.status !== credit)) return false;
+    if (origin === "operazione" && !d.operationId) return false;
+    if (origin === "manuale" && d.operationId) return false;
     if (q.trim()) {
       const hay = normText([formatDdtNumber(d), d.supplierNumber, otherParty(d), supplierName(d.supplierId), d.causale, d.notes].join(" "));
       if (!hay.includes(normText(q))) return false;
@@ -66,7 +72,7 @@ export function DdtList() {
       cell: (d) => <span className="font-medium tabular">{formatDdtNumber(d)}</span>,
       sortValue: (d) => `${d.docDate ?? "9999"}-${String(d.number ?? 0).padStart(6, "0")}`,
     },
-    { key: "kind", header: "Tipo", cell: (d) => DDT_KIND[d.kind], sortValue: (d) => d.kind },
+    { key: "kind", header: "Tipo", cell: (d) => ddtKindLabel(d), sortValue: (d) => d.kind },
     { key: "party", header: "Mittente / destinatario", cell: (d) => <span className="block max-w-72 truncate">{otherParty(d) || "—"}</span>, sortValue: (d) => otherParty(d) },
     { key: "status", header: "Stato", cell: (d) => <StatusBadge def={statusDef(d)} />, sortValue: (d) => d.status },
     { key: "credit", header: "Nota di credito", cell: (d) => (d.creditNote ? <StatusBadge def={DDT_CREDIT_NOTE[d.creditNote.status]} /> : <span className="text-muted-foreground">—</span>) },
@@ -109,9 +115,31 @@ export function DdtList() {
         </SectionCard>
       )}
 
+      {missingClient.length > 0 && (
+        <SectionCard
+          title={`Carichi cliente senza DDT del cliente (${missingClient.length})`}
+          description="DDT del cliente non registrato: aggiungi numero, data e cliente del documento ricevuto."
+          className="mb-4"
+          contentClassName="p-0"
+        >
+          <ul className="divide-y">
+            {missingClient.slice(0, 10).map((op) => (
+              <li key={op.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:px-5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium"><Mono>{op.number}</Mono></p>
+                  <p className="text-xs text-muted-foreground">Carico del {formatDate(op.occurredAt)}{op.documentRef ? ` · indicato «${op.documentRef}»` : ""}</p>
+                </div>
+                <GenerateDdtButton operation={op} />
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+      )}
+
       <FilterBar
-        activeCount={[direction, status, year, credit].filter((v) => v !== ALL).length}
+        activeCount={[direction, status, year, credit, origin].filter((v) => v !== ALL).length}
         onReset={() => {
+          setOrigin(ALL);
           setDirection(ALL);
           setStatus(ALL);
           setYear(ALL);
@@ -124,6 +152,7 @@ export function DdtList() {
       >
         <FilterSelect label="Direzione" value={direction} onChange={setDirection} allLabel="Entrata e uscita" options={[{ value: "entrata", label: "In entrata (fornitori)" }, { value: "uscita", label: "In uscita (emessi)" }]} />
         <FilterSelect label="Stato" value={status} onChange={setStatus} allLabel="Tutti gli stati" options={[{ value: "bozza", label: "Bozza" }, { value: "emesso", label: "Emesso / registrato" }, { value: "annullato", label: "Annullato" }]} />
+        <FilterSelect label="Origine" value={origin} onChange={setOrigin} allLabel="Tutte le origini" options={[{ value: "operazione", label: "Da operazione di magazzino" }, { value: "manuale", label: "Senza operazione" }]} />
         <FilterSelect label="Anno" value={year} onChange={setYear} allLabel="Tutti gli anni" options={years.map((y) => ({ value: String(y), label: String(y) }))} />
         <FilterSelect
           label="Nota di credito"
@@ -156,7 +185,7 @@ export function DdtList() {
                 <p className="truncate text-sm font-medium tabular">{formatDdtNumber(d)}</p>
                 <StatusBadge def={statusDef(d)} />
               </div>
-              <p className="truncate text-xs text-muted-foreground">{DDT_KIND[d.kind]} · {otherParty(d) || "—"}</p>
+              <p className="truncate text-xs text-muted-foreground">{ddtKindLabel(d)} · {otherParty(d) || "—"}</p>
               {d.creditNote && <StatusBadge className="mt-1.5" def={DDT_CREDIT_NOTE[d.creditNote.status]} />}
             </div>
           )}

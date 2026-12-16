@@ -133,7 +133,7 @@ function cleanParty(p: DdtParty, who: "Mittente" | "Destinatario"): DdtParty {
   };
 }
 
-function cleanFields(db: DemoDatabase, f: DdtFormFields): DdtFormFields {
+export function cleanFields(db: DemoDatabase, f: DdtFormFields): DdtFormFields {
   if (f.siteId && !db.sites.some((s) => s.id === f.siteId && !s.deletedAt)) throw new DomainError("Cantiere non valido: scegline uno dall'elenco.");
   if (f.packages !== null && (!Number.isInteger(f.packages) || f.packages < 0 || f.packages > 99999)) {
     throw new DomainError("Numero totale colli: inserisci un numero intero.");
@@ -172,33 +172,33 @@ function requireParties(f: Pick<DdtFormFields, "sender" | "recipient">) {
 }
 
 /** Idempotenza della demo: stessa chiave e stesso contenuto = stesso risultato; contenuto diverso = errore. */
-function replay(db: DemoDatabase, key: string, kind: string, hash: string): ID | null {
+export function ddtReplay(db: DemoDatabase, key: string, kind: string, hash: string): ID | null {
   const r = db.ddtOperations?.[key];
   if (!r) return null;
   if (r.kind !== kind || r.hash !== hash) throw new DomainError("Questa operazione risulta già registrata con dati diversi: nulla è stato modificato.");
   return r.id;
 }
-function record(db: DemoDatabase, key: string, kind: string, hash: string, id: ID): DemoDatabase {
+export function ddtRecord(db: DemoDatabase, key: string, kind: string, hash: string, id: ID): DemoDatabase {
   return { ...db, ddtOperations: { ...(db.ddtOperations ?? {}), [key]: { kind, hash, id } } };
 }
-function hashOf(input: object): string {
+export function ddtHash(input: object): string {
   const { operationKey: _k, ...rest } = input as Record<string, unknown>;
   void _k;
   return JSON.stringify(rest);
 }
 
-function result(db: DemoDatabase, id: ID, duplicate: boolean): DdtResult {
+export function ddtResult(db: DemoDatabase, id: ID, duplicate: boolean): DdtResult {
   const d = ddtList(db).find((x) => x.id === id);
   return { id, number: d?.number ?? null, year: d?.year ?? null, docDate: d?.docDate ?? null, duplicate };
 }
 
-function put(db: DemoDatabase, doc: DdtDocument): DemoDatabase {
+export function ddtPut(db: DemoDatabase, doc: DdtDocument): DemoDatabase {
   const list = ddtList(db);
   return { ...db, ddtDocuments: list.some((d) => d.id === doc.id) ? list.map((d) => (d.id === doc.id ? doc : d)) : [doc, ...list] };
 }
 
 /** Numero all'emissione: contatore per serie e anno di Roma. Restituisce lo stato col contatore incrementato. */
-function takeNumber(db: DemoDatabase, now: Date, series = DDT_SERIES): [DemoDatabase, { year: number; number: number; date: string }] {
+export function takeDdtNumber(db: DemoDatabase, now: Date, series = DDT_SERIES): [DemoDatabase, { year: number; number: number; date: string }] {
   const date = romeDate(now);
   const year = Number(date.slice(0, 4));
   const key = `ddt:${series}:${year}`;
@@ -206,7 +206,7 @@ function takeNumber(db: DemoDatabase, now: Date, series = DDT_SERIES): [DemoData
   return [{ ...db, counters: { ...db.counters, [key]: number } }, { year, number, date }];
 }
 
-function baseDoc(ctx: ActionContext, id: ID): Omit<DdtDocument, "direction" | "kind" | "status" | "sender" | "recipient"> {
+export function newDdtBase(ctx: ActionContext, id: ID): Omit<DdtDocument, "direction" | "kind" | "status" | "sender" | "recipient"> {
   const now = iso(ctx.now);
   return {
     id, series: DDT_SERIES, year: null, number: null, supplierNumber: "", docDate: null, causale: "", returnReason: null, returnReasonText: "",
@@ -258,14 +258,14 @@ function createIncoming(db: DemoDatabase, ctx: ActionContext, deliveryId: ID, nu
   if (lines.length === 0) throw new DomainError("Il ricevimento non ha righe.");
   const id = ctx.newId();
   const doc: DdtDocument = {
-    ...baseDoc(ctx, id),
+    ...newDdtBase(ctx, id),
     direction: "entrata", kind: "entrata", status: "emesso", year, supplierNumber: n, docDate: date,
     sender: { name: supplier?.name ?? "", address: [supplier?.address, supplier?.city].map((x) => x?.trim()).filter(Boolean).join(", "), vat: taxIdFrom(supplier?.vatNumber), place: "" },
     recipient: co,
     supplierId: order.supplierId, purchaseOrderId: order.id, deliveryId, warehouseId: delivery.warehouseId, attachmentPath: attachment,
     lines, issuedAt: iso(ctx.now), issuedBy: ctx.user.id,
   };
-  return [put(db, doc), id];
+  return [ddtPut(db, doc), id];
 }
 
 // ---------------------------------------------------------------------------
@@ -276,8 +276,8 @@ function createIncoming(db: DemoDatabase, ctx: ActionContext, deliveryId: ID, nu
 export const updateCompanyProfile: Action<CompanyProfileInput, { duplicate: boolean }> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "settings.manage");
-    const hash = hashOf(input);
-    if (replay(db, input.operationKey, "company_profile", hash)) return ok(db, { duplicate: true as boolean }, { duplicate: true });
+    const hash = ddtHash(input);
+    if (ddtReplay(db, input.operationKey, "company_profile", hash)) return ok(db, { duplicate: true as boolean }, { duplicate: true });
     const legalName = text(input.legalName, "Ragione sociale", 150);
     if (!legalName) throw new DomainError("Ragione sociale: campo obbligatorio.");
     const email = text(input.email, "E-mail", 120);
@@ -299,7 +299,7 @@ export const updateCompanyProfile: Action<CompanyProfileInput, { duplicate: bool
         logoPath: input.logoPath || null,
       },
     };
-    next = record(next, input.operationKey, "company_profile", hash, db.organization.id);
+    next = ddtRecord(next, input.operationKey, "company_profile", hash, db.organization.id);
     next = addAudit(next, ctx, { action: "azienda.dati", entityType: "organization", entityId: db.organization.id, summary: "Dati dell'azienda aggiornati" });
     return ok(next, { duplicate: false });
   });
@@ -308,9 +308,9 @@ export const updateCompanyProfile: Action<CompanyProfileInput, { duplicate: bool
 export const receiveOrderWithDdt: Action<ReceiveWithDdtInput, DdtResult & { movements: number }> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_receive", hash);
-    if (prev) return ok(db, { ...result(db, prev, true), movements: 0 }, { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_receive", hash);
+    if (prev) return ok(db, { ...ddtResult(db, prev, true), movements: 0 }, { duplicate: true });
     if (!input.ddtNumber.trim()) throw new DomainError("Indica il numero del DDT del fornitore.");
     checkSupplierDate(input.ddtDate, ctx.now);
     const attachment = checkAttachment(db, input.attachmentPath);
@@ -319,49 +319,49 @@ export const receiveOrderWithDdt: Action<ReceiveWithDdtInput, DdtResult & { move
     if (received.value.duplicate) throw new DomainError("Ricevimento già registrato senza DDT: registra il DDT dall'elenco «DDT non registrato».");
     // Nella demo l'id del ricevimento è la chiave del modulo.
     const [withDdt, id] = createIncoming(received.db, ctx, input.operationKey, input.ddtNumber, input.ddtDate, attachment);
-    let next = record(withDdt, input.operationKey, "ddt_receive", hash, id);
+    let next = ddtRecord(withDdt, input.operationKey, "ddt_receive", hash, id);
     next = addAudit(next, ctx, { action: "ddt.registrato", entityType: "ddt", entityId: id, summary: `DDT del fornitore n. ${input.ddtNumber.trim()} del ${formatDocDate(input.ddtDate)} registrato con il ricevimento` });
-    return ok(next, { ...result(next, id, false), movements: received.value.movements });
+    return ok(next, { ...ddtResult(next, id, false), movements: received.value.movements });
   });
 
 /** DDT del fornitore per un ricevimento già registrato («DDT non registrato»). */
 export const registerIncomingDdt: Action<RegisterIncomingInput, DdtResult> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_incoming", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_incoming", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const [withDdt, id] = createIncoming(db, ctx, input.deliveryId, input.ddtNumber, input.ddtDate, checkAttachment(db, input.attachmentPath));
-    let next = record(withDdt, input.operationKey, "ddt_incoming", hash, id);
+    let next = ddtRecord(withDdt, input.operationKey, "ddt_incoming", hash, id);
     next = addAudit(next, ctx, { action: "ddt.registrato", entityType: "ddt", entityId: id, summary: `DDT del fornitore n. ${input.ddtNumber.trim()} registrato per un ricevimento esistente` });
-    return ok(next, result(next, id, false));
+    return ok(next, ddtResult(next, id, false));
   });
 
 /** Allegato del DDT del fornitore aggiunto dopo (una volta sola). */
 export const setDdtAttachment: Action<{ id: ID; attachmentPath: string; operationKey: string }, DdtResult> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_attachment", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_attachment", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const d = findOrThrow(ddtList(db), input.id, "DDT");
     if (d.direction !== "entrata" || d.status !== "emesso") throw new DomainError("L'allegato si aggiunge solo al DDT del fornitore registrato.");
     if (d.attachmentPath) throw new DomainError("Il DDT ha già un allegato.");
     const path = checkAttachment(db, input.attachmentPath);
     if (!path) throw new DomainError("Scegli il file da allegare.");
-    let next = put(db, { ...d, attachmentPath: path, updatedAt: iso(ctx.now) });
-    next = record(next, input.operationKey, "ddt_attachment", hash, d.id);
+    let next = ddtPut(db, { ...d, attachmentPath: path, updatedAt: iso(ctx.now) });
+    next = ddtRecord(next, input.operationKey, "ddt_attachment", hash, d.id);
     next = addAudit(next, ctx, { action: "ddt.allegato", entityType: "ddt", entityId: d.id, summary: `Allegato aggiunto al DDT del fornitore n. ${d.supplierNumber}` });
-    return ok(next, result(next, d.id, false));
+    return ok(next, ddtResult(next, d.id, false));
   });
 
 /** Bozza di DDT in uscita generico (si modifica finché non viene emessa). */
 export const saveDdtDraft: Action<SaveDraftInput, DdtResult> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_draft", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_draft", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const f = cleanFields(db, input);
     if (input.lines.length > 200) throw new DomainError("Al massimo 200 righe per DDT.");
     const lines: DdtDraftLine[] = input.lines.map((l, i) => {
@@ -380,24 +380,24 @@ export const saveDdtDraft: Action<SaveDraftInput, DdtResult> = (db, input, ctx) 
     const existing = ddtList(db).find((d) => d.id === input.id);
     if (existing && (existing.status !== "bozza" || existing.kind !== "generico")) throw new DomainError("Il DDT è già emesso o annullato: non si modifica.");
     const doc: DdtDocument = {
-      ...(existing ?? { ...baseDoc(ctx, input.id), direction: "uscita" as const, kind: "generico" as const, status: "bozza" as const }),
+      ...(existing ?? { ...newDdtBase(ctx, input.id), direction: "uscita" as const, kind: "generico" as const, status: "bozza" as const }),
       ...f,
       draftLines: lines,
       updatedAt: iso(ctx.now),
     };
-    let next = put(db, doc);
-    next = record(next, input.operationKey, "ddt_draft", hash, input.id);
+    let next = ddtPut(db, doc);
+    next = ddtRecord(next, input.operationKey, "ddt_draft", hash, input.id);
     next = addAudit(next, ctx, { action: "ddt.bozza", entityType: "ddt", entityId: input.id, summary: "Bozza di DDT salvata" });
-    return ok(next, result(next, input.id, false));
+    return ok(next, ddtResult(next, input.id, false));
   });
 
 /** Emissione di una bozza generica: numero, data, testi definitivi. Non modifica il magazzino (conferma esplicita). */
 export const issueDdt: Action<{ id: ID; confirmNoStock: boolean; operationKey: string }, DdtResult> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_issue", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_issue", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const d = findOrThrow(ddtList(db), input.id, "DDT");
     if (d.status !== "bozza") throw new DomainError("Il DDT è già emesso o annullato.");
     if (d.kind !== "generico") throw new DomainError("Questo DDT si emette dal suo percorso (reso al fornitore).");
@@ -405,21 +405,21 @@ export const issueDdt: Action<{ id: ID; confirmNoStock: boolean; operationKey: s
     requireParties(d);
     if (!d.causale.trim()) throw new DomainError("Indica la causale del trasporto.");
     if (d.draftLines.length === 0) throw new DomainError("Aggiungi almeno una riga.");
-    const [counted, n] = takeNumber(db, ctx.now, d.series);
+    const [counted, n] = takeDdtNumber(db, ctx.now, d.series);
     const lines: DdtLine[] = d.draftLines.map((l, i) => ({ id: ctx.newId(), position: i + 1, ...l, originalLineId: null, deliveryItemId: null }));
-    let next = put(counted, { ...d, status: "emesso", year: n.year, number: n.number, docDate: n.date, issuedAt: iso(ctx.now), issuedBy: ctx.user.id, draftLines: [], lines, updatedAt: iso(ctx.now) });
-    next = record(next, input.operationKey, "ddt_issue", hash, d.id);
+    let next = ddtPut(counted, { ...d, status: "emesso", year: n.year, number: n.number, docDate: n.date, issuedAt: iso(ctx.now), issuedBy: ctx.user.id, draftLines: [], lines, updatedAt: iso(ctx.now) });
+    next = ddtRecord(next, input.operationKey, "ddt_issue", hash, d.id);
     next = addAudit(next, ctx, { action: "ddt.emesso", entityType: "ddt", entityId: d.id, summary: `DDT ${n.number} del ${formatDocDate(n.date)} emesso (non modifica il magazzino)` });
-    return ok(next, result(next, d.id, false));
+    return ok(next, ddtResult(next, d.id, false));
   });
 
 /** Reso al fornitore: scarico della giacenza + DDT in uscita numerato collegato a quello di arrivo. */
 export const returnToSupplier: Action<ReturnInput, DdtResult> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_return", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_return", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const original = findOrThrow(ddtList(db), input.originalDdtId, "DDT di arrivo");
     if (original.direction !== "entrata" || original.status !== "emesso") throw new DomainError("Il reso parte da un DDT del fornitore registrato e non annullato.");
     if (!original.warehouseId || !original.supplierId) throw new DomainError("DDT di arrivo senza magazzino o fornitore.");
@@ -442,7 +442,7 @@ export const returnToSupplier: Action<ReturnInput, DdtResult> = (db, input, ctx)
       return { ol, quantity: l.quantity };
     });
     const id = ctx.newId();
-    const [counted, n] = takeNumber(db, ctx.now);
+    const [counted, n] = takeDdtNumber(db, ctx.now);
     const ref = `DDT ${n.number}/${n.year}`;
     const reasonLabel = input.returnReason === "altro" ? reasonText : input.returnReason.replace("_", " ");
     const byProduct = new Map<ID, number>();
@@ -465,7 +465,7 @@ export const returnToSupplier: Action<ReturnInput, DdtResult> = (db, input, ctx)
       originalLineId: r.ol.id, deliveryItemId: r.ol.deliveryItemId,
     }));
     const doc: DdtDocument = {
-      ...baseDoc(ctx, id), ...f,
+      ...newDdtBase(ctx, id), ...f,
       direction: "uscita", kind: "reso_fornitore", status: "emesso", year: n.year, number: n.number, docDate: n.date,
       returnReason: input.returnReason, returnReasonText: reasonText,
       supplierId: original.supplierId, originalDdtId: original.id, purchaseOrderId: original.purchaseOrderId, deliveryId: original.deliveryId,
@@ -473,22 +473,22 @@ export const returnToSupplier: Action<ReturnInput, DdtResult> = (db, input, ctx)
       creditNote: { status: "attesa", number: "", date: null, amount: null, note: "", updatedAt: iso(ctx.now) },
       issuedAt: iso(ctx.now), issuedBy: ctx.user.id,
     };
-    let next = put(op.db, doc);
-    next = record(next, input.operationKey, "ddt_return", hash, id);
+    let next = ddtPut(op.db, doc);
+    next = ddtRecord(next, input.operationKey, "ddt_return", hash, id);
     next = addAudit(next, ctx, {
       action: "ddt.reso", entityType: "ddt", entityId: id,
       summary: `Reso a fornitore: DDT ${n.number} del ${formatDocDate(n.date)}, riferito al DDT n. ${original.supplierNumber} del ${formatDocDate(original.docDate)}`,
     });
-    return ok(next, result(next, id, false));
+    return ok(next, ddtResult(next, id, false));
   });
 
 /** Annullamento con motivo (mai cancellazione). Reso = merce non partita: rettifica in aumento, nota «non dovuta». */
 export const cancelDdt: Action<{ id: ID; reason: string; operationKey: string }, DdtResult> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_cancel", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_cancel", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const reason = text(input.reason, "Motivo dell'annullamento", 500);
     if (reason.length < 3) throw new DomainError("Scrivi il motivo dell'annullamento.");
     const d = findOrThrow(ddtList(db), input.id, "DDT");
@@ -521,10 +521,10 @@ export const cancelDdt: Action<{ id: ID; reason: string; operationKey: string },
       cancelOperationId = op.value.operationId;
       if (creditNote?.status === "attesa") creditNote = { ...creditNote, status: "non_dovuta", note: `${creditNote.note} Reso annullato: ${reason}`.trim().slice(0, 500), updatedAt: iso(ctx.now) };
     }
-    let next = put(base, { ...d, status: "annullato", cancelReason: reason, cancelOperationId, creditNote, cancelledAt: iso(ctx.now), cancelledBy: ctx.user.id, updatedAt: iso(ctx.now) });
-    next = record(next, input.operationKey, "ddt_cancel", hash, d.id);
+    let next = ddtPut(base, { ...d, status: "annullato", cancelReason: reason, cancelOperationId, creditNote, cancelledAt: iso(ctx.now), cancelledBy: ctx.user.id, updatedAt: iso(ctx.now) });
+    next = ddtRecord(next, input.operationKey, "ddt_cancel", hash, d.id);
     next = addAudit(next, ctx, { action: "ddt.annullato", entityType: "ddt", entityId: d.id, summary: `${d.status === "bozza" ? "Bozza di DDT" : `DDT ${formatDdtRef(d)}`} annullato: ${reason}` });
-    return ok(next, result(next, d.id, false));
+    return ok(next, ddtResult(next, d.id, false));
   });
 
 /** Nota di credito del reso: ricevuta (numero e data) o non dovuta. Poi non cambia più. */
@@ -534,20 +534,20 @@ export const setDdtCreditNote: Action<
 > = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "ddt.manage");
-    const hash = hashOf(input);
-    const prev = replay(db, input.operationKey, "ddt_credit", hash);
-    if (prev) return ok(db, result(db, prev, true), { duplicate: true });
+    const hash = ddtHash(input);
+    const prev = ddtReplay(db, input.operationKey, "ddt_credit", hash);
+    if (prev) return ok(db, ddtResult(db, prev, true), { duplicate: true });
     const d = findOrThrow(ddtList(db), input.ddtId, "DDT");
     if (!d.creditNote) throw new DomainError("Nota di credito non trovata.");
     if (d.creditNote.status !== "attesa") throw new DomainError("Nota di credito già chiusa.");
     if (input.amount !== null && (!Number.isFinite(input.amount) || input.amount < 0)) throw new DomainError("Importo non valido.");
     const number = text(input.number, "Numero della nota di credito", 40);
     if (input.status === "ricevuta" && (!number || !input.date)) throw new DomainError("Nota di credito ricevuta: indica numero e data.");
-    let next = put(db, {
+    let next = ddtPut(db, {
       ...d,
       creditNote: { status: input.status, number, date: input.date || null, amount: input.amount === null ? null : Math.round(input.amount * 100) / 100, note: text(input.note, "Nota", 500), updatedAt: iso(ctx.now) },
     });
-    next = record(next, input.operationKey, "ddt_credit", hash, d.id);
+    next = ddtRecord(next, input.operationKey, "ddt_credit", hash, d.id);
     next = addAudit(next, ctx, { action: "ddt.nota_credito", entityType: "ddt", entityId: d.id, summary: `Nota di credito: ${input.status.replace("_", " ")}` });
-    return ok(next, result(next, d.id, false));
+    return ok(next, ddtResult(next, d.id, false));
   });

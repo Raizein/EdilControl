@@ -1076,7 +1076,7 @@ export type CollectionKey = {
 
 export type DdtDirection = "entrata" | "uscita";
 /** `entrata`: DDT del fornitore; `reso_fornitore`: DDT di reso (scarica la giacenza); `generico`: non modifica il magazzino. */
-export type DdtKind = "entrata" | "reso_fornitore" | "generico";
+export type DdtKind = "entrata" | "reso_fornitore" | "generico" | "operazione";
 export type DdtStatus = "bozza" | "emesso" | "annullato";
 export type DdtReturnReason = "difettoso" | "non_conforme" | "eccedenza" | "altro";
 export type DdtCreditNoteStatus = "attesa" | "ricevuta" | "non_dovuta";

@@ -15,11 +15,13 @@ import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { AddAttachmentDialog, OpenAttachmentButton } from "./attachment";
 import { ReturnDialog } from "./return-dialog";
 import { DdtForm } from "./ddt-form";
+import { OperationDdtDraft } from "./operation-ddt";
 import { jobRefText } from "./form-fields";
 import { statusDef } from "./ddt-list";
-import { DDT_CREDIT_NOTE, DDT_KIND, DDT_RETURN_REASON, ddtList, formatDdtNumber, formatDdtRef, formatDocDate, returnedByLine, TAX_ID_LABEL, unitLabel } from "@/features/ddt/format";
+import { DDT_CREDIT_NOTE, DDT_RETURN_REASON, ddtKindLabel, ddtList, formatDdtNumber, formatDdtRef, formatDocDate, returnedByLine, TAX_ID_LABEL, unitLabel } from "@/features/ddt/format";
 import { cancelDdt, setDdtCreditNote } from "@/features/ddt/service";
 import { userName } from "@/lib/domain/core";
+import { operationLabel } from "@/config/labels";
 import { useActions, useAppState, useDb, usePermission } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
@@ -33,6 +35,7 @@ export function DdtDetail({ id }: { id: string }) {
   const d = ddtList(db).find((x) => x.id === id);
   if (!d) return <NotFoundState what="DDT" gender="m" backHref="/ddt" backLabel="Torna ai DDT" />;
   if (d.status === "bozza" && d.kind === "generico") return <DdtForm key={d.updatedAt} draft={d} />;
+  if (d.status === "bozza" && d.kind === "operazione") return <OperationDdtDraft key={d.updatedAt} d={d} />;
   return <IssuedDdt d={d} />;
 }
 
@@ -51,8 +54,8 @@ function IssuedDdt({ d }: { d: DdtDocument }) {
     <>
       <PageHeader
         back={{ href: "/ddt", label: "DDT" }}
-        eyebrow={DDT_KIND[d.kind]}
-        title={isIn ? `DDT del fornitore n. ${formatDdtNumber(d)}` : `DDT ${formatDdtNumber(d)}`}
+        eyebrow={ddtKindLabel(d)}
+        title={isIn ? `${d.supplierId ? "DDT del fornitore" : "DDT del cliente"} n. ${formatDdtNumber(d)}` : `DDT ${formatDdtNumber(d)}`}
         meta={
           <>
             <StatusBadge def={statusDef(d)} />
@@ -69,7 +72,7 @@ function IssuedDdt({ d }: { d: DdtDocument }) {
             )}
             {isIn && d.attachmentPath && <OpenAttachmentButton path={d.attachmentPath} />}
             {isIn && !d.attachmentPath && d.status === "emesso" && <AddAttachmentDialog ddt={d} />}
-            {isIn && d.status === "emesso" && <ReturnDialog original={d} />}
+            {isIn && d.status === "emesso" && d.supplierId && <ReturnDialog original={d} />}
             {d.status !== "annullato" && <CancelDialog d={d} />}
           </>
         }
@@ -80,6 +83,12 @@ function IssuedDdt({ d }: { d: DdtDocument }) {
           <p className="font-medium text-danger">Annullato il {formatDateTime(d.cancelledAt)} da {userName(db, d.cancelledBy)}</p>
           <p className="text-foreground">Motivo: {d.cancelReason}</p>
           {cancelOp && <p className="text-muted-foreground">Merce rientrata in magazzino con l&apos;operazione <Mono>{cancelOp.number}</Mono> (rettifica registrata).</p>}
+        </div>
+      )}
+
+      {d.kind === "operazione" && op && d.status === "emesso" && (
+        <div className="mb-4 rounded-md border border-info/40 bg-info/5 px-3 py-2.5 text-sm" role="note">
+          Il magazzino è già stato aggiornato dall&apos;operazione <Mono>{op.number}</Mono>: questo DDT non muove merce.
         </div>
       )}
 
@@ -145,7 +154,12 @@ function IssuedDdt({ d }: { d: DdtDocument }) {
                 <Link href={`/acquisti/${order.id}`} className="text-navy underline">{order.number}</Link>
               </InfoItem>
             )}
-            {op && <InfoItem label="Operazione di magazzino">{op.number} (scarico del reso)</InfoItem>}
+            {op && (
+              <InfoItem label="Operazione di magazzino">
+                <Link href={`/magazzino?tab=movimenti&cerca=${encodeURIComponent(op.number)}`} className="text-navy underline">{op.number}</Link>
+                {" "}({d.kind === "reso_fornitore" ? "scarico del reso" : operationLabel(op).toLowerCase()})
+              </InfoItem>
+            )}
             {returns.length > 0 && (
               <InfoItem label="Resi al fornitore">
                 <span className="flex flex-wrap gap-x-3">
