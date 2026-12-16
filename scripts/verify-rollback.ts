@@ -122,6 +122,20 @@ const CASES: Case[] = [
       insert into public.ddt_documents (organization_id, direction, kind, status, series, operation_id)
       select '${ORG}', 'uscita', 'operazione', 'bozza', 'U', id from public.stock_operations where operation_key = 'op:test-0026';`,
   },
+  {
+    migration: "20261219000027",
+    rollback: "docs/rollback/0027_api_erp.sql",
+    // Una chiave API (dati finti): il rollback deve rifiutarsi.
+    data: `
+      insert into public.api_keys (organization_id, name, prefix, key_hash, scopes)
+      values ('${ORG}', 'Prova rollback', 'rollback', sha256(convert_to('ec_rollback_finta', 'UTF8')), '{read}');`,
+  },
+  {
+    migration: "20261219000028",
+    rollback: "docs/rollback/0028_guardia_lock_movimenti.sql",
+    // Solo trigger e funzione: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
+    data: null,
+  },
 ];
 
 let passed = 0;
