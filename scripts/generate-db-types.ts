@@ -66,6 +66,10 @@ const RPC_FUNCTIONS = [
   "link_account",
   "set_profile_role",
   "set_profile_active",
+  "location_delete_preview",
+  "delete_location",
+  "move_location",
+  "import_initial_inventory_v2",
 ];
 
 function tsType(udt: string): string {

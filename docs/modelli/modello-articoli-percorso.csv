@@ -1,0 +1,5 @@
+﻿codice;descrizione;categoria;sottocategoria;unità;scorta minima;costo;codice fornitore;magazzino;percorso ubicazione
+ESE-001;"Valvola a sfera 1/2"" (esempio)";COMPONENTI;VALVOLE;PZ;5;4,50;;;Scaffale 1 > Piano 2 > Posizione C
+ESE-002;Tubo flessibile (esempio);COMPONENTI;TUBI;MT;20;1,20;;;Scaffale 1 > Piano 2 > Posizione C > Cassetto 4
+ESE-003;Raccordo a T (esempio);COMPONENTI;RACCORDI;PZ;10;0,80;;;Scaffale A > Ripiano 1
+ESE-004;Articolo senza categoria (esempio);;;PZ;0;;;;

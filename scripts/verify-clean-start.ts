@@ -1,7 +1,7 @@
 /**
  * Verifica dell'AVVIO PULITO (pacchetto «Partenza»), senza un progetto Supabase: applica TUTTE le migrazioni in ordine
  * su un database vuoto (PGlite), senza seed, e controlla che non resti nessun dato di prova. Poi esegue i file di
- * `supabase/avvio/` con dati finti e prova l'import dell'inventario iniziale (`import_initial_inventory`) sui file CSV
+ * `supabase/avvio/` con dati finti e prova l'import dell'inventario iniziale (`import_initial_inventory_v2`, come l'app dalla 0023) sui file CSV
  * finti di `tests/fixtures/`.
  *
  * Uso:  npm run db:verify:clean
@@ -32,7 +32,7 @@ const AUTH = { titolare: "b0000000-0000-4000-8000-000000000001", capo: "b0000000
 const fix = (n: string) => parseCsv(decodeCsvBytes(readFileSync(join(FIX, n))).text, ";");
 
 /** Funzioni che DEVONO esistere se tutte le migrazioni sono state applicate (la controprova ne salta una). */
-const EXPECTED_FUNCTIONS = ["import_initial_inventory", "register_stock_operation", "save_daily_report_with_work", "register_work_entry", "rename_warehouse", "close_warehouse", "set_product_category_active", "register_assignment", "cancel_assignment", "my_equipment", "create_site", "update_site", "set_site_status", "create_employee", "update_employee", "assign_employee_site", "link_account", "set_profile_role", "set_profile_active"];
+const EXPECTED_FUNCTIONS = ["import_initial_inventory", "import_initial_inventory_v2", "register_stock_operation", "save_daily_report_with_work", "register_work_entry", "rename_warehouse", "close_warehouse", "set_product_category_active", "register_assignment", "cancel_assignment", "my_equipment", "create_site", "update_site", "set_site_status", "create_employee", "update_employee", "assign_employee_site", "link_account", "set_profile_role", "set_profile_active"];
 const DEMO_MARKERS = [/de000000-/i, /\bdemo\b/i, /@[a-z0-9.-]*\.example/i, /fittizi/i];
 
 async function main() {
@@ -176,16 +176,16 @@ async function main() {
   const payload = importPayload(input);
   const counts = async () => (await one<{ p: number; m: number; o: number; l: number; c: number }>(`select (select count(*) from products)::int p, (select count(*) from stock_movements)::int m,
      (select count(*) from stock_operations)::int o, (select count(*) from warehouse_locations)::int l, (select count(*) from product_categories)::int c`))!;
-  const call = (p: unknown) => db.query<{ r: Record<string, unknown> }>("select public.import_initial_inventory($1::jsonb) as r", [JSON.stringify(p)]);
+  const call = (p: unknown) => db.query<{ r: Record<string, unknown> }>("select public.import_initial_inventory_v2($1::jsonb) as r", [JSON.stringify(p)]);
 
   // Tutto o niente: una riga con codice sconosciuto in fondo fa annullare anche gli articoli e le ubicazioni già creati.
   const broken = { ...payload, lines: [...(payload.lines as unknown[]), { sku: "ESE-999", quantity: "1" }] };
-  const brokenErr = await fails("select public.import_initial_inventory($1::jsonb)", [JSON.stringify(broken)]);
+  const brokenErr = await fails("select public.import_initial_inventory_v2($1::jsonb)", [JSON.stringify(broken)]);
   const afterBroken = await counts();
   check("un errore a metà non lascia nulla (articoli, categorie, ubicazioni, movimenti: tutti 0)", brokenErr !== null && Object.values(afterBroken).every((v) => v === 0), `${brokenErr ?? "nessun errore"} · ${JSON.stringify(afterBroken)}`);
-  check("la chiave sbagliata è rifiutata (EC_CHIAVE)", /EC_CHIAVE/.test((await fails("select public.import_initial_inventory($1::jsonb)", [JSON.stringify({ ...payload, operation_key: "import:inventario:x" })])) ?? ""));
+  check("la chiave sbagliata è rifiutata (EC_CHIAVE)", /EC_CHIAVE/.test((await fails("select public.import_initial_inventory_v2($1::jsonb)", [JSON.stringify({ ...payload, operation_key: "import:inventario:x" })])) ?? ""));
   await as("capo");
-  check("il capocantiere non può importare (EC_PERMESSO)", /EC_PERMESSO/.test((await fails("select public.import_initial_inventory($1::jsonb)", [JSON.stringify(payload)])) ?? ""));
+  check("il capocantiere non può importare (EC_PERMESSO)", /EC_PERMESSO/.test((await fails("select public.import_initial_inventory_v2($1::jsonb)", [JSON.stringify(payload)])) ?? ""));
   await as("titolare");
 
   const first = (await call(payload)).rows[0].r;
@@ -199,7 +199,7 @@ async function main() {
   const again = (await call(payload)).rows[0].r;
   check("lo stesso file inviato di nuovo: duplicate=true, nessuna riga in più", again.duplicate === true && JSON.stringify(await counts()) === JSON.stringify(c1));
   const changed = { ...payload, lines: (payload.lines as { sku: string; quantity: string }[]).map((l, i) => (i === 0 ? { ...l, quantity: "241" } : l)) };
-  check("un file con una quantità diversa è rifiutato (EC_STATO: usa una rettifica)", /EC_STATO/.test((await fails("select public.import_initial_inventory($1::jsonb)", [JSON.stringify(changed)])) ?? "") && JSON.stringify(await counts()) === JSON.stringify(c1));
+  check("un file con una quantità diversa è rifiutato (EC_STATO: usa una rettifica)", /EC_STATO/.test((await fails("select public.import_initial_inventory_v2($1::jsonb)", [JSON.stringify(changed)])) ?? "") && JSON.stringify(await counts()) === JSON.stringify(c1));
   const ledger = await one<{ n: number }>("select count(*)::int as n from stock_movements where type = 'carico_iniziale' and reason like 'Inventario iniziale%'");
   check("i movimenti sono «carico iniziale» legati all'operazione", ledger!.n === 4);
   await db.exec("reset role");

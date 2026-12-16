@@ -433,8 +433,8 @@ export interface WarehouseRename {
 }
 
 /**
- * Ubicazione fisica dentro un magazzino (es. «Scaffale A» → «A1»). Al massimo due livelli:
- * una sotto-ubicazione ha come padre un'ubicazione di primo livello dello stesso magazzino.
+ * Ubicazione fisica dentro un magazzino (es. «Scaffale 1» › «Piano 2» › «Posizione C»). Fino a 6 livelli sotto il
+ * magazzino (0023); il padre è un'ubicazione dello stesso magazzino, senza cicli.
  * Il nome è unico tra le ubicazioni con lo stesso padre (senza distinzione tra maiuscole e minuscole).
  */
 export interface WarehouseLocation {
@@ -444,6 +444,8 @@ export interface WarehouseLocation {
   name: string;
   active: boolean;
   createdAt: ISODateTime;
+  /** 0023: ubicazione la cui disattivazione ha spento anche questa (si riattivano insieme). */
+  deactivatedWith?: ID | null;
 }
 
 /**

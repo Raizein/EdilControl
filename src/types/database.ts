@@ -1205,6 +1205,51 @@ export type Database = {
           },
         ];
       };
+      location_requests: {
+        Row: {
+          organization_id: string;
+          operation_key: string;
+          kind: string;
+          content_hash: string;
+          profile_id: string | null;
+          result: Json;
+          created_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          operation_key: string;
+          kind: string;
+          content_hash: string;
+          profile_id?: string | null;
+          result: Json;
+          created_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          operation_key?: string;
+          kind?: string;
+          content_hash?: string;
+          profile_id?: string | null;
+          result?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "location_requests_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "location_requests_profile_id_fkey";
+            columns: ["profile_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       material_request_deliveries: {
         Row: {
           id: string;
@@ -3387,6 +3432,7 @@ export type Database = {
           name: string;
           active: boolean;
           created_at: string;
+          deactivated_with: string | null;
         };
         Insert: {
           id?: string;
@@ -3396,6 +3442,7 @@ export type Database = {
           name: string;
           active?: boolean;
           created_at?: string;
+          deactivated_with?: string | null;
         };
         Update: {
           id?: string;
@@ -3405,6 +3452,7 @@ export type Database = {
           name?: string;
           active?: boolean;
           created_at?: string;
+          deactivated_with?: string | null;
         };
         Relationships: [
           {
@@ -3828,6 +3876,10 @@ export type Database = {
         Args: { p_warehouse: Json };
         Returns: string;
       };
+      delete_location: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       deliver_material_request: {
         Args: { p_request: string; p_warehouse: string; p_lines: Json; p_note: string; p_operation_key: string };
         Returns: number;
@@ -3848,7 +3900,19 @@ export type Database = {
         Args: { p_payload: Json };
         Returns: Json;
       };
+      import_initial_inventory_v2: {
+        Args: { p_payload: Json };
+        Returns: Json;
+      };
       link_account: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      location_delete_preview: {
+        Args: { p_location: string };
+        Returns: Json;
+      };
+      move_location: {
         Args: { p: Json };
         Returns: Json;
       };

@@ -78,6 +78,15 @@ const CASES: Case[] = [
       insert into public.registry_operations (organization_id, operation_key, kind, content_hash)
       values ('${ORG}', 'site:prova-rollback', 'create_site', 'x');`,
   },
+  {
+    migration: "20261216000023",
+    rollback: "docs/rollback/0023_ubicazioni_livelli.sql",
+    // Un'ubicazione al terzo livello: la versione precedente ne ammette due, il rollback deve rifiutarsi.
+    data: `
+      insert into public.warehouse_locations (organization_id, warehouse_id, parent_id, name)
+      select l.organization_id, l.warehouse_id, l.id, 'Terzo livello' from public.warehouse_locations l
+       where l.organization_id = '${ORG}' and l.parent_id is not null limit 1;`,
+  },
 ];
 
 let passed = 0;

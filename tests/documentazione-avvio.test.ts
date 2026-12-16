@@ -1,7 +1,9 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ARTICLE_TEMPLATE_HEADERS, ARTICLE_TEMPLATE_ROWS, INVENTORY_TEMPLATE_HEADERS, INVENTORY_TEMPLATE_ROWS } from "@/features/inventory/import-csv";
+import { ARTICLE_TEMPLATE_HEADERS, ARTICLE_TEMPLATE_ROWS,
+  ARTICLE_PATH_TEMPLATE_HEADERS,
+  ARTICLE_PATH_TEMPLATE_ROWS, INVENTORY_TEMPLATE_HEADERS, INVENTORY_TEMPLATE_ROWS } from "@/features/inventory/import-csv";
 import { toCsv } from "@/lib/utils/csv";
 
 const root = process.cwd();
@@ -17,6 +19,7 @@ describe("documentazione di avvio", () => {
 
   it("i modelli CSV in docs/modelli coincidono con quelli scaricabili dall'app (BOM, `;`, CRLF)", () => {
     expect(read("docs", "modelli", "modello-articoli.csv")).toBe("﻿" + toCsv(ARTICLE_TEMPLATE_HEADERS, ARTICLE_TEMPLATE_ROWS));
+    expect(read("docs", "modelli", "modello-articoli-percorso.csv")).toBe("\ufeff" + toCsv(ARTICLE_PATH_TEMPLATE_HEADERS, ARTICLE_PATH_TEMPLATE_ROWS));
     expect(read("docs", "modelli", "modello-inventario.csv")).toBe("﻿" + toCsv(INVENTORY_TEMPLATE_HEADERS, INVENTORY_TEMPLATE_ROWS));
   });
 
