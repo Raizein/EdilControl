@@ -7,7 +7,6 @@ import { ArrowLeft, ArrowRight, Check, CheckCircle2, Info, Minus, Plus, RefreshC
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Combobox } from "@/components/shared/combobox";
 import { PhotoPicker, type PickedPhoto } from "@/components/shared/photos";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -15,8 +14,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { AccessDenied } from "@/components/shared/misc";
 import { registerWork, updateWorkEntry } from "@/features/worker/service";
-import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
-import { canConsumeFrom } from "@/lib/domain/allowed-sources";
+import { overAvailable, sourceKey, sourceOptions, sourcePlace, type MaterialSource } from "@/lib/domain/allowed-sources";
 import { fitsUnitPrecision, precisionHint, quantityInputProps, unitDecimals } from "@/lib/domain/quantity";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
@@ -43,10 +41,14 @@ const HOUR_CHIPS = [1, 2, 4, 6, 8];
 interface MaterialLine {
   key: string;
   productId: string;
+  /** Magazzino da cui è stato preso (scelto insieme all'articolo). */
+  warehouseId: string;
   quantity: string;
 }
 
 const toNumber = (v: string) => Number(v.replace(",", "."));
+
+const NO_SOURCES = "Nessun materiale affidato su questo cantiere. Chiedi al capocantiere di affidartelo.";
 
 /**
  * "Registra lavoro" dell'operaio: un passo alla volta
@@ -98,18 +100,22 @@ export function WorkWizard() {
   const [progress, setProgress] = useState<number>(editing?.progressAfter ?? preset?.progress ?? 0);
   const [hours, setHours] = useState(editing ? String(editing.hours) : "");
   const [usedMaterials, setUsedMaterials] = useState<boolean | null>(editing ? editing.materials.length > 0 : null);
-  const [lines, setLines] = useState<MaterialLine[]>(() => (editing?.materials ?? []).map((m) => ({ key: uuid(), productId: m.productId, quantity: String(m.quantity) })));
-  // 0018: solo i magazzini ammessi nel contesto «lavoro» (furgone/squadra propri, magazzino del cantiere), come `_consume_allowed`.
+  const [lines, setLines] = useState<MaterialLine[]>(() => (editing?.materials ?? []).map((m) => ({ key: uuid(), productId: m.productId, warehouseId: editing?.warehouseId ?? "", quantity: String(m.quantity) })));
+  // 0018/0022: solo il materiale con giacenza > 0 nei magazzini ammessi nel contesto «lavoro» (furgone/squadra
+  // di cui fai parte, magazzino del cantiere). Demo: calcolato qui; Supabase: `report_material_sources`.
   const activitySiteId = db.activities.find((a) => a.id === activityId)?.siteId ?? null;
-  const pickable = useMemo(
-    () =>
-      activitySiteId
-        ? db.warehouses.filter((w) => canConsumeFrom(db, w.id, { siteId: activitySiteId, context: "lavoro", role: user.role, callerEmployeeId: user.employeeId }))
-        : [],
-    [db, activitySiteId, user.role, user.employeeId],
-  );
-  const [chosenWh, setWarehouseId] = useState(editing?.warehouseId ?? "");
-  const warehouseId = pickable.some((w) => w.id === chosenWh) ? chosenWh : (pickable[0]?.id ?? "");
+  const [sources, setSources] = useState<MaterialSource[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!activitySiteId) return;
+    appStore
+      .materialSources(activitySiteId, null, false, true)
+      .then((r) => live && setSources(r))
+      .catch(() => live && setSources([]));
+    return () => {
+      live = false;
+    };
+  }, [activitySiteId, db.movements, db.stockLevels]);
   const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
     (editing?.photoIds ?? []).flatMap((pid) => {
       const p = db.photos.find((x) => x.id === pid);
@@ -141,11 +147,18 @@ export function WorkWizard() {
     headingRef.current?.focus();
   }, [step, done]);
 
-  const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const activity = choices.find((a) => a.id === activityId) ?? null;
   const site = activity ? db.sites.find((s) => s.id === activity.siteId) ?? null : null;
   const productOf = (id: string) => db.products.find((p) => p.id === id);
-  const filledLines = lines.filter((l) => l.productId);
+  const filledLines = lines.filter((l) => l.productId && l.warehouseId);
+  const qtyLabel = (productId: string, q: number) => {
+    const p = productOf(productId);
+    return p ? formatQty(q, p.unit) : String(q);
+  };
+  const options = useMemo(() => sourceOptions(sources ?? [], db.products, qtyLabel), [sources, db.products]); // eslint-disable-line react-hooks/exhaustive-deps
+  const optionOf = (l: MaterialLine) => options.find((o) => o.value === sourceKey(l.warehouseId, l.productId));
+  const warehouseId = filledLines[0]?.warehouseId ?? "";
+  const noSources = sources !== null && options.length === 0;
 
   if (!can("activities.update")) return <AccessDenied />;
 
@@ -170,7 +183,10 @@ export function WorkWizard() {
         if (usedMaterials === null) return "Rispondi: hai usato materiali del magazzino?";
         if (!usedMaterials) return null;
         if (!filledLines.length) return "Aggiungi almeno un materiale, oppure rispondi «No».";
-        if (!warehouseId) return "Non hai materiale affidato su questo cantiere: chiedi al capocantiere un affidamento al tuo furgone o al magazzino del cantiere.";
+        if (noSources) return NO_SOURCES;
+        if (new Set(filledLines.map((l) => l.warehouseId)).size > 1) {
+          return "Un lavoro usa materiale di un solo furgone o magazzino. Togli le righe dell'altro e registra un secondo lavoro per il materiale preso da lì.";
+        }
         for (const l of filledLines) {
           const p = productOf(l.productId);
           const q = toNumber(l.quantity);
@@ -181,6 +197,14 @@ export function WorkWizard() {
               ? `${p.name} si conta in ${UNIT[p.unit].label.toLowerCase()} interi: scrivi un numero senza virgola.`
               : `${p.name}: scrivi al massimo ${unitDecimals(p.unit) === 1 ? "una cifra" : `${unitDecimals(p.unit)} cifre`} dopo la virgola.`;
           }
+        }
+        const over = overAvailable(filledLines.map((l) => ({ productId: l.productId, warehouseId: l.warehouseId, quantity: toNumber(l.quantity) })), sources ?? []);
+        if (over.length) {
+          const o = over[0];
+          const s = (sources ?? []).find((x) => x.warehouseId === o.warehouseId);
+          return o.available > 0
+            ? `${productOf(o.productId)?.name ?? "Materiale"}: ti sono affidati solo ${qtyLabel(o.productId, o.available)}${s ? ` (${sourcePlace(s)})` : ""}. Riduci la quantità.`
+            : `${productOf(o.productId)?.name ?? "Materiale"} non ti è più affidato qui: toglilo o chiedi al capocantiere.`;
         }
         return null;
       }
@@ -513,17 +537,23 @@ export function WorkWizard() {
                 onClick={() => {
                   setUsedMaterials(true);
                   setError(null);
-                  if (!lines.length) setLines([{ key: uuid(), productId: "", quantity: "" }]);
+                  if (!lines.length) setLines([{ key: uuid(), productId: "", warehouseId: "", quantity: "" }]);
                 }}
               >
                 Sì
               </Button>
             </div>
-            {usedMaterials && (
+            {usedMaterials && sources === null && <p className="mt-4 text-sm text-muted-foreground">Carico il materiale che ti è affidato…</p>}
+            {usedMaterials && noSources && (
+              <p role="status" className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+                {NO_SOURCES}
+              </p>
+            )}
+            {usedMaterials && !noSources && sources !== null && (
               <div className="mt-4 grid grid-cols-1 gap-3">
                 {lines.map((l, i) => {
                   const p = productOf(l.productId);
-                  const available = p ? stockFromIndex(index, p.id, warehouseId) : null;
+                  const opt = optionOf(l);
                   return (
                     <div key={l.key} className="rounded-md border p-3">
                       <div className="flex items-center justify-between gap-2">
@@ -533,20 +563,25 @@ export function WorkWizard() {
                         </Button>
                       </div>
                       <Combobox
-                        value={l.productId || null}
-                        onChange={(v) => setLines(lines.map((x) => (x.key === l.key ? { ...x, productId: v } : x)))}
+                        value={l.productId && l.warehouseId ? sourceKey(l.warehouseId, l.productId) : null}
+                        onChange={(v) => {
+                          const o = options.find((x) => x.value === v);
+                          if (o) setLines(lines.map((x) => (x.key === l.key ? { ...x, productId: o.productId, warehouseId: o.warehouseId } : x)));
+                        }}
                         placeholder="Scegli il materiale, es. cemento"
                         searchPlaceholder="Scrivi il nome o il codice"
                         className="mt-1"
-                        options={db.products
-                          .filter((x) => x.active)
-                          .map((x) => ({ value: x.id, label: x.name, description: `${x.sku} · in magazzino ${formatQty(stockFromIndex(index, x.id, warehouseId), x.unit)}`, keywords: [x.sku] }))}
+                        options={options.map((o) => {
+                          const x = productOf(o.productId);
+                          return { value: o.value, label: x?.name ?? "Articolo", description: `${x?.sku ?? ""} · ${o.detail}`, keywords: x ? [x.sku] : [] };
+                        })}
                       />
                       <div className="mt-2 flex items-center gap-2">
                         <Input
                           type="number"
                           {...quantityInputProps(p?.unit)}
                           min={0}
+                          max={opt?.available}
                           value={l.quantity}
                           onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, quantity: e.target.value } : x)))}
                           placeholder="Quantità"
@@ -558,31 +593,18 @@ export function WorkWizard() {
                           {p && <span className="block text-xs">{precisionHint(p.unit)}</span>}
                         </span>
                       </div>
-                      {p && available !== null && <p className="mt-1.5 text-xs text-muted-foreground">In magazzino ce ne sono {formatQty(available, p.unit)}.</p>}
+                      {p && l.warehouseId && (
+                        <p className="mt-1.5 text-xs text-muted-foreground">
+                          {opt ? `Al massimo ${qtyLabel(p.id, opt.available)}: ${opt.detail}.` : "Non più affidato a te: togli questa riga."}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
-                <Button type="button" variant="outline" onClick={() => setLines([...lines, { key: uuid(), productId: "", quantity: "" }])}>
+                <Button type="button" variant="outline" onClick={() => setLines([...lines, { key: uuid(), productId: "", warehouseId: "", quantity: "" }])}>
                   <Plus /> Aggiungi un altro materiale
                 </Button>
-                {pickable.length === 1 && <p className="text-sm text-muted-foreground">Preso da: {pickable[0].name}</p>}
-                {pickable.length > 1 && (
-                  <div>
-                    <p className="mb-1 text-sm font-medium">Preso da</p>
-                    <Select value={warehouseId} onValueChange={setWarehouseId}>
-                      <SelectTrigger className="w-full" aria-label="Magazzino da cui hai preso il materiale">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {pickable.map((w) => (
-                          <SelectItem key={w.id} value={w.id}>
-                            {w.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
+                <p className="text-xs text-muted-foreground">Un lavoro usa materiale di un solo furgone o magazzino: per un altro furgone registra un secondo lavoro.</p>
               </div>
             )}
           </div>

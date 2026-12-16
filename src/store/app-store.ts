@@ -56,7 +56,7 @@ export const QUICK_REFRESH_MS = 30_000;
 export const FULL_REFRESH_MS = 60_000;
 
 /** Repository remoto (Supabase): lettura completa, aggiornamenti e scritture. */
-import { consumptionScope, materialSources as materialSourcesOf, reportScope, type MaterialSource } from "@/lib/domain/allowed-sources";
+import { consumptionScope, materialSources as materialSourcesOf, reportScope, workScope, type MaterialSource } from "@/lib/domain/allowed-sources";
 
 export interface RemoteRepository {
   load(): Promise<LoadResult>;
@@ -543,12 +543,13 @@ export class AppStore {
    * `report_material_sources`, che già filtra per autorizzazioni (un rapportino non ancora salvato usa il
    * contesto «consumo»: i prestiti compaiono dopo il salvataggio della bozza).
    */
-  async materialSources(siteId: ID, report: Pick<DailyReport, "id" | "siteId" | "authorId" | "workers"> | null, saved: boolean): Promise<MaterialSource[]> {
+  async materialSources(siteId: ID, report: Pick<DailyReport, "id" | "siteId" | "authorId" | "workers"> | null, saved: boolean, work = false): Promise<MaterialSource[]> {
     const { db } = this.state;
     const user = this.currentUser();
     if (!db || !user) return [];
     if (!this.isRemote || !this.remote) {
-      return materialSourcesOf(db, report ? reportScope(user, { ...report, siteId }) : consumptionScope(user, siteId));
+      // `work`: contesto «lavoro» dell'operaio (register_work_entry). Su Supabase decide comunque il server.
+      return materialSourcesOf(db, report ? reportScope(user, { ...report, siteId }) : work ? workScope(user, siteId) : consumptionScope(user, siteId));
     }
     const rows = (await this.remote.writer().rpc("report_material_sources", { p_site: siteId, p_report: report && saved ? report.id : null })) as
       | { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string | null; responsible_employee_id: string | null; responsible_name: string | null; product_id: string; available: number | string }[]

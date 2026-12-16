@@ -210,6 +210,22 @@ Nessuna nuova migrazione, nessuna migrazione modificata. Distinguiamo **dove** �
 
 **Non verificato:** un progetto Supabase reale (migrazioni nel SQL Editor, `01`/`02` con Auth vero, RLS dei tre ruoli, `count exact` e `stock_levels` via PostgREST, versione di PostgreSQL); un server interno vero (cron, posta in uscita, IPv4/IPv6/pooler, versione di `pg_dump`); il ripristino **dentro** un progetto Supabase (da provare su un progetto di prova prima dei dati veri: `docs/primo-giorno.md`); il formato reale del file dell'ERP; lo scarico dello ZIP su un telefono vero. Il controllo delle 26 ore **non** copre il server spento.
 
+## Pacchetto «Materiali affidati nel rapportino» (migrazione 0022, 15 dicembre 2026)
+
+| Controllo | Dove | Esito |
+|---|---|---|
+| `npm run typecheck`, `npm run lint` | locale | 0 errori, 0 avvisi |
+| `npm test` (Vitest) | locale | 462 superati su 462 (+ `materiali-affidati` 9: filtro a giacenza > 0, etichette, quantità massima, furgone altrui escluso) |
+| `npm run db:verify` | PGlite | 497 superati, 0 falliti (sezione «Materiali affidati: giacenza al salvataggio (0022)») |
+| controprova `EDIL_SKIP_MIGRATIONS=20261216000022 npm run db:verify` | PGlite | 3 falliti (i controlli al salvataggio), gli altri verdi |
+| `npm run db:verify:clean` | PGlite, senza seed | 70 superati; con la 0022 saltata 2 falliti |
+| `npm run db:verify:rollback` | PGlite | 28 superati (0022: catalogo identico dopo rollback e riapplicazione; nessun dato, nessun rifiuto) |
+| `npm run db:verify:concurrency` | **PostgreSQL 16 reale** | 30 superati; scenario 15: bozze in parallelo (4+4 su 5 salvate, 6 su 5 → EC_GIACENZA), invii paralleli → un solo scarico, giacenza mai negativa |
+| `npm run build` | locale | riuscita |
+| Chromium 375 px, demo | browser | Giuseppe: stato vuoto senza affidamenti; dopo un affidamento di 3 sacchi al suo furgone vede solo quell'articolo, «affidato a te: 3 sacchi (Furgone FUR-01…)»; 5 bloccati. Capocantiere: stesso elenco, «Già presente in cantiere / non scarica il magazzino», 5 su 3 non salvato con messaggio in schermata; nessuno sbordo |
+
+**Non verificato:** progetto Supabase reale (PostgREST, RLS, dati di Giuseppe), coda offline su telefono vero, rapportino dell'operaio in Supabase (in demo l'operaio non compila rapportini).
+
 ## Pacchetto «Mezzi e attrezzature: assegnazioni» (migrazione 0020, 14 dicembre 2026)
 
 | Controllo | Dove | Esito |

@@ -410,8 +410,22 @@ async function main() {
   check("nessuna giacenza negativa; una riga di audit per ogni numero ASS",
     (await negatives()) === 0 && Number(await ok(`select count(*) from audit_logs where action like 'assegnazione.%' and organization_id = '${ORG}';`)) === nums14.length);
 
-  // 15–16. Anagrafiche (0021) ------------------------------------------------------------------
-  console.log("\n15. Due creazioni concorrenti di cantieri con lo stesso codice (chiavi diverse)");
+  // 15. Giacenza al salvataggio (0022) + invii paralleli ------------------------------------------
+  console.log("\n15. Bozze salvate in parallelo sullo stesso materiale affidato, poi invii paralleli (0022)");
+  const sq15 = await squad("CONC-15", EMP_GIUSEPPE, 5);
+  const [r15a, r15b, r15c] = [randomUUID(), randomUUID(), randomUUID()];
+  const body15 = (id: string, n: number) => `select public.save_daily_report(${q(reportBody(id, [{ id: randomUUID(), wh: sq15, q: n }]))}::jsonb);`;
+  const [s15a, s15b, s15c] = await Promise.all([psql(body15(r15a, 4), "luca"), psql(body15(r15b, 4), "luca"), psql(body15(r15c, 6), "luca")]);
+  check("due bozze da 4 su 5 si salvano (la bozza non prenota); quella da 6 su 5 → EC_GIACENZA",
+    ecode(s15a) === "ok" && ecode(s15b) === "ok" && ecode(s15c) === "EC_GIACENZA", `${ecode(s15a)} / ${ecode(s15b)} / ${ecode(s15c)}`);
+  const [i15a, i15b] = await Promise.all([psql(hold(`select public.submit_daily_report('${r15a}');`), "luca"), psql(`select public.submit_daily_report('${r15b}');`, "luca", 300)]);
+  const sc15 = Number(await ok(`select count(*) from stock_movements where from_warehouse_id = '${sq15}' and type = 'scarico_cantiere';`));
+  check("un solo scarico: il secondo invio attende il lock e riceve EC_GIACENZA; giacenza 1, mai negativa",
+    ecode(i15a) === "ok" && ecode(i15b) === "EC_GIACENZA" && sc15 === 1 && (await stock(sq15)) === 1 && (await negatives()) === 0,
+    `${ecode(i15a)} / ${ecode(i15b)} · ${sc15} scarichi · giacenza ${await stock(sq15)}`);
+
+  // 16–17. Anagrafiche (dopo la 15: il titolare demo può risultare declassato) (0021) ------------------------------------------------------------------
+  console.log("\n16. Due creazioni concorrenti di cantieri con lo stesso codice (chiavi diverse)");
   const site15 = () => `select public.create_site(${q(JSON.stringify({ operation_key: randomUUID(), code: "CONC-21", name: "Concorrenza", client: "Prova",
     address: "Via Prova", city: "Torino", start_date: "2026-05-01", expected_end_date: "2026-06-01" }))}::jsonb)->>'id';`;
   const [a15, b15] = await Promise.all([psql(hold(site15()), "admin"), psql(site15(), "admin", 300)]);
@@ -419,7 +433,7 @@ async function main() {
     ecode(a15) === "ok" && ecode(b15) === "EC_DATI" && b15.ms >= 900 && Number(await ok("select count(*) from sites where code = 'CONC-21';")) === 1,
     `${ecode(a15)} / ${ecode(b15)} (${b15.ms} ms)`);
 
-  console.log("\n16. Ultimo titolare: due titolari si declassano (o disattivano) a vicenda nello stesso momento");
+  console.log("\n17. Ultimo titolare: due titolari si declassano (o disattivano) a vicenda nello stesso momento");
   const admin2Auth = "a0000000-0000-4000-8000-000000000021";
   await ok(`insert into auth.users (id, email) values ('${admin2Auth}', 'secondo.titolare@esempio.invalid');`);
   const emp16 = await ok(`select public.create_employee(${q(JSON.stringify({ operation_key: randomUUID(), first_name: "Secondo", last_name: "Titolare", job_title: "Titolare" }))}::jsonb)->>'id';`, "admin");

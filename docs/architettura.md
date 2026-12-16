@@ -742,3 +742,12 @@ Repository privato. `.env.local` è ignorato; `.env.example` è versionato.
 5. Collaudo RLS sul progetto reale con utenti veri dei tre ruoli; backup e PITR attivi.
 6. Valutazione del titolare su obblighi normativi (privacy, sicurezza nei cantieri):
    l'app non dichiara alcuna conformità o certificazione.
+
+## 6undecies. Materiali affidati: giacenza al salvataggio (0022)
+
+- La 0022 non ridefinisce funzioni. Aggiunge due trigger SECURITY DEFINER, `work_entries_10_stock` e `daily_report_materials_10_stock`, attivi solo per le richieste con un utente (seed e funzioni interne esclusi).
+- Rifiutano con `EC_GIACENZA` un articolo a 0 o una quantità oltre la giacenza del magazzino scelto. Le righe dello stesso articolo e magazzino si sommano; per le righe già scaricate conta solo l'aumento.
+- Rifiutano con `EC_PERMESSO` una riga «Già presente in cantiere» nuova o modificata da un operaio.
+- La bozza non prenota giacenza: il controllo definitivo resta `_post_movement` sotto lock, all'invio.
+- Client: wizard e rapportino scelgono la coppia (articolo, magazzino) solo da `materialSources`, con giacenza > 0 e testo «affidato a te: N (furgone)». La quantità massima è il disponibile (`overAvailable` in `src/lib/domain/allowed-sources.ts`). Un lavoro usa un solo magazzino.
+

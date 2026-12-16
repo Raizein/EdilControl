@@ -1060,7 +1060,68 @@ Prova a mano (utenti di prova, dati inventati):
 **Rollback:** `docs/rollback/0021_anagrafiche_cantieri_personale.sql` (si rifiuta se `registry_operations` ha righe; ricrea
 policy e privilegi di scrittura diretta di prima e `update_site_status` della 0003).
 
-## 17. Migrazione 0023: ubicazioni a più livelli, eliminazione e spostamento
+## 17. Migrazione 0022: materiali affidati nel rapportino e nel lavoro
+
+Prima della 0022 il lavoro dell'operaio (`register_work_entry`, `update_work_entry`) e la bozza del rapportino
+(`save_daily_report`, `save_daily_report_with_work`) accettavano qualsiasi quantità: la giacenza si controllava solo
+all'invio (`submit_daily_report` → `_post_movement` sotto lock → `EC_GIACENZA`). La 0022 non ridefinisce funzioni: aggiunge
+due trigger (`work_entries_10_stock`, `daily_report_materials_10_stock`) che, solo per le richieste di un utente:
+
+- rifiutano con `EC_GIACENZA` un articolo a 0 o una quantità oltre la giacenza del magazzino scelto (somma delle righe dello
+  stesso articolo e magazzino; per le righe già scaricate conta solo l'aumento);
+- rifiutano con `EC_PERMESSO` una riga «Già presente in cantiere» nuova o modificata da un operaio.
+
+Il controllo definitivo resta all'invio: la bozza non prenota la giacenza (due bozze da 4 su 5 si salvano; all'invio la
+seconda riceve `EC_GIACENZA`, `db:verify:concurrency` scenario 15).
+
+### Prova a mano (Preview, database di prova)
+
+1. Come operaio: «Registra lavoro» → Materiali usati → Sì. Compaiono solo gli articoli affidati a te o al magazzino del
+   cantiere, con «affidato a te: N (furgone)». Senza affidamenti: «Nessun materiale affidato su questo cantiere. Chiedi al
+   capocantiere di affidartelo».
+2. Quantità oltre il disponibile → il passo non prosegue. Righe da due furgoni → messaggio «registra un secondo lavoro».
+3. Rapportino come operaio: «Già presente in cantiere» non compare. Come capocantiere compare con «non scarica il magazzino».
+4. Richiesta costruita a mano (SQL Editor, con `request.jwt.claim.sub` dell'operaio) con quantità 2 su un articolo a 0 →
+   `EC_GIACENZA`.
+
+### Rapportini e lavori già registrati con il difetto (sola lettura)
+
+Le righe «affidato» inviate hanno sempre un movimento (l'invio non può andare sotto zero): non esistono scarichi «oltre
+zero». Restano da rivedere, a cura del titolare, le righe senza movimento:
+
+```sql
+-- a) righe «Già presente in cantiere» in rapportini inviati o approvati da un operaio
+select r.id, r.date, s.name as cantiere, pr.full_name as autore, p.name as articolo, m.quantity
+  from daily_report_materials m
+  join daily_reports r on r.id = m.report_id
+  join profiles pr on pr.id = r.author_id
+  join sites s on s.id = r.site_id
+  join products p on p.id = m.product_id
+ where m.source = 'cantiere' and pr.role = 'operaio' and r.status <> 'bozza'
+ order by r.date desc;
+
+-- b) righe «affidato» senza movimento in rapportini non più in bozza (attese: nessuna)
+select r.id, r.date, r.status, p.name as articolo, m.quantity
+  from daily_report_materials m join daily_reports r on r.id = m.report_id join products p on p.id = m.product_id
+ where m.source = 'affidato' and m.movement_id is null and r.status <> 'bozza';
+
+-- c) lavori ancora da importare con materiali oltre la giacenza attuale del loro magazzino
+select w.number, w.status, e.elem->>'product_id' as articolo, (e.elem->>'quantity')::numeric as indicati,
+       coalesce((select sum(case when sm.to_warehouse_id = w.warehouse_id then sm.quantity else -sm.quantity end)
+                   from stock_movements sm where sm.product_id = (e.elem->>'product_id')::uuid
+                    and (sm.to_warehouse_id = w.warehouse_id or sm.from_warehouse_id = w.warehouse_id)), 0) as giacenza
+  from work_entries w cross join lateral jsonb_array_elements(w.materials) as e(elem)
+ where w.report_id is null
+   and (e.elem->>'quantity')::numeric > coalesce((select sum(case when sm.to_warehouse_id = w.warehouse_id then sm.quantity else -sm.quantity end)
+                   from stock_movements sm where sm.product_id = (e.elem->>'product_id')::uuid
+                    and (sm.to_warehouse_id = w.warehouse_id or sm.from_warehouse_id = w.warehouse_id)), 0);
+```
+
+Nessuna correzione automatica: le query servono a fare l'elenco.
+
+Rollback di emergenza: `docs/rollback/0022_materiali_affidati.sql` (toglie solo trigger e funzioni, non perde dati).
+
+## 18. Migrazione 0023: ubicazioni a più livelli, eliminazione e spostamento
 
 File: `supabase/migrations/20261216000023_ubicazioni_livelli.sql` (rollback: `docs/rollback/0023_ubicazioni_livelli.sql`). Va applicata **dopo** 0021 e 0022.
 
