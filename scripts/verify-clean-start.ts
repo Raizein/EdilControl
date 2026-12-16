@@ -5,7 +5,7 @@
  * finti di `tests/fixtures/`.
  *
  * Uso:  npm run db:verify:clean
- * Controprova: EDIL_SKIP_MIGRATIONS=<migrazione> npm run db:verify:clean  (deve fallire; provato con 0020, 0021, 0022).
+ * Controprova: EDIL_SKIP_MIGRATIONS=<migrazione> npm run db:verify:clean  (deve fallire; provato con 0020, 0021, 0022, 0024).
  *
  * Limiti: PGlite non è Supabase (niente Auth, PostgREST, Storage reali). Dati: solo finti.
  */
@@ -141,8 +141,9 @@ async function main() {
 
   // 0021: 01 e 02 scrivono direttamente su profiles/employees ma girano come postgres (SQL Editor): la guardia li lascia passare.
   await db.exec("reset role");
-  check("0021: guardie sulla scrittura diretta presenti e 01/02 eseguiti lo stesso (contesto privilegiato)",
-    Number((await one<{ n: number }>("select count(*)::int n from pg_trigger where tgname like '%\\_00\\_guard\\_direct'"))!.n) === 4
+  // 0024: altre due guardie (suppliers, equipment): sei in tutto.
+  check("0021/0024: guardie sulla scrittura diretta presenti (6) e 01/02 eseguiti lo stesso (contesto privilegiato)",
+    Number((await one<{ n: number }>("select count(*)::int n from pg_trigger where tgname like '%\\_00\\_guard\\_direct'"))!.n) === 6
       && Number((await one<{ n: number }>("select count(*)::int n from profiles where user_id is not null"))!.n) === 3);
   check("nessun trigger su auth.users (Authentication non dipende dalle migrazioni)",
     Number((await one<{ n: number }>("select count(*)::int n from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal"))!.n) === 0);
@@ -163,6 +164,22 @@ async function main() {
   const delAuth = await fails("delete from auth.users where id = $1", [extraAuth]);
   check("auth.users: modifica e cancellazione di un account funzionano (il profilo resta, scollegato)", delAuth === null
     && Number((await one<{ n: number }>("select count(*)::int n from profiles where email = 'nuovo.collega@esempio.invalid' and user_id is null"))!.n) === 1, delAuth ?? "");
+
+  // 0024: fornitori e mezzi su database pulito, solo con le funzioni del titolare.
+  await as("titolare");
+  const supNew = await fails("select public.create_supplier($1::jsonb)", [JSON.stringify({ operation_key: "24000000-0000-4000-8000-000000000001",
+    name: "Fornitore finto", vat_number: "12345678903", iban: "IT60X0542811101000000123456", payment_terms: "Bonifico 30 gg" })]);
+  const eqNew = await fails("select public.create_equipment($1::jsonb)", [JSON.stringify({ operation_key: "24000000-0000-4000-8000-000000000002",
+    code: "fur-01", name: "Furgone finto", category: "veicoli", status: "disponibile", daily_cost: 0 })]);
+  check("0024: su database pulito il titolare crea un fornitore e un mezzo", supNew === null && eqNew === null, `${supNew ?? ""} ${eqNew ?? ""}`);
+  await as("capo");
+  check("0024: il capocantiere non crea fornitori né mezzi e non legge l'IBAN",
+    /EC_PERMESSO/.test((await fails("select public.create_supplier($1::jsonb)", [JSON.stringify({ operation_key: "24000000-0000-4000-8000-000000000003", name: "X" })])) ?? "")
+      && /EC_PERMESSO/.test((await fails("select public.create_equipment($1::jsonb)", [JSON.stringify({ operation_key: "24000000-0000-4000-8000-000000000004", code: "X1", name: "X", category: "utensili" })])) ?? "")
+      && (await fails("select iban from suppliers")) !== null);
+  await as("titolare");
+  check("0024: nemmeno il titolare scrive direttamente su fornitori e mezzi",
+    (await fails("update suppliers set name = name")) !== null && (await fails("update equipment set name = name")) !== null);
 
   console.log("\n4. Import dell'inventario iniziale su database pulito (file CSV finti)");
   await as("titolare");
