@@ -26,8 +26,8 @@ type Case = {
   migration: string;
   rollback: string;
   /** Migrazioni successive da applicare prima del passo 5 (nessuna se vuoto). */
-  /** SQL (superuser) che crea dati non rappresentabili nella versione precedente. */
-  data: string;
+  /** SQL (superuser) che crea dati non rappresentabili nella versione precedente; null se la migrazione non ne crea. */
+  data: string | null;
 };
 
 const ORG = "de000000-0012-4000-8000-000000000001";
@@ -69,6 +69,12 @@ const CASES: Case[] = [
     data: `
       insert into public.equipment_assignment_log (organization_id, number, kind, equipment_id, operation_key, content_hash)
       values ('${ORG}', 'ASS-PROVA-001', 'assegnazione', 'de000000-000b-4000-8000-000000000006', 'ass:prova-rollback', 'x');`,
+  },
+  {
+    migration: "20261216000022",
+    rollback: "docs/rollback/0022_materiali_affidati.sql",
+    // Solo trigger e funzioni: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
+    data: null,
   },
   {
     migration: "20261216000023",
@@ -166,6 +172,10 @@ async function main() {
     const s3 = await snapshot(db);
     const d13 = diff(s1, s3);
     check("migrazione riapplicata dopo il rollback: catalogo identico alla prima applicazione", d13 === "", d13);
+    if (c.data === null) {
+      await db.close();
+      continue;
+    }
     await db.exec(c.data);
     let refused: string | null = null;
     try {

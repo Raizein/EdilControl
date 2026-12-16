@@ -33,7 +33,7 @@ import { deliveredNotDeclaredForLines, directUnloadOverlaps } from "@/features/r
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useActions, useCurrentUser, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
-import type { MaterialSource } from "@/lib/domain/allowed-sources";
+import { overAvailable, sourceKey, sourceOptions, sourcePlace, type MaterialSource } from "@/lib/domain/allowed-sources";
 import { knownEmployee } from "@/lib/domain/people";
 import { MATERIAL_SOURCE, UNIT, WEATHER } from "@/config/labels";
 import { todayISO } from "@/lib/utils/dates";
@@ -132,6 +132,8 @@ export function ReportForm({
     }),
   );
   const [busy, setBusy] = useState(false);
+  // Rifiuto del server (EC_GIACENZA, EC_PERMESSO…) mostrato in schermata, non solo in un avviso che sparisce.
+  const [sendError, setSendError] = useState<string | null>(null);
   const [defaults] = useState(() => correction?.values ?? initialValues(report, initialSite));
   /** Registrazioni degli operai usate per compilare il rapportino (salvate con il rapportino). */
   const [linkedIds, setLinkedIds] = useState<string[]>(() => [...(report?.workEntryIds ?? [])]);
@@ -206,6 +208,39 @@ export function ReportForm({
     };
   }, [siteId, reportId, report?.authorId, me.id, workerKey, db.movements]);
   const sourceWarehouses = [...new Map(sources.map((x) => [x.warehouseId, x])).values()];
+  const isWorker = me.role === "operaio";
+  // Solo articoli con giacenza > 0 nei magazzini ammessi, con «affidato a te: N (furgone)». Mai «in magazzino».
+  const affidatoOptions = useMemo(
+    () => {
+      const opts = sourceOptions(sources, db.products, (pid, q) => {
+        const p = db.products.find((x) => x.id === pid);
+        return p ? formatQty(q, p.unit) : String(q);
+      });
+      return opts.map((o) => {
+        const p = db.products.find((x) => x.id === o.productId);
+        const detail = isWorker ? o.detail : o.detail.replace("affidato a te", "affidato");
+        return { value: o.value, label: p?.name ?? "Articolo", description: `${p?.sku ?? ""} · ${detail}`, keywords: p ? [p.sku] : [] };
+      });
+    },
+    [sources, db.products, isWorker],
+  );
+  /** Righe «affidato» oltre il disponibile (le righe già scaricate contano solo per l'aumento). */
+  const overLines = (mats: ReportInput["materials"]) =>
+    overAvailable(
+      mats.filter((m) => m.source === "affidato").map((m) => ({ productId: m.productId, warehouseId: m.warehouseId ?? null, quantity: Number.isFinite(m.quantity) ? m.quantity : 0 })),
+      sources,
+      (wh, pid) => mats.filter((m) => m.source === "affidato" && m.warehouseId === wh && m.productId === pid).reduce((t, m) => t + (posted.get(m.id)?.net ?? 0), 0),
+    );
+  const overMessage = (mats: ReportInput["materials"]): string | null => {
+    const o = overLines(mats)[0];
+    if (!o) return null;
+    const p = db.products.find((x) => x.id === o.productId);
+    const s = sources.find((x) => x.warehouseId === o.warehouseId);
+    const avail = p ? formatQty(o.available, p.unit) : String(o.available);
+    return o.available > 0
+      ? `${p?.name ?? "Materiale"}: disponibili solo ${avail}${s ? ` (${sourcePlace(s)})` : ""}. Riduci la quantità.`
+      : `${p?.name ?? "Materiale"}: nessuna giacenza affidata${s ? ` in ${sourcePlace(s)}` : ""}. Togli la riga o chiedi al capocantiere un affidamento.`;
+  };
   const availableIn = (wh: string | null | undefined, pid: string | null | undefined) =>
     wh && pid ? (sources.find((x) => x.warehouseId === wh && x.productId === pid)?.available ?? 0) : null;
   const authorEmployee = report ? db.users.find((u) => u.id === report.authorId)?.employeeId ?? null : me.employeeId;
@@ -320,6 +355,7 @@ export function ReportForm({
       { silent: true, operationKey: saveKey },
     );
     if (!res.ok) {
+      setSendError(res.error);
       if (isKeyConflict(res.error)) {
         // Stessa chiave con dati diversi: il salvataggio precedente può essere già arrivato. Nuova chiave e rilettura.
         renewSaveKey();
@@ -350,6 +386,9 @@ export function ReportForm({
 
   const onSaveDraft = handleSubmit(async (values) => {
     if (busy) return;
+    const overMsg = overMessage(values.materials);
+    setSendError(overMsg);
+    if (overMsg) return;
     setBusy(true);
     const saved = await persist(values);
     setBusy(false);
@@ -372,6 +411,9 @@ export function ReportForm({
       return;
     }
     if (busy) return;
+    const overMsg = overMessage(values.materials);
+    setSendError(overMsg);
+    if (overMsg) return;
     setBusy(true);
     const saved = await persist(values);
     if (!saved) {
@@ -384,7 +426,10 @@ export function ReportForm({
       operationKey: submitKey,
     });
     setBusy(false);
-    if (!res.ok) return; // invio non riuscito: il passo del percorso demo resta da completare
+    if (!res.ok) {
+      setSendError(res.error);
+      return; // invio non riuscito: resta in bozza, il motivo resta in schermata; il passo del percorso demo resta da completare
+    }
     renewSubmitKey();
     if (saved.queued || res.queued) {
       // Salvataggio e invio restano in coda, nell'ordine: il rapportino compare «In attesa di invio» nell'elenco.
@@ -549,7 +594,11 @@ export function ReportForm({
       >
         {materials.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessun materiale indicato.</p>}
         {sourceWarehouses.length === 0 && (
-          <InlineNote tone="info">Nessun materiale affidato disponibile per questo cantiere: chiedi al titolare un affidamento (al furgone, alla squadra o al magazzino del cantiere).</InlineNote>
+          <InlineNote tone="info">
+            {isWorker
+              ? "Nessun materiale affidato su questo cantiere. Chiedi al capocantiere di affidartelo."
+              : "Nessun materiale affidato su questo cantiere: serve prima un affidamento (al furgone, alla squadra o al magazzino del cantiere)."}
+          </InlineNote>
         )}
         <ul className="grid grid-cols-1 gap-3">
           {materials.fields.map((f, i) => {
@@ -580,7 +629,23 @@ export function ReportForm({
                       control={control}
                       name={`materials.${i}.productId`}
                       render={({ field }) => (
-                        <Combobox value={field.value || null} onChange={field.onChange} onBlur={field.onBlur} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(rowError(`materials.${i}.productId`))} />
+                        line?.source === "affidato" && !locked ? (
+                          <Combobox
+                            value={field.value && line.warehouseId ? sourceKey(line.warehouseId, field.value) : null}
+                            onChange={(v) => {
+                              const [wh, pid] = v.split(":");
+                              field.onChange(pid);
+                              setValue(`materials.${i}.warehouseId`, wh, { shouldDirty: true });
+                            }}
+                            onBlur={field.onBlur}
+                            options={affidatoOptions}
+                            placeholder={affidatoOptions.length ? "Cerca tra il materiale affidato…" : "Nessun materiale affidato"}
+                            disabled={!affidatoOptions.length}
+                            invalid={Boolean(rowError(`materials.${i}.productId`))}
+                          />
+                        ) : (
+                          <Combobox value={field.value || null} onChange={field.onChange} onBlur={field.onBlur} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(rowError(`materials.${i}.productId`))} />
+                        )
                       )}
                     />
                   </div>
@@ -598,8 +663,8 @@ export function ReportForm({
                     control={control}
                     name={`materials.${i}.source`}
                     render={({ field }) => (
-                      <div className="grid grid-cols-2 gap-1 rounded-md border bg-white p-0.5" role="radiogroup" aria-label="Provenienza">
-                        {(["affidato", "cantiere"] as const).map((src) => (
+                      <div className={cn("col-span-2 grid gap-1 rounded-md border bg-white p-0.5 sm:col-span-1", isWorker && field.value !== "cantiere" ? "grid-cols-1" : "grid-cols-2")} role="radiogroup" aria-label="Provenienza">
+                        {(["affidato", "cantiere"] as const).filter((src) => src === "affidato" || !isWorker || field.value === "cantiere").map((src) => (
                           <button
                             key={src}
                             type="button"
@@ -617,36 +682,33 @@ export function ReportForm({
                             }}
                             className={cn("min-h-9 rounded px-2 py-1.5 text-xs font-medium disabled:opacity-60", field.value === src ? "bg-navy text-white" : "text-muted-foreground hover:bg-muted")}
                           >
-                            {src === "affidato" ? "Affidato" : MATERIAL_SOURCE.cantiere}
+                            {src === "affidato" ? (
+                              "Affidato"
+                            ) : (
+                              <>
+                                {MATERIAL_SOURCE.cantiere}
+                                <span className="block text-[11px] font-normal opacity-80">non scarica il magazzino</span>
+                              </>
+                            )}
                           </button>
                         ))}
                       </div>
                     )}
                   />
                   {line?.source === "affidato" && !locked ? (
-                    <Controller
-                      control={control}
-                      name={`materials.${i}.warehouseId`}
-                      render={({ field }) => (
-                        <Select value={field.value ?? undefined} onValueChange={field.onChange}>
-                          <SelectTrigger className="col-span-2 w-full sm:col-span-1" aria-label="Da dove arriva"><SelectValue placeholder="Furgone, squadra o cantiere" /></SelectTrigger>
-                          <SelectContent>
-                            {sourceWarehouses.map((w) => (
-                              <SelectItem key={w.warehouseId} value={w.warehouseId}>
-                                {w.warehouseName}{w.responsibleName ? ` · ${w.responsibleName}` : ""}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    />
+                    <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">
+                      {(() => {
+                        const w = sources.find((x) => x.warehouseId === line.warehouseId);
+                        return w ? `Da: ${sourcePlace(w)}${w.responsibleName ? ` · ${w.responsibleName}` : ""}` : "Scegli il materiale: la provenienza segue";
+                      })()}
+                    </p>
                   ) : (
                     <p className="col-span-2 self-center text-xs text-muted-foreground sm:col-span-1">
                       {line?.source === "cantiere" ? "Nessun movimento di magazzino" : lockedWh ?? (legacy ? "Magazzino fisso" : "")}
                     </p>
                   )}
                 </div>
-                {!locked && (line?.source === "affidato" || line?.source === "magazzino") && product && (unloadOverlaps.has(line.id) || deliveredOpen.has(line.id)) && (
+                {!locked && !isWorker && (line?.source === "affidato" || line?.source === "magazzino") && product && (unloadOverlaps.has(line.id) || deliveredOpen.has(line.id)) && (
                   <div role="status" className="flex flex-col gap-2 rounded-md border border-l-[3px] border-l-amber bg-white px-3 py-2 text-xs sm:flex-row sm:items-center">
                     <p className="flex min-w-0 flex-1 gap-1.5">
                       <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
@@ -699,7 +761,7 @@ export function ReportForm({
                 {line?.source === "affidato" && product && available !== null && !locked && (
                   <p className={cn("text-xs", over ? "font-medium text-danger" : "text-muted-foreground")}>
                     Disponibile: {formatQty(available, product.unit)}
-                    {over ? " — quantità superiore alla disponibilità: riducila per poter inviare il rapportino." : ""}
+                    {over ? " — quantità superiore alla disponibilità: riducila, altrimenti il rapportino non si salva e non si invia." : ""}
                   </p>
                 )}
                 {locked && product && delta !== 0 && (
@@ -762,10 +824,15 @@ export function ReportForm({
         <Textarea rows={3} {...register("notes")} aria-label="Note" placeholder="Altre informazioni utili per il titolare" />
       </FormSection>
 
+      {sendError && (
+        <p role="alert" className="rounded-md border border-danger/40 bg-danger/5 p-3 text-sm font-medium text-danger">
+          Non registrato: {sendError}
+        </p>
+      )}
       <StickyActionBar className="lg:[&>div]:justify-end">
         <Button type="button" variant="ghost" className="hidden sm:inline-flex" onClick={cancel} disabled={busy}>Annulla</Button>
-        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy || pending}>{busy ? "Invio…" : "Salva bozza"}</Button>
-        <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy || pending}><Send /> {busy ? "Invio…" : "Invia rapportino"}</Button>
+        <Button type="button" variant="outline" size="lg" className="flex-1 lg:flex-none" onClick={onSaveDraft} disabled={busy || pending}>{busy ? "In invio…" : "Salva bozza"}</Button>
+        <Button type="button" size="lg" className="flex-1 lg:flex-none" onClick={onSubmitReport} disabled={busy || pending}><Send /> {busy ? "In invio…" : "Invia rapportino"}</Button>
       </StickyActionBar>
     </form>
   );

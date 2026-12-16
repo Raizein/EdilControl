@@ -40,7 +40,10 @@ SQL Editor → New query → incolla il **contenuto intero** del file → Run. S
 | 18 | `20261210000018_lavori_operai.sql` |
 | 19 | `20261210000019_rinomina_disattiva.sql` |
 | 20 | `20261214000020_assegnazioni.sql` |
-| 21 | `20261216000023_ubicazioni_livelli.sql` |
+| 21 | `20261216000022_materiali_affidati.sql` |
+| 22 | `20261216000023_ubicazioni_livelli.sql` |
+
+La prima colonna è la posizione, non il numero della migrazione. La 0021 (`20261215000021_anagrafiche_cantieri_personale.sql`) è nel ramo `feat/anagrafiche`: quando entra in `main` va inserita prima della 0022 (le righe diventano 21, 22, 23).
 
 Non esistono altri file da incollare. Un test (`tests/documentazione-avvio.test.ts`) controlla che questa tabella coincida con la cartella `supabase/migrations/`: se aggiungi una migrazione, aggiorna anche questa pagina.
 
