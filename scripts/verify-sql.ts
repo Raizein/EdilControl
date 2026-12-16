@@ -4491,7 +4491,6 @@ async function anagraficheBChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one"
   const SUP1 = "de000000-0006-4000-8000-000000000001";
   // Dati inventati: partite IVA con cifra di controllo corretta ma fittizie; IBAN d'esempio della documentazione bancaria.
   const VAT_A = "12345678903";
-  const VAT_B = "98765432103";
   const IBAN = "IT60X0542811101000000123456";
   const sup = (extra: Record<string, unknown> = {}) => ({ name: "Fornitore prova 0024", contact_name: "Referente prova", phone: "000 000",
     email: "Ordini@Fornitore-Prova.example", address: "Via Prova 24", city: "Torino", vat_number: VAT_A, categories: ["laterizi"],

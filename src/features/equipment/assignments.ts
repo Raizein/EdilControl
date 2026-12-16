@@ -177,6 +177,10 @@ export const registerAssignment: Action<AssignmentInput, AssignmentResult> = (db
     if (note.length > MAX_NOTE) throw new DomainError(`Note: al massimo ${MAX_NOTE} caratteri.`);
     const eq = findOrThrow(db.equipment, input.equipmentId, "Mezzo o attrezzatura");
     checkRole(db, ctx.user, eq.siteId, input.siteId);
+    // 0024: un mezzo disattivato (dismesso) non si assegna; le assegnazioni che lo «liberano» restano ammesse.
+    if (eq.active === false && (input.responsibleId || input.vehicleId || input.siteId)) {
+      throw new DomainError(`${eq.code} non è attivo: riattivalo prima di assegnarlo.`);
+    }
 
     if (input.responsibleId) {
       const emp = findOrThrow(db.employees, input.responsibleId, "Dipendente");
@@ -187,6 +191,7 @@ export const registerAssignment: Action<AssignmentInput, AssignmentResult> = (db
       const veh = db.equipment.find((x) => x.id === input.vehicleId);
       if (!veh || veh.category !== "veicoli") throw new DomainError("Il mezzo di un'attrezzatura deve essere un veicolo (furgone).");
       if (veh.status === "fuori_servizio") throw new DomainError(`${veh.code} è fuori servizio: scegli un altro mezzo.`);
+      if (veh.active === false && input.vehicleId !== eq.vehicleId) throw new DomainError("Il mezzo scelto non è attivo.");
     }
     if (input.siteId) {
       const s = db.sites.find((x) => x.id === input.siteId);

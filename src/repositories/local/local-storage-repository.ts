@@ -59,6 +59,7 @@ const arrayOr = (value: unknown): unknown[] => (Array.isArray(value) ? value : [
  * v3 → v4: collezione delle categorie degli articoli; ogni articolo riceve categoria e sottocategoria vuote.
  * v5 → v6: storico dei nomi dei magazzini (collezione vuota).
  * v6 → v7: registro delle assegnazioni di mezzi e attrezzature (vuoto); ogni mezzo riceve `vehicleId: null`.
+ * v7 → v8 (0024): ogni fornitore riceve codice, condizioni di pagamento e IBAN vuoti; ogni mezzo è attivo.
  */
 const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string, unknown>> = {
   1: (db) => ({ ...db, schemaVersion: 2, workEntries: Array.isArray(db.workEntries) ? db.workEntries : [] }),
@@ -113,6 +114,19 @@ const MIGRATIONS: Record<number, (db: Record<string, unknown>) => Record<string,
     equipment: arrayOr(db.equipment).map((raw) => {
       const e = raw as Record<string, unknown>;
       return { ...e, vehicleId: e.vehicleId ?? null };
+    }),
+  }),
+  // v7 → v8: anagrafiche su database (0024); nessun altro dato cambia.
+  7: (db) => ({
+    ...db,
+    schemaVersion: 8,
+    suppliers: arrayOr(db.suppliers).map((raw) => {
+      const s = raw as Record<string, unknown>;
+      return { ...s, code: s.code ?? "", paymentTerms: s.paymentTerms ?? "", iban: s.iban ?? "" };
+    }),
+    equipment: arrayOr(db.equipment).map((raw) => {
+      const e = raw as Record<string, unknown>;
+      return { ...e, active: e.active ?? true };
     }),
   }),
 };

@@ -68,6 +68,7 @@ export const createWarehouse: Action<WarehouseInput, ID> = (db, input, ctx) =>
     if (v.equipmentId) {
       const eq = findOrThrow(db.equipment, v.equipmentId, "Mezzo");
       if (eq.category !== "veicoli") throw new DomainError(`${eq.name} non è un veicolo: scegli un mezzo della categoria Veicoli.`);
+      if (eq.active === false) throw new DomainError(`${eq.name} non è attivo: riattivalo prima di collegarlo a un furgone.`);
       const linked = db.warehouses.find((w) => w.active && w.equipmentId === eq.id);
       if (linked) throw new DomainError(`${eq.name} è già collegato a ${linked.name}.`);
     }

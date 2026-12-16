@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { EquipmentFormDialog } from "./equipment-form-dialog";
 import { EquipmentAssignDialog } from "./equipment-assign-dialog";
+import { EquipmentActiveAction } from "./equipment-active-action";
 import { AssignmentLogList } from "./assignment-log";
 import { equipmentLabel, isVehicleCategory, visibleAssignmentRows } from "@/features/equipment/assignments";
 import { MaintenanceDate } from "./maintenance";
@@ -49,13 +50,14 @@ export function EquipmentDetail({ id }: { id: string }) {
           <>
             <Mono>{eq.code}</Mono>
             <StatusBadge def={EQUIPMENT_STATUS[eq.status]} />
+            {!eq.active && <StatusBadge label="Disattivato" tone="neutral" />}
             <span className="text-muted-foreground">{EQUIPMENT_CATEGORY[eq.category]}</span>
           </>
         }
         actions={
           (manage || assign) && (
             <>
-              {manage && (<EquipmentFormDialog
+              {manage && eq.active && (<EquipmentFormDialog
                 equipment={eq}
                 trigger={
                   <Button variant="outline">
@@ -63,7 +65,7 @@ export function EquipmentDetail({ id }: { id: string }) {
                   </Button>
                 }
               />)}
-              {assign && (
+              {assign && eq.active && (
                 <EquipmentAssignDialog
                   equipment={eq}
                   trigger={
@@ -75,6 +77,7 @@ export function EquipmentDetail({ id }: { id: string }) {
                   }
                 />
               )}
+              {manage && <EquipmentActiveAction equipment={eq} />}
             </>
           )
         }

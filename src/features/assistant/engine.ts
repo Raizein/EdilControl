@@ -485,7 +485,7 @@ function answerDeadlines(ctx: Ctx): AssistantAnswer {
   }
   if (ctx.can("equipment.view")) {
     for (const e of ctx.db.equipment) {
-      if (!e.nextMaintenance || !inScope(ctx, e.siteId)) continue;
+      if (e.active === false || !e.nextMaintenance || !inScope(ctx, e.siteId)) continue;
       const days = daysUntil(e.nextMaintenance, ctx.now);
       all.push({ days, item: { id: `eq-${e.id}`, title: e.name, detail: `Manutenzione · ${e.code} · ${e.siteId ? siteName(ctx, e.siteId) : "In deposito"} · ${formatDate(e.nextMaintenance)}`, href: `/attrezzature/${e.id}` } });
     }

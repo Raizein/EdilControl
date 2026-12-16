@@ -83,7 +83,7 @@ export function DeadlinesView() {
     }
     if (can("equipment.view")) {
       for (const e of db.equipment) {
-        if (!e.nextMaintenance || !inScope(e.siteId)) continue;
+        if (!e.active || !e.nextMaintenance || !inScope(e.siteId)) continue;
         out.push({
           id: `eq-${e.id}`,
           kind: "manutenzione",
