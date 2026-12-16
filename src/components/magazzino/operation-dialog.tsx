@@ -30,7 +30,7 @@ import { useActions, useAppState, useCurrentUser, useDb, usePermission } from "@
 import { useOnline } from "@/hooks/use-online";
 import { GenerateDdtButton, NewOperationDdtSection, clientFields, opDdtErrors, opDdtLines, type OpDdtState } from "@/components/ddt/operation-ddt";
 import { fileErrorMessage, uploadAttachment } from "@/components/ddt/attachment";
-import { CLIENT_RETURN_REASON, operationDdtDefaults, registerOperationWithDdt } from "@/features/ddt/operations";
+import { CLIENT_RETURN_REASON, ddtShownForOperation, operationDdtDefaults, registerOperationWithDdt } from "@/features/ddt/operations";
 import { employeeName } from "@/lib/domain/core";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useOperationKey } from "@/hooks/use-operation-key";
@@ -254,7 +254,7 @@ export function OperationDialog({
         documentRef: v.documentRef, occurredAt: new Date().toISOString(), lines: v.lines.filter((l) => Number.isFinite(l.quantity) && l.quantity > 0) },
       new Date(),
     );
-    return info.eligible ? info : null;
+    return info.eligible && ddtShownForOperation(v) ? info : null;
   })();
   const ddtDisabled = mode === "supabase" && !online ? "Sei offline: il DDT si genera solo con la connessione." : (ddtInfo?.lines.length ?? 0) === 0 ? "Aggiungi prima gli articoli." : null;
 

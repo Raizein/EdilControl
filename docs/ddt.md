@@ -89,19 +89,35 @@ registro movimenti («Genera DDT» nel gruppo dell'operazione) il DDT nasce con 
 (codice, descrizione, unità, quantità), causale, mittente, destinatario, luogo e rif. commessa. Tutto resta
 modificabile; le righe si possono togliere o ridurre, mai superare la quantità dell'operazione.
 
+**L'app propone il DDT solo per le operazioni con una parte esterna all'azienda:**
+
 | Operazione | DDT | Causale proposta | Mittente | Destinatario / luogo |
 |---|---|---|---|---|
 | Reso a fornitore | uscita | Reso a fornitore | azienda | fornitore con P.IVA |
-| Affidamento a magazzino di cantiere | uscita | Consegna a cantiere/commessa | azienda | azienda; luogo = indirizzo del cantiere; rif. commessa = cantiere + committente |
-| Affidamento a furgone/squadra | uscita | Trasferimento a furgone/squadra | azienda | azienda; vettore = mezzo e targa |
-| Trasferimento tra magazzini fissi | uscita | Trasferimento tra magazzini | azienda (luogo: magazzino di origine) | azienda (luogo: magazzino di destinazione) |
-| Rientro, Reso da cantiere | uscita | Rientro da cantiere / Rientro in magazzino | azienda (luogo: cantiere) | azienda |
-| Consumo da furgone/squadra | uscita | Consegna a cantiere/commessa | azienda | come la consegna a cantiere |
 | Carico cliente | entrata | — (DDT del cliente: numero, data, allegato) | cliente | azienda |
 | Rettifica in diminuzione con motivo rapido «Reso al cliente» | uscita | Reso al cliente | azienda | committente |
 
-Non generano DDT: consumo dal magazzino di cantiere (la merce è già lì), rettifiche (salvo il reso al cliente),
-acquisto (DDT del fornitore dal ricevimento ordine), inventario iniziale.
+**Spostamenti interni (affidamento, trasferimento, rientro, reso da cantiere, consumo): nessuna sezione
+«Documento di trasporto» nel modulo e nessun «Genera DDT» nel registro movimenti.** Per questi vale il
+documento di assegnazione del Registro assegnazioni (stampa del foglio di affidamento o di rientro). Se e quando
+serva un DDT interno è una domanda aperta per il commercialista (vedi sotto). Se per un'operazione esiste già un
+DDT, il registro continua a mostrarne il collegamento.
+
+Non generano DDT in nessun caso: acquisto (DDT del fornitore dal ricevimento ordine), inventario iniziale,
+rettifiche diverse dal «Reso al cliente», consumo dal magazzino di cantiere.
+
+La regola è **solo dell'interfaccia** (`ddtShownForOperation` in `src/features/ddt/operations.ts`): la migrazione
+0026, già applicata in produzione e non modificata, consente ancora al titolare di generare via database il DDT
+anche per gli spostamenti interni, con le proposte seguenti, mai a capocantiere e operai. Se il commercialista
+confermerà il DDT interno basterà riabilitare i tipi nell'interfaccia, senza migrazioni:
+
+| Spostamento interno (oggi nascosto nell'app) | Causale che il database propone |
+|---|---|
+| Affidamento a magazzino di cantiere | Consegna a cantiere/commessa (destinatario azienda, luogo = cantiere) |
+| Affidamento a furgone/squadra | Trasferimento a furgone/squadra (vettore = mezzo e targa) |
+| Trasferimento tra magazzini fissi | Trasferimento tra magazzini |
+| Rientro, Reso da cantiere | Rientro da cantiere / Rientro in magazzino |
+| Consumo da furgone/squadra | Consegna a cantiere/commessa |
 
 Regole:
 - **Il DDT da operazione non muove il magazzino**: lo scarico o il carico c'è già. Le funzioni della 0026 non
@@ -109,7 +125,7 @@ Regole:
 - **Un solo DDT attivo per operazione** (bozza o emesso; l'annullato libera l'operazione): indice unico su
   `ddt_documents.operation_id` e `ddt_operation_links` (oggi uno a uno, pronta per raggruppare più operazioni).
 - **Operazione e DDT insieme** (`register_stock_operation_with_ddt`): reso a fornitore, carico cliente col DDT del
-  cliente e le altre operazioni dal modulo, in una sola transazione (lock `mov:` poi `ddt:`). Se il DDT non è
+  cliente e rettifica «Reso al cliente» dal modulo, in una sola transazione (lock `mov:` poi `ddt:`). Se il DDT non è
   valido non si registra nemmeno l'operazione.
 - **Operazione di un giorno precedente**: all'emissione l'avviso «Il DDT deve accompagnare la merce: generarlo
   dopo la partenza può non essere regolare» e una conferma esplicita, registrata nell'audit
@@ -127,7 +143,9 @@ modificare i movimenti.
 
 ### Domande aperte (commercialista e titolare)
 1. Trasferimenti tra proprie sedi, magazzini e furgoni (beni che restano dell'impresa): serve il DDT? Con quale
-   causale? Basta per vincere la presunzione di cessione (DPR 441/1997)?
+   causale? Basta per vincere la presunzione di cessione (DPR 441/1997)? Oggi l'app non lo propone: per gli
+   spostamenti interni vale il documento di assegnazione del Registro assegnazioni (foglio di affidamento o di
+   rientro). Se il DDT interno servisse, si riabilita nell'interfaccia: il database lo consente già.
 2. Consegna in cantiere: destinatario l'impresa (luogo = cantiere) o il committente? Cambia tra posa in opera
    (appalto) e cessione?
 3. Conto lavorazione: dati e riferimenti tra DDT di uscita e di rientro.

@@ -89,6 +89,19 @@ export function isClientReturn(op: Pick<OperationLike, "kind" | "fromWarehouseId
   return op.kind === "rettifica" && !!op.fromWarehouseId && !op.toWarehouseId && op.reason.trim().toLowerCase().startsWith(CLIENT_RETURN_REASON.toLowerCase());
 }
 
+/**
+ * Operazioni per cui l'app propone il DDT: solo quelle con una parte esterna all'azienda (reso a fornitore,
+ * carico cliente, rettifica «Reso al cliente»). Per gli spostamenti interni (affidamento, trasferimento, rientro,
+ * consumo) vale il documento di assegnazione del Registro assegnazioni; il DDT interno è una domanda aperta per
+ * il commercialista. Regola SOLO dell'interfaccia: il database (0026) consente ancora al titolare di generare il
+ * DDT anche per gli spostamenti interni.
+ */
+export function ddtShownForOperation(op: Pick<OperationLike, "kind" | "fromWarehouseId" | "toWarehouseId" | "reason" | "documentRef">): boolean {
+  if (op.kind === "reso_fornitore") return true;
+  if (op.kind === "carico") return op.documentRef !== INITIAL_INVENTORY_REF;
+  return isClientReturn(op);
+}
+
 function vehicle(w: Warehouse | undefined): string {
   if (!w) return "";
   return [w.name, w.plate ? `targa ${w.plate}` : ""].filter(Boolean).join(" – ").slice(0, 250);

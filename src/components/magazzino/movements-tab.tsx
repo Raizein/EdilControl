@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Mono } from "@/components/shared/misc";
 import { useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
 import { GenerateDdtButton } from "@/components/ddt/operation-ddt";
+import { activeDdtOfOperation, ddtShownForOperation } from "@/features/ddt/operations";
 import { MOVEMENT_TYPE, STOCK_OPERATION_KIND, UNIT, operationLabel } from "@/config/labels";
 import { PERIODS, inPeriod, todayISO, type PeriodKey } from "@/lib/utils/dates";
 import { formatDateTime } from "@/lib/utils/format";
@@ -53,6 +54,8 @@ export function MovementsTab() {
   const visible = useVisibleSiteIds();
   const view = useMovementView();
   const canDdt = usePermission()("ddt.manage");
+  // «Genera DDT» solo per le operazioni con una parte esterna; il collegamento a un DDT già esistente resta visibile.
+  const ddtFor = (op: StockOperation) => canDdt && (ddtShownForOperation(op) || activeDdtOfOperation(db, op.id) !== null);
   const [q, setQ] = useQueryText("cerca");
   const [type, setType] = useQueryParam("tipo", ALL);
   const [product, setProduct] = useQueryParam("articolo", ALL);
@@ -219,14 +222,14 @@ export function MovementsTab() {
                 {open && (
                   <ul className="divide-y divide-border border-t border-border bg-muted/20">
                     {g.movements.map((m) => <li key={m.id}><MovementLine m={m} view={view} productOf={productOf} /></li>)}
-                    {(op.kind === "affidamento" || op.kind === "rientro" || canDdt) && (
+                    {(op.kind === "affidamento" || op.kind === "rientro" || ddtFor(op)) && (
                       <li className="flex flex-wrap gap-2 px-4 py-1.5 pl-9">
                         {(op.kind === "affidamento" || op.kind === "rientro") && (
                           <Button asChild variant="ghost" size="sm">
                             <Link href={`/magazzino/operazioni/${op.id}/stampa`}><Printer /> Stampa foglio {op.kind === "rientro" ? "di rientro" : "di affidamento"}</Link>
                           </Button>
                         )}
-                        {canDdt && <GenerateDdtButton operation={op} />}
+                        {ddtFor(op) && <GenerateDdtButton operation={op} />}
                       </li>
                     )}
                   </ul>

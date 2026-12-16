@@ -25,6 +25,7 @@ import {
   CLIENT_RETURN_REASON,
   LATE_DDT_WARNING,
   activeDdtOfOperation,
+  ddtShownForOperation,
   issueOperationDdt,
   operationDdtDefaults,
   operationLikeOf,
@@ -262,7 +263,10 @@ export function GenerateDdtButton({ operation, size = "sm" }: { operation: Stock
       </Button>
     );
   }
-  const info = operationDdtDefaults(db, operationLikeOf(db, operation), new Date());
+  const like = operationLikeOf(db, operation);
+  // Solo operazioni con una parte esterna (reso a fornitore, carico cliente, «Reso al cliente»): vedi ddtShownForOperation.
+  if (!ddtShownForOperation(like)) return null;
+  const info = operationDdtDefaults(db, like, new Date());
   if (!info.eligible) return null;
   return <GenerateDdtDialog operation={operation} info={info} size={size} />;
 }

@@ -10,6 +10,7 @@ import {
   CLIENT_RETURN_REASON,
   activeDdtOfOperation,
   clientLoadsWithoutDdt,
+  ddtShownForOperation,
   issueOperationDdt,
   operationDdtDefaults,
   operationLikeOf,
@@ -87,6 +88,30 @@ describe("proposte del DDT per tipo di operazione", () => {
     expect(operationDdtDefaults(anyRect.db, operationLikeOf(anyRect.db, anyRect.op), NOW).eligible).toBe(false);
     const clientRet = op({ kind: "rettifica", adjustment: "diminuzione", siteId: null, reason: `${CLIENT_RETURN_REASON} – Famiglia Rossi` });
     expect(operationDdtDefaults(clientRet.db, operationLikeOf(clientRet.db, clientRet.op), NOW)).toMatchObject({ eligible: true, causale: CLIENT_RETURN_REASON });
+  });
+});
+
+describe("interfaccia: DDT proposto solo con una parte esterna all'azienda", () => {
+  const like = (kind: StockOperationInput["kind"], extra: Partial<{ fromWarehouseId: string | null; toWarehouseId: string | null; reason: string; documentRef: string }> = {}) => ({
+    kind, fromWarehouseId: central.id, toWarehouseId: null, reason: "", documentRef: "", ...extra,
+  });
+  it("sì: reso a fornitore, carico cliente, rettifica in diminuzione «Reso al cliente»", () => {
+    expect(ddtShownForOperation(like("reso_fornitore"))).toBe(true);
+    expect(ddtShownForOperation(like("carico", { fromWarehouseId: null, toWarehouseId: central.id, documentRef: "DDT n. 7" }))).toBe(true);
+    expect(ddtShownForOperation(like("rettifica", { reason: `${CLIENT_RETURN_REASON} – Famiglia Rossi` }))).toBe(true);
+  });
+  it("no: affidamento, trasferimento, rientro, consumo, altre rettifiche, inventario iniziale, acquisto", () => {
+    for (const k of ["affidamento", "trasferimento", "rientro", "consumo", "reso_cantiere", "acquisto"] as const) expect(ddtShownForOperation(like(k))).toBe(false);
+    expect(ddtShownForOperation(like("rettifica", { reason: "Rotto" }))).toBe(false);
+    expect(ddtShownForOperation(like("rettifica", { fromWarehouseId: null, toWarehouseId: central.id, reason: CLIENT_RETURN_REASON }))).toBe(false);
+    expect(ddtShownForOperation(like("carico", { fromWarehouseId: null, toWarehouseId: central.id, documentRef: "Inventario iniziale" }))).toBe(false);
+  });
+  it("la regola è solo dell'interfaccia: il dominio (come il database) genera ancora il DDT di un affidamento per il titolare", () => {
+    const { db, op: o } = op({});
+    expect(ddtShownForOperation(o)).toBe(false);
+    const id = randomUUID();
+    const s = must(db, saveOperationDdt, { id, operationId: o.id, ...form(db), lines: [{ productId: P1, quantity: 1 }], operationKey: key() });
+    expect(s.value.id).toBe(id);
   });
 });
 
