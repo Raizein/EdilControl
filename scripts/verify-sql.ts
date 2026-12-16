@@ -281,6 +281,7 @@ async function main() {
   await assegnazioniChecks({ db, one, as, fails });
   await anagraficheChecks({ db, one, as, fails });
   await ubicazioniLivelliChecks({ db, one, as, fails });
+  await anagraficheBChecks({ db, one, as, fails });
 
   await db.exec("reset role");
   await db.close();
@@ -899,8 +900,23 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
     touched("delete from profiles where id = $1", [USERS.andrea.profile]),
   ]);
   check("titolare: articoli, dipendenti, fornitori, magazzini e profili non si cancellano (si disattivano)", anag.every(denied), anag.join(","));
-  check("titolare: disattiva un articolo e un fornitore", (await touched("update products set active = false where id = $1", [other])) === 1
-    && (await touched("update suppliers set active = false where id = (select id from suppliers order by id limit 1)")) === 1);
+  // Dalla 0024 il fornitore si disattiva con set_supplier_active (scrittura diretta rifiutata). I fornitori del seed hanno
+  // tutti ordini aperti: se ne crea uno nuovo con create_supplier.
+  try {
+    const freeSupplier = (await one<{ r: { id: string } }>("select public.create_supplier($1::jsonb) as r",
+      [JSON.stringify({ name: "Fornitore verifica registro", operation_key: randomUUID() })]))!.r.id;
+    const supplierDirect = await touched("update suppliers set active = false where id = $1", [freeSupplier]);
+    const supplierOff = await one<{ r: { duplicate: boolean } }>("select public.set_supplier_active($1::jsonb) as r",
+      [JSON.stringify({ id: freeSupplier, active: false, operation_key: randomUUID() })]);
+    check("titolare: disattiva un articolo e un fornitore (fornitore solo con set_supplier_active, UPDATE diretto rifiutato)",
+      (await touched("update products set active = false where id = $1", [other])) === 1
+      && denied(supplierDirect) && supplierOff?.r.duplicate === false
+      && (await one<{ active: boolean }>("select active from suppliers where id = $1", [freeSupplier]))?.active === false, String(supplierDirect));
+    await db.query("select public.set_supplier_active($1::jsonb)", [JSON.stringify({ id: freeSupplier, active: true, operation_key: randomUUID() })]);
+  } catch (e) {
+    check("titolare: disattiva un articolo e un fornitore (fornitore solo con set_supplier_active, UPDATE diretto rifiutato)", false, (e as Error).message);
+    await as("admin");
+  }
   await db.query("update products set active = true where id = $1", [other]);
 
   // --- Audit con {old, new} --------------------------------------------------------------
@@ -1266,17 +1282,19 @@ async function economicChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "
   let newSite: string = randomUUID();
   const siteBase = { code: "VER-0009", name: "Cantiere verifica 0009", client: "Cliente", address: "Via Prova 1", city: "Torino",
     start_date: "2026-03-01", expected_end_date: "2026-06-01" };
-  const newEquipment = randomUUID();
+  let newEquipment: string = randomUUID();
   const created = [
     await sqlError("select (public.create_site($1::jsonb))->>'id'", [JSON.stringify({ ...siteBase, operation_key: randomUUID(), budget: 120000, contract_value: 150000 })])
       .then(async (e) => { newSite = (await one<{ id: string }>("select id from sites where code = 'VER-0009'"))?.id ?? newSite; return e; }),
-    await sqlError("insert into equipment (id, organization_id, code, name, category, daily_cost) values ($1, $2, 'VER-0009', 'Mezzo verifica 0009', 'macchinari', 85)",
-      [newEquipment, ORG]),
+    // Dalla 0024 i mezzi si scrivono con create_equipment / update_equipment.
+    await sqlError("select public.create_equipment($1::jsonb)", [JSON.stringify({ code: "VER-0009", name: "Mezzo verifica 0009", category: "macchinari",
+      status: "disponibile", daily_cost: 85, operation_key: randomUUID() })])
+      .then(async (e) => { newEquipment = (await one<{ id: string }>("select id from equipment where code = 'VER-0009'"))?.id ?? newEquipment; return e; }),
   ];
   const updated = [
     await sqlError("select public.update_site($1::jsonb)", [JSON.stringify({ ...siteBase, id: newSite, operation_key: randomUUID(),
       name: "Cantiere verifica 0009 (mod.)", budget: 125000, contract_value: null })]),
-    await sqlError("update equipment set daily_cost = 90, notes = 'mod.' where id = $1", [newEquipment]),
+    await sqlError("select public.update_equipment($1::jsonb)", [JSON.stringify({ id: newEquipment, daily_cost: 90, notes: "mod.", operation_key: randomUUID() })]),
   ];
   const siteRow = await one<{ budget: string; contract_value: string | null }>(
     "select budget::text, contract_value::text from public.site_financials() where site_id = $1", [newSite]);
@@ -3644,9 +3662,35 @@ async function assegnazioniChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one"
     old: await fails("insert into equipment_assignments (organization_id, equipment_id, site_id, start_date) values ($1, $2, $3, current_date)", [ORG, EQ_CMP, SITE_VILLA]),
     notes: await fails("update equipment set notes = 'nota di prova 0020' where id = $1", [EQ_CMP]),
   };
-  await safe("titolare: responsabile, commessa e mezzo non si cambiano con UPDATE/INSERT diretti (EC_PERMESSO); registro e storico precedente non scrivibili; le note sì",
-    async () => [direct.resp === "EC_PERMESSO" && direct.site === "EC_PERMESSO" && direct.veh === "EC_PERMESSO" && direct.ins === "EC_PERMESSO"
-      && direct.log !== null && direct.old !== null && direct.notes === null, JSON.stringify(direct)]);
+  // Dalla 0024 nessuna scrittura diretta su equipment (privilegio revocato): tutto rifiutato, note comprese.
+  await safe("titolare: responsabile, commessa, mezzo e note non si cambiano con UPDATE/INSERT diretti (0024); registro e storico precedente non scrivibili",
+    async () => [Object.values(direct).every((e) => e !== null), JSON.stringify(direct)]);
+  // Guardia 0020 ancora attiva: con GRANT e policy ripristinati per errore, responsabile/commessa/mezzo restano EC_PERMESSO
+  // (messaggio delle assegnazioni) e la guardia 0024 rifiuta anche le note.
+  await su();
+  await db.exec("grant insert, update on public.equipment to authenticated");
+  await db.exec("create policy verifica_0020_tmp on public.equipment for all to authenticated using (true) with check (true)");
+  await as("admin");
+  const guarded = {
+    resp: await fails("update equipment set responsible_id = $1 where id = $2", [EMP_DAVIDE, EQ_CMP]),
+    site: await fails("update equipment set site_id = null where id = $1", [EQ_CMP]),
+    veh: await fails("update equipment set vehicle_id = null where id = $1", [EQ_CMP]),
+    ins: await fails("insert into equipment (organization_id, code, name, category, site_id) values ($1, 'VER20-X', 'Prova', 'utensili', $2)", [ORG, SITE_VILLA]),
+    notes: await fails("update equipment set notes = 'nota di prova 0020' where id = $1", [EQ_CMP]),
+  };
+  await su();
+  await db.exec("drop policy verifica_0020_tmp on public.equipment");
+  await db.exec("revoke insert, update on public.equipment from authenticated");
+  await safe("guardie con GRANT ripristinato: responsabile/commessa/mezzo EC_PERMESSO (0020), note EC_PERMESSO (0024)",
+    async () => [(["resp", "site", "veh", "ins"] as const).every((x) => code(guarded[x]) === "EC_PERMESSO" && /assegnazione/.test(guarded[x] ?? ""))
+      && code(guarded.notes) === "EC_PERMESSO", JSON.stringify(guarded)]);
+  await as("admin");
+  await safe("titolare: le note si cambiano con update_equipment (responsabile, commessa e mezzo invariati)", async () => {
+    const before = await one<{ r: string; s: string; v: string }>("select responsible_id::text r, site_id::text s, vehicle_id::text v from equipment where id = $1", [EQ_CMP]);
+    const e = await fails("select public.update_equipment($1::jsonb)", [JSON.stringify({ id: EQ_CMP, notes: "nota di prova 0020", operation_key: randomUUID() })]);
+    const after = await one<{ r: string; s: string; v: string; notes: string }>("select responsible_id::text r, site_id::text s, vehicle_id::text v, notes from equipment where id = $1", [EQ_CMP]);
+    return [e === null && after?.notes === "nota di prova 0020" && after.r === before?.r && after.s === before?.s && after.v === before?.v, e ?? JSON.stringify(after)];
+  });
   await su();
   const imm = [
     await fails("update equipment_assignment_log set note = 'x' where id = $1", [a1.id]),
@@ -4415,4 +4459,321 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
 
   await safe("registro dei movimenti invariato da tutta la sezione", async () => [(await ledger()) === ledger0]);
   await su();
+}
+
+// -----------------------------------------------------------------------------
+// 0024 — Anagrafiche su database (parte B): fornitori, mezzi e attrezzature
+// -----------------------------------------------------------------------------
+async function anagraficheBChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nAnagrafiche su database: fornitori, mezzi e attrezzature (0024)");
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const safe = async (name: string, fn: () => Promise<[boolean, string?]>) => {
+    try {
+      const [ok, detail] = await fn();
+      check(name, ok, detail ?? "");
+    } catch (e) {
+      check(name, false, (e as Error).message);
+    }
+  };
+  const su = async () => { await db.exec("reset role"); await db.query("select set_config('request.jwt.claim.sub', '', false)"); };
+  type Res = { id: string; duplicate: boolean };
+  const call = async (fn: string, p: Record<string, unknown>) =>
+    (await one<{ r: Res }>(`select public.${fn}($1::jsonb) as r`, [JSON.stringify(p)]))!.r;
+  const err = async (fn: string, p: Record<string, unknown>) => code(await fails(`select public.${fn}($1::jsonb)`, [JSON.stringify(p)]));
+  const k = () => randomUUID();
+  const count = async (sql: string, params: unknown[] = []) => { await su(); return Number((await one<{ n: number }>(sql, params))!.n); };
+  const ledger = async () => {
+    await su();
+    return JSON.stringify((await db.query(`select count(*)::int n, md5(coalesce(string_agg(id::text || quantity::text || coalesce(from_warehouse_id::text, '-')
+      || coalesce(to_warehouse_id::text, '-'), ',' order by id), '')) h from stock_movements`)).rows[0]);
+  };
+  const ledger0 = await ledger();
+  const SUP1 = "de000000-0006-4000-8000-000000000001";
+  // Dati inventati: partite IVA con cifra di controllo corretta ma fittizie; IBAN d'esempio della documentazione bancaria.
+  const VAT_A = "12345678903";
+  const VAT_B = "98765432103";
+  const IBAN = "IT60X0542811101000000123456";
+  const sup = (extra: Record<string, unknown> = {}) => ({ name: "Fornitore prova 0024", contact_name: "Referente prova", phone: "000 000",
+    email: "Ordini@Fornitore-Prova.example", address: "Via Prova 24", city: "Torino", vat_number: VAT_A, categories: ["laterizi"],
+    payment_terms: "Bonifico 60 gg DFFM", iban: IBAN, notes: "", ...extra });
+  const eq = (extra: Record<string, unknown> = {}) => ({ code: "ver24-01", name: "Attrezzatura prova 0024", category: "utensili",
+    status: "in_uso", purchase_date: "2026-01-10", next_maintenance: null, daily_cost: 12.5, notes: "", ...extra });
+
+  // --- Catalogo e solo titolare ------------------------------------------------------------------
+  const FNS = ["supplier_private", "create_supplier", "update_supplier", "set_supplier_active", "create_equipment", "update_equipment", "set_equipment_active"];
+  await safe("RPC 0024: SECURITY DEFINER, search_path=public, eseguibili da authenticated e non da anon", async () => {
+    await su();
+    const rows = (await db.query<{ proname: string; def: boolean; cfg: string; auth: boolean; anon: boolean }>(
+      `select p.proname, p.prosecdef def, array_to_string(p.proconfig, ',') cfg,
+              has_function_privilege('authenticated', p.oid, 'execute') auth, has_function_privilege('anon', p.oid, 'execute') anon
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [FNS])).rows;
+    return [rows.length === FNS.length && rows.every((r) => r.def && r.cfg === "search_path=public" && r.auth && !r.anon), JSON.stringify(rows)];
+  });
+  await safe("funzioni interne 0024 non eseguibili da authenticated; guardia diretta SECURITY INVOKER", async () => {
+    await su();
+    const r = await one<{ n: number; inv: boolean }>(
+      `select count(*) filter (where has_function_privilege('authenticated', p.oid, 'execute'))::int n,
+              (select not prosecdef from pg_proc where oid = 'public.guard_fleet_direct_write()'::regprocedure) inv
+         from pg_proc p where p.pronamespace = 'public'::regnamespace
+          and p.proname in ('_fleet_require_admin', '_vat_key', '_vat_check', '_iban_check', '_iban_mask', '_sup_fields', '_eq_fields',
+                            'guard_fleet_direct_write', 'guard_equipment_inactive', 'guard_warehouse_inactive_equipment')`);
+    return [r!.n === 0 && r!.inv, JSON.stringify(r)];
+  });
+  await safe("_fleet_require_admin: passa solo il titolare", async () => {
+    const res: string[] = [];
+    for (const who of ["admin", "luca", "andrea", "giuseppe"] as const) {
+      await db.exec("reset role");
+      await db.query("select set_config('request.jwt.claim.sub', $1, false)", [USERS[who].auth]);
+      res.push(code(await fails("select public._fleet_require_admin()")));
+    }
+    await su();
+    return [res.join(",") === "nessun errore,EC_PERMESSO,EC_PERMESSO,EC_PERMESSO", res.join(",")];
+  });
+
+  // --- Permessi per ruolo ------------------------------------------------------------------------
+  for (const who of ["luca", "andrea", "giuseppe"] as const) {
+    await as(who);
+    const res = [
+      await err("create_supplier", { ...sup({ name: "Ruolo", vat_number: "", iban: "" }), operation_key: k() }),
+      await err("update_supplier", { id: SUP1, notes: "x", operation_key: k() }),
+      await err("set_supplier_active", { id: SUP1, active: false, operation_key: k() }),
+      await err("create_equipment", { ...eq({ code: "VER24-RUOLO" }), operation_key: k() }),
+      await err("update_equipment", { id: EQ_BET, notes: "x", operation_key: k() }),
+      await err("set_equipment_active", { id: EQ_GRU, active: false, operation_key: k() }),
+      code(await fails("select * from public.supplier_private()")),
+    ];
+    check(`${who}: fornitori, mezzi e dati riservati rifiutati (EC_PERMESSO)`, res.every((r) => r === "EC_PERMESSO"), res.join(","));
+  }
+
+  // --- Scrittura diretta rifiutata anche al titolare -------------------------------------------
+  await as("admin");
+  const direct = [
+    await fails("insert into suppliers (organization_id, name) values ($1, 'Diretto')", [ORG]),
+    await fails("update suppliers set notes = notes where id = $1", [SUP1]),
+    await fails("delete from suppliers where id = $1", [SUP1]),
+    await fails("insert into equipment (organization_id, code, name, category) values ($1, 'VER24-DIR', 'x', 'utensili')", [ORG]),
+    await fails("update equipment set active = false where id = $1", [EQ_GRU]),
+    await fails("update equipment set notes = notes where id = $1", [EQ_GRU]),
+    await fails("delete from equipment where id = $1", [EQ_GRU]),
+  ];
+  check("titolare: INSERT/UPDATE/DELETE diretti su fornitori e mezzi rifiutati", direct.every((e) => e !== null),
+    direct.map((e) => (e === null ? "ok" : "rifiutato")).join(","));
+  await safe("guardia: anche con GRANT e policy ripristinati per errore, authenticated non scrive fornitori e mezzi (EC_PERMESSO)", async () => {
+    await su();
+    await db.exec("grant insert, update on public.suppliers, public.equipment to authenticated");
+    await db.exec("create policy verifica_0024_tmp_s on public.suppliers for all to authenticated using (true) with check (true)");
+    await db.exec("create policy verifica_0024_tmp_e on public.equipment for all to authenticated using (true) with check (true)");
+    await as("admin");
+    const e = [
+      await fails("update suppliers set notes = 'x' where id = $1", [SUP1]),
+      await fails("insert into suppliers (organization_id, name) values ($1, 'Diretto')", [ORG]),
+      await fails("update equipment set notes = 'x' where id = $1", [EQ_GRU]),
+    ];
+    await su();
+    await db.exec("drop policy verifica_0024_tmp_s on public.suppliers");
+    await db.exec("drop policy verifica_0024_tmp_e on public.equipment");
+    await db.exec("revoke insert, update on public.suppliers, public.equipment from authenticated");
+    return [e.every((x) => code(x) === "EC_PERMESSO"), e.join(" | ")];
+  });
+
+  // --- Fornitori ---------------------------------------------------------------------------------
+  await as("admin");
+  const supKey = k();
+  const supP = { ...sup({ code: "for-001" }), operation_key: supKey };
+  const s1 = await call("create_supplier", supP);
+  await safe("titolare: crea il fornitore (codice maiuscolo, email minuscola, P.IVA e IBAN normalizzati)", async () => {
+    await su();
+    const r = await one<{ code: string; email: string; vat: string; iban: string; terms: string }>(
+      "select code, email, vat_number vat, iban, payment_terms terms from suppliers where id = $1", [s1.id]);
+    return [r?.code === "FOR-001" && r.email === "ordini@fornitore-prova.example" && r.vat === VAT_A && r.iban === IBAN
+      && r.terms === "Bonifico 60 gg DFFM" && !s1.duplicate, JSON.stringify(r)];
+  });
+  const nSup = await count("select count(*)::int n from suppliers");
+  const ops0 = await count("select count(*)::int n from registry_operations");
+  const audit0 = await count("select count(*)::int n from audit_logs");
+  await as("admin");
+  const dup = await call("create_supplier", supP);
+  check("idempotenza: stessa chiave e stessi dati = duplicato, nessuna seconda scrittura né audit",
+    dup.duplicate && dup.id === s1.id && (await count("select count(*)::int n from suppliers")) === nSup
+      && (await count("select count(*)::int n from registry_operations")) === ops0 && (await count("select count(*)::int n from audit_logs")) === audit0);
+  await as("admin");
+  check("idempotenza: stessa chiave con dati diversi = EC_CHIAVE; chiave non valida = EC_CHIAVE",
+    (await err("create_supplier", { ...supP, name: "Altro nome" })) === "EC_CHIAVE"
+      && (await err("create_supplier", { ...supP, operation_key: "abc" })) === "EC_CHIAVE");
+  const dupErrs = {
+    vat: await err("create_supplier", { ...sup({ name: "Altro 1", vat_number: `IT ${VAT_A.slice(0, 5)} ${VAT_A.slice(5)}`, iban: "" }), operation_key: k() }),
+    code: await err("create_supplier", { ...sup({ name: "Altro 2", code: "For-001", vat_number: "", iban: "" }), operation_key: k() }),
+    name: await err("create_supplier", { ...sup({ name: " fornitore PROVA 0024 ", vat_number: "", iban: "" }), operation_key: k() }),
+    badVat: await err("create_supplier", { ...sup({ name: "Altro 3", vat_number: "12345678901", iban: "" }), operation_key: k() }),
+    badForeign: await err("create_supplier", { ...sup({ name: "Altro 4", vat_number: "US123456789", iban: "" }), operation_key: k() }),
+    badIban: await err("create_supplier", { ...sup({ name: "Altro 5", vat_number: "", iban: "IT60X0542811101000000123457" }), operation_key: k() }),
+    badCat: await err("create_supplier", { ...sup({ name: "Altro 6", vat_number: "", iban: "", categories: ["nessuna"] }), operation_key: k() }),
+    longTerms: await err("create_supplier", { ...sup({ name: "Altro 7", vat_number: "", iban: "", payment_terms: "x".repeat(201) }), operation_key: k() }),
+  };
+  check("duplicati e dati non validi = EC_DATI (P.IVA scritta diversa, codice con maiuscole diverse, ragione sociale, P.IVA/IBAN errati, categoria, pagamento oltre 200)",
+    Object.values(dupErrs).every((e) => e === "EC_DATI"), JSON.stringify(dupErrs));
+  await as("admin");
+  const foreign = await call("create_supplier", { ...sup({ name: "Fornitore estero prova", vat_number: "de 123456789", iban: "" }), operation_key: k() });
+  await safe("P.IVA estera UE con prefisso ammessa (normalizzata)", async () => {
+    await su();
+    return [(await one<{ v: string }>("select vat_number v from suppliers where id = $1", [foreign.id]))?.v === "DE123456789"];
+  });
+  await safe("altra impresa: stessa partita IVA e stesso codice ammessi (univoci per organizzazione)", async () => {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
+    await db.exec("set role authenticated");
+    const e = await err("create_supplier", { ...sup({ code: "FOR-001" }), operation_key: k() });
+    return [e === "nessun errore", e];
+  });
+
+  // Dati riservati: lettura per colonna
+  for (const who of ["luca", "giuseppe"] as const) {
+    await as(who);
+    const r = {
+      terms: await fails("select payment_terms from suppliers"),
+      iban: await fails("select iban from suppliers"),
+      star: await fails("select * from suppliers"),
+      where: await fails("select id from suppliers where iban <> ''"),
+      rows: await one<{ n: number }>("select count(*)::int n from (select id, name from suppliers) x").then((x) => x?.n).catch(() => -1),
+      fn: code(await fails("select * from public.supplier_private()")),
+    };
+    check(`${who}: condizioni di pagamento e IBAN non leggibili (colonne, *, filtri rifiutati; nessuna riga; supplier_private EC_PERMESSO)`,
+      r.terms !== null && r.iban !== null && r.star !== null && r.where !== null && r.rows === 0 && r.fn === "EC_PERMESSO", JSON.stringify(r));
+  }
+  await as(null);
+  await db.exec("set role anon");
+  check("anon: nessun accesso ai fornitori né a supplier_private",
+    (await fails("select name from suppliers")) !== null && (await fails("select * from public.supplier_private()")) !== null);
+  await as("admin");
+  await safe("titolare: nemmeno lui legge IBAN e pagamento dalla tabella; li legge con supplier_private()", async () => {
+    const direct = [await fails("select iban from suppliers"), await fails("select payment_terms from suppliers where id = $1", [s1.id])];
+    const p = await one<{ payment_terms: string; iban: string }>("select payment_terms, iban from public.supplier_private() where supplier_id = $1", [s1.id]);
+    const names = await one<{ n: number }>("select count(*)::int n from suppliers where id = $1", [s1.id]);
+    return [direct.every((e) => e !== null && /permission denied/.test(e)) && p?.iban === IBAN && p.payment_terms === "Bonifico 60 gg DFFM" && names?.n === 1,
+      `${direct.join(" | ")} ${JSON.stringify(p)}`];
+  });
+
+  // Modifica e audit senza dati riservati in chiaro
+  await as("admin");
+  const IBAN2 = "IT60X0542811101000000123456".replace("IT60X", "IT60X");
+  await call("update_supplier", { id: s1.id, payment_terms: "RiBa 90 gg", iban: "", operation_key: k() });
+  await as("admin");
+  await call("update_supplier", { id: s1.id, iban: IBAN2, operation_key: k() });
+  await safe("update_supplier: campi non inviati invariati; audit senza IBAN né condizioni in chiaro (IBAN mascherato)", async () => {
+    await su();
+    const r = await one<{ code: string; vat: string; city: string; iban: string; terms: string }>(
+      "select code, vat_number vat, city, iban, payment_terms terms from suppliers where id = $1", [s1.id]);
+    const leaks = await one<{ n: number }>(
+      `select count(*)::int n from audit_logs where coalesce(summary, '') || coalesce(details::text, '') ~* any($1)`,
+      [[IBAN, "0542811101", "Bonifico 60", "RiBa 90"]]);
+    const masked = await one<{ n: number }>("select count(*)::int n from audit_logs where entity_id = $1 and summary like '%IBAN modificato (…3456)%'", [s1.id]);
+    const terms = await one<{ n: number }>("select count(*)::int n from audit_logs where entity_id = $1 and summary like '%condizioni di pagamento modificate%'", [s1.id]);
+    return [r?.code === "FOR-001" && r.vat === VAT_A && r.city === "Torino" && r.iban === IBAN2 && r.terms === "RiBa 90 gg"
+      && leaks?.n === 0 && masked?.n === 1 && terms?.n === 1, `${JSON.stringify(r)} fughe=${leaks?.n} mascherato=${masked?.n} pagamento=${terms?.n}`];
+  });
+  await as("admin");
+  await safe("fornitore del seed con P.IVA dimostrativa non conforme: si modifica senza toccarla; cambiarla con una non valida = EC_DATI", async () => {
+    const ok = await err("update_supplier", { id: SUP1, notes: "nota 0024", operation_key: k() });
+    const ko = await err("update_supplier", { id: SUP1, vat_number: "IT00000000102", operation_key: k() });
+    await su();
+    const v = await one<{ v: string }>("select vat_number v from suppliers where id = $1", [SUP1]);
+    return [ok === "nessun errore" && ko === "EC_DATI" && /fittizia/.test(v?.v ?? ""), `${ok} ${ko} ${v?.v}`];
+  });
+  await as("admin");
+  check("modifica con P.IVA già usata da un altro fornitore = EC_DATI",
+    (await err("update_supplier", { id: foreign.id, vat_number: VAT_A, operation_key: k() })) === "EC_DATI");
+
+  // Disattivazione
+  await as("admin");
+  const offOpen = await err("set_supplier_active", { id: SUP1, active: false, operation_key: k() });
+  const offNew = await err("set_supplier_active", { id: s1.id, active: false, operation_key: k() });
+  const offAgain = await err("set_supplier_active", { id: s1.id, active: false, operation_key: k() });
+  const on = await err("set_supplier_active", { id: s1.id, active: true, operation_key: k() });
+  check("disattivazione: con ordini aperti EC_STATO; senza ordini ok; ripetuta EC_DATI; riattivazione ok",
+    offOpen === "EC_STATO" && offNew === "nessun errore" && offAgain === "EC_DATI" && on === "nessun errore", `${offOpen} ${offNew} ${offAgain} ${on}`);
+
+  // --- Mezzi e attrezzature ----------------------------------------------------------------------
+  await as("admin");
+  check("creazione con responsabile, commessa o mezzo = EC_DATI (si assegnano con il registro ASS)",
+    (await err("create_equipment", { ...eq({ responsible_id: EMP_PAOLO }), operation_key: k() })) === "EC_DATI"
+      && (await err("create_equipment", { ...eq({ site_id: SITE_VILLA }), operation_key: k() })) === "EC_DATI");
+  await as("admin");
+  const eqKey = k();
+  const e1 = await call("create_equipment", { ...eq(), operation_key: eqKey });
+  await safe("titolare: crea l'attrezzatura (codice maiuscolo, «in uso» → disponibile, attiva, senza assegnazioni); costo con equipment_costs", async () => {
+    const c = await one<{ d: string }>("select daily_cost::text d from public.equipment_costs() where equipment_id = $1", [e1.id]);
+    await su();
+    const r = await one<{ code: string; status: string; active: boolean; r: string | null; s: string | null }>(
+      "select code, status, active, responsible_id::text r, site_id::text s from equipment where id = $1", [e1.id]);
+    return [r?.code === "VER24-01" && r.status === "disponibile" && r.active && r.r === null && r.s === null && Number(c?.d) === 12.5,
+      `${JSON.stringify(r)} ${c?.d}`];
+  });
+  await as("admin");
+  const eqDup = await call("create_equipment", { ...eq(), operation_key: eqKey });
+  check("mezzi: stessa chiave = duplicato; codice già usato (maiuscole diverse) = EC_DATI",
+    eqDup.duplicate && eqDup.id === e1.id && (await err("create_equipment", { ...eq({ code: "Ver24-01" }), operation_key: k() })) === "EC_DATI");
+  await as("admin");
+  check("update_equipment: responsabile o commessa diversi = EC_DATI",
+    (await err("update_equipment", { id: e1.id, responsible_id: EMP_PAOLO, operation_key: k() })) === "EC_DATI"
+      && (await err("update_equipment", { id: EMP_PAOLO, notes: "x", operation_key: k() })) === "EC_DATI");
+  await as("luca");
+  check("capocantiere: legge la colonna active ma non il costo giornaliero",
+    (await fails("select id, active from equipment")) === null && (await fails("select daily_cost from equipment")) !== null);
+
+  // Disattivazione bloccata
+  await as("admin");
+  const assigned = await su().then(() => one<{ id: string }>("select id from equipment where responsible_id is not null or site_id is not null order by code limit 1"));
+  await as("admin");
+  const blocked = {
+    assegnato: await err("set_equipment_active", { id: assigned!.id, active: false, operation_key: k() }),
+    furgone: await err("set_equipment_active", { id: (await su().then(() => one<{ id: string }>(
+      "select equipment_id id from warehouses where active and equipment_id is not null limit 1")).then(async (r) => { await as("admin"); return r; }))?.id ?? EQ_FUR,
+      active: false, operation_key: k() }),
+  };
+  check("disattivazione bloccata se assegnato o con magazzino-furgone aperto (EC_STATO «prima riassegna o restituisci»)",
+    blocked.assegnato === "EC_STATO" && blocked.furgone === "EC_STATO", JSON.stringify(blocked));
+
+  // Flusso furgone: creazione, chiusura, disattivazione, nuovo furgone rifiutato, riattivazione
+  await as("admin");
+  const van = await call("create_equipment", { ...eq({ code: "VER24-VAN", name: "Furgone prova 0024", category: "veicoli", status: "disponibile" }), operation_key: k() });
+  await as("admin");
+  const vanWh = (await one<{ id: string }>("select public.create_warehouse($1::jsonb) as id", [JSON.stringify({
+    name: "Furgone prova 0024", code: "FUR-V24", address: "", kind: "furgone", responsible_employee_id: EMP_PAOLO, plate: "AB024CD", equipment_id: van.id })]))!.id;
+  const vanOff1 = await err("set_equipment_active", { id: van.id, active: false, operation_key: k() });
+  const closeErr = await fails("select public.close_warehouse($1)", [vanWh]);
+  const vanOff2 = await err("set_equipment_active", { id: van.id, active: false, operation_key: k() });
+  check("furgone: si crea su mezzo attivo; mezzo non disattivabile col furgone aperto; Chiudi magazzino ok; poi si disattiva",
+    vanOff1 === "EC_STATO" && closeErr === null && vanOff2 === "nessun errore", `${vanOff1} ${closeErr} ${vanOff2}`);
+  await as("admin");
+  const vanWh2 = code(await fails("select public.create_warehouse($1::jsonb)", [JSON.stringify({
+    name: "Furgone prova 0024 bis", code: "FUR-V24B", address: "", kind: "furgone", responsible_employee_id: EMP_PAOLO, plate: "AB025CD", equipment_id: van.id })]));
+  const upd = await err("update_equipment", { id: van.id, notes: "x", operation_key: k() });
+  const asg = await err("register_assignment", { equipment_id: van.id, responsible_id: EMP_PAOLO, vehicle_id: null, site_id: null, note: "", operation_key: k() });
+  const onBoard = await err("register_assignment", { equipment_id: e1.id, responsible_id: EMP_PAOLO, vehicle_id: van.id, site_id: null, note: "", operation_key: k() });
+  check("mezzo disattivato: nuovo furgone, modifica, assegnazione e attrezzatura a bordo rifiutati (EC_STATO)",
+    vanWh2 === "EC_STATO" && upd === "EC_STATO" && asg === "EC_STATO" && onBoard === "EC_STATO", `${vanWh2} ${upd} ${asg} ${onBoard}`);
+  await as("admin");
+  const vanOn = await err("set_equipment_active", { id: van.id, active: true, operation_key: k() });
+  const vanWh3 = await fails("select public.create_warehouse($1::jsonb)", [JSON.stringify({
+    name: "Furgone prova 0024 ter", code: "FUR-V24C", address: "", kind: "furgone", responsible_employee_id: EMP_PAOLO, plate: "AB026CD", equipment_id: van.id })]);
+  check("riattivato: il mezzo riceve di nuovo un furgone", vanOn === "nessun errore" && vanWh3 === null, `${vanOn} ${vanWh3}`);
+  await as("admin");
+  const catChange = await err("update_equipment", { id: van.id, category: "macchinari", operation_key: k() });
+  check("categoria veicolo → attrezzatura con furgone aperto = EC_STATO", catChange === "EC_STATO", catChange);
+
+  // Attrezzatura assegnata e disattivata in sequenza
+  await as("admin");
+  const e2 = await call("create_equipment", { ...eq({ code: "VER24-02" }), operation_key: k() });
+  await as("admin");
+  await err("register_assignment", { equipment_id: e2.id, responsible_id: EMP_PAOLO, vehicle_id: null, site_id: null, note: "", operation_key: k() });
+  const e2Off = await err("set_equipment_active", { id: e2.id, active: false, operation_key: k() });
+  check("attrezzatura assegnata a una persona: disattivazione EC_STATO", e2Off === "EC_STATO", e2Off);
+  await safe("guardia di stato: nemmeno il proprietario disattiva un mezzo assegnato", async () => {
+    await su();
+    const e = await fails("update equipment set active = false where id = $1", [e2.id]);
+    return [code(e) === "EC_STATO", e ?? ""];
+  });
+
+  // --- Movimenti e giacenze invariati --------------------------------------------------------------
+  check("registro dei movimenti e giacenze invariati da tutta la sezione 0024", (await ledger()) === ledger0);
 }
