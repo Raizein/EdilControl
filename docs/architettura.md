@@ -695,6 +695,36 @@ portano il nome del marchio e non cambiano. Dettagli e rigenerazione icone: `doc
   `src/features/employees/accounts.ts`; Impostazioni → Utenti: «Collega account», «Ruolo e accesso».
 - Rollback: `docs/rollback/0021_anagrafiche_cantieri_personale.sql` (si rifiuta se `registry_operations` ha righe).
 
+## 6terdecies. Anagrafiche su database: fornitori, mezzi e attrezzature (0024)
+
+- Funzioni SECURITY DEFINER con `search_path = public`, solo titolare (`_fleet_require_admin`): `create_supplier`,
+  `update_supplier`, `set_supplier_active`, `create_equipment`, `update_equipment`, `set_equipment_active`, più
+  `supplier_private()` (lettura). Stesso schema della 0021: lock `anag:{org}` prima del ruolo, idempotenza su
+  `registry_operations` (prefissi `sup:` ed `eq:`), errori `EC_DATI`/`EC_STATO`/`EC_PERMESSO`/`EC_CHIAVE`, audit, nessuna
+  cancellazione. Riusabili da altri pacchetti (es. DDT): sono l'unica via di scrittura dei fornitori.
+- Fornitori: codice facoltativo univoco se compilato (`suppliers_code_uq`); partita IVA univoca per organizzazione
+  (`suppliers_vat_uq` su `_vat_key`: maiuscole, solo lettere e cifre, prefisso IT tolto), controllo formale (italiana con
+  cifra di controllo, prefisso IT facoltativo; UE con prefisso di 2 lettere) solo per valori nuovi o cambiati: i valori
+  dimostrativi del seed restano. Condizioni di pagamento (testo libero, max 200) e IBAN (mod 97) **riservati**: dalla 0024
+  `suppliers` si legge per colonna (schema 0009) senza `payment_terms` e `iban`, che il titolare legge con
+  `supplier_private()`. Audit: `write_audit` scrive solo «condizioni di pagamento modificate» e l'IBAN mascherato (ultime 4
+  cifre); l'audit automatico dei fornitori usa `audit_supplier_row()` (come `audit_row` ma con i due campi mascherati).
+  Un fornitore con ordini aperti (bozza, inviato, confermato, parzialmente consegnato) non si disattiva.
+- Mezzi e attrezzature: colonna `active` (disattivato = dismesso, diverso da «fuori servizio»). Creazione senza
+  responsabile, commessa e mezzo (si danno con `register_assignment`, 0020); «in uso» deriva dalla commessa. Non si
+  disattiva un mezzo assegnato, con attrezzature a bordo o con un magazzino-furgone aperto (anche vuoto: prima «Chiudi
+  magazzino»). Due trigger di solo stato (nessun controllo di privilegi): `equipment_01_guard_inactive` (nessuna
+  assegnazione su un mezzo disattivato; `FOR SHARE` sul veicolo, così disattivazione e assegnazione concorrenti non
+  lasciano un'attrezzatura su un mezzo disattivato) e `warehouses_02_guard_inactive_equipment` (nessun furgone nuovo su un
+  mezzo disattivato). `daily_cost` resta leggibile solo con `equipment_costs()`.
+- Scrittura diretta tolta: policy `suppliers_admin_insert/update` ed `equipment_admin_write` eliminate, privilegi revocati;
+  trigger SECURITY INVOKER `suppliers_00_guard_direct` ed `equipment_00_guard_direct` (`guard_fleet_direct_write`).
+- App: comandi solo online in `src/store/remote-commands.ts` (`suppliers.*`, `equipment.*`) con la chiave del modulo e
+  «Serve la connessione»; regole demo allineate in `src/features/misc/service.ts` e `src/lib/validation/fiscal.ts`; dati
+  locali v8 (campi nuovi vuoti, mezzi attivi). Il titolare legge pagamento e IBAN con `supplier_private()` (repository).
+- Rollback: `docs/rollback/0024_anagrafiche_mezzi_fornitori.sql` (si rifiuta con fornitori con codice, pagamento o IBAN, o
+  con mezzi disattivati).
+
 ## 7. Messa in produzione
 
 ### GitHub

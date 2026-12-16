@@ -1150,12 +1150,50 @@ select count(*) from warehouse_locations where deactivated_with is not null;    
 
 Prova a mano (titolare): Impostazioni › Magazzino › crea «Scaffale 1 › Piano 2 › Posizione C»; collega un articolo con giacenza; «Elimina…» su «Piano 2» → la finestra elenca l'articolo con la giacenza e chiede conferma del ramo e la scelta per gli articoli; dopo «Sposta in…» l'eliminazione riesce e la giacenza non cambia. Rollback: si rifiuta se esistono ubicazioni oltre il secondo livello.
 
+## 19. Migrazione 0024: fornitori, mezzi e attrezzature su database
+
+File: `supabase/migrations/20261217000024_anagrafiche_mezzi_fornitori.sql` (rollback:
+`docs/rollback/0024_anagrafiche_mezzi_fornitori.sql`). Va applicata **dopo** la 0023. Se la migrazione si ferma con
+«fornitori con la stessa partita IVA», correggi i doppioni e riapplica (nulla viene lasciato a metà).
+
+| Ruolo | Fornitori (crea, modifica, attiva) | Pagamento e IBAN | Mezzi (crea, modifica, attiva) |
+|---|---|---|---|
+| Titolare | sì, solo dalle funzioni | solo con `supplier_private()` | sì, solo dalle funzioni |
+| Capocantiere | EC_PERMESSO (non vede i fornitori) | no | EC_PERMESSO (legge i mezzi dei suoi cantieri) |
+| Operaio | EC_PERMESSO | no | EC_PERMESSO (legge solo i suoi con `my_equipment()`) |
+
+Controlli dopo l'applicazione:
+
+```sql
+select proname, prosecdef, proconfig from pg_proc
+ where proname in ('create_supplier','update_supplier','set_supplier_active','supplier_private',
+                   'create_equipment','update_equipment','set_equipment_active');           -- definer, search_path=public
+select tablename, policyname, cmd from pg_policies where tablename in ('suppliers','equipment'); -- solo SELECT
+select has_table_privilege('authenticated', 'public.suppliers', 'select');                     -- false (lettura per colonna)
+select has_column_privilege('authenticated', 'public.suppliers', 'iban', 'select');           -- false
+select has_column_privilege('authenticated', 'public.suppliers', 'payment_terms', 'select');  -- false
+select tgname from pg_trigger where tgname like '%\_00\_guard\_direct';                      -- 6 righe
+```
+
+Prova a mano (utenti di prova, dati inventati):
+
+1. Da titolare: nuovo fornitore con codice in minuscolo (diventa maiuscolo), partita IVA di prova valida e un IBAN di
+   esempio; un secondo con la stessa partita IVA scritta con spazi o con «IT» → rifiutato. IBAN con una cifra sbagliata →
+   «IBAN non valido». Nel registro attività non compaiono IBAN né condizioni di pagamento in chiaro.
+2. Da capocantiere (sessione dell'app o SQL con il suo JWT): `select iban from suppliers` → permesso negato.
+3. Disattiva un fornitore con un ordine aperto → rifiutato; chiudi o annulla l'ordine e riprova.
+4. Mezzi: nuovo mezzo «in uso» → nasce disponibile, senza assegnazioni. Disattiva un mezzo assegnato → «prima riassegna o
+   restituisci»; un furgone con magazzino aperto → rifiutato finché non chiudi il magazzino (Chiudi magazzino).
+   Un mezzo disattivato non compare nell'elenco (filtro «Mostra»), non si assegna e non riceve un nuovo furgone.
+5. Senza rete: i moduli di fornitori e mezzi mostrano «Serve la connessione» e il pulsante è disattivato.
+
 ## Limiti di questa versione
 
 - **Scritture solo per magazzino e rapportini**: articoli (crea, modifica, disattiva), ubicazioni e categorie
   (Impostazioni › Magazzino, 0019), magazzini fissi (creazione, rinomina, chiusura), operazioni e movimenti di magazzino, magazzini temporanei (creazione,
   responsabile, chiusura) e conte, consumi, ricevimento degli ordini, consegna delle richieste, bozza e
-  invio del rapportino. Tutto il resto (compresi i Mezzi) risponde «Disponibile a breve».
+  invio del rapportino; dalla 0020 le assegnazioni dei mezzi, dalla 0021 cantieri, personale e account, dalla 0024
+  fornitori, mezzi e attrezzature (solo online). Il resto risponde «Disponibile a breve».
   Senza rete vanno in coda solo consumi, movimenti, operazioni di magazzino, conte e il rapportino; articoli,
   ricevimenti e consegne richiedono la connessione.
 - **Niente apertura offline**: senza service worker l'app non si apre in modalità aereo; la coda parte se la
