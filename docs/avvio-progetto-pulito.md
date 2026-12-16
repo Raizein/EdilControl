@@ -46,6 +46,8 @@ SQL Editor → New query → incolla il **contenuto intero** del file → Run. S
 | 24 | `20261217000024_anagrafiche_mezzi_fornitori.sql` |
 | 25 | `20261217000025_ddt.sql` |
 | 26 | `20261218000026_ddt_operazioni.sql` |
+| 27 | `20261219000027_api_erp.sql` |
+| 28 | `20261219000028_guardia_lock_movimenti.sql` |
 
 Non esistono altri file da incollare. Un test (`tests/documentazione-avvio.test.ts`) controlla che questa tabella coincida con la cartella `supabase/migrations/`: se aggiungi una migrazione, aggiorna anche questa pagina.
 

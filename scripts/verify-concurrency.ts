@@ -676,6 +676,29 @@ async function ddtOperazioniScenarios(hold: (sql: string, ms?: number) => string
   const direct = await psql(`insert into stock_movements (organization_id, product_id, quantity, type, to_warehouse_id, source_type, operation_key)
     values ('${ORG}', '${prod}', 1, 'carico_iniziale', '${WH_CENTRAL}', 'manuale', 'guardia-pg16-${randomUUID()}');`);
   check("insert diretto senza lock, anche da superuser → EC_INTERNO", ecode(direct) === "EC_INTERNO", ecode(direct));
+
+  console.log("\n30. Costo della guardia 0028: import iniziale di 300 righe (misura, transazioni annullate)");
+  const skus = Array.from({ length: 300 }, (_, i) => `BENCH-${String(i + 1).padStart(3, "0")}`);
+  const body30 = JSON.stringify({ warehouse_id: WH_DEPOSITO, operation_key: `import:inventario:${WH_DEPOSITO}`,
+    articles: skus.map((sku, i) => ({ sku, name: `Articolo di prova ${i + 1}`, unit: "pz", min_stock: 0, unit_cost: 1, supplier_id: null, category: "Prova prestazioni", subcategory: "", location_path: [] })),
+    lines: skus.map((sku) => ({ sku, quantity: "10" })) });
+  const timed = async (guard: boolean) => Number(await ok(`begin;
+    ${guard ? "" : "alter table stock_movements disable trigger stock_movements_00_lock;"}
+    select set_config('request.jwt.claim.sub', '${USERS.admin.auth}', true);
+    set local role authenticated;
+    create temp table if not exists t30 (t timestamptz) on commit drop;
+    insert into t30 values (clock_timestamp());
+    select public.import_initial_inventory_v2(${q(body30)}::jsonb) is not null;
+    select round(extract(epoch from clock_timestamp() - (select t from t30)) * 1000, 1);
+    rollback;`).then((o) => o.split("\n").pop()));
+  const t30: Record<string, number[]> = { senza: [], con: [] };
+  for (let i = 0; i < 7; i++) { t30.senza.push(await timed(false)); t30.con.push(await timed(true)); }
+  const med = (a: number[]) => [...a].sort((x, y) => x - y)[3];
+  const still = Number(await ok("select count(*) from pg_trigger where tgname = 'stock_movements_00_lock' and tgenabled = 'O';"));
+  console.log(`  senza guardia: mediana ${med(t30.senza)} ms [${t30.senza.join(", ")}]`);
+  console.log(`  con guardia:   mediana ${med(t30.con)} ms [${t30.con.join(", ")}]`);
+  console.log(`  differenza: ${(med(t30.con) - med(t30.senza)).toFixed(1)} ms (${(((med(t30.con) - med(t30.senza)) / med(t30.senza)) * 100).toFixed(1)}%)`);
+  check("misura completata, nessun dato rimasto e guardia di nuovo attiva", still === 1 && Number(await ok("select count(*) from products where sku like 'BENCH-%';")) === 0);
 }
 
 main()
