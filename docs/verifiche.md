@@ -255,6 +255,22 @@ Nessuna migrazione. Marchio da `NEXT_PUBLIC_BRAND_NAME` / `_TAGLINE` / `_LOGO` (
 
 **Non verificato:** pagina di accesso con Supabase Auth (in demo `/login` rimanda alla home: il marchio è lo stesso componente, provato nella 404 e nei test), installazione reale della PWA su un telefono, comportamento dei browser con un'app già installata.
 
+## Pacchetto «Anagrafiche su database» — parte A: cantieri, personale, account (migrazione 0021, 15 dicembre 2026)
+
+| Controllo | Dove | Esito |
+|---|---|---|
+| `npm run typecheck`, `npm run lint` | locale | 0 errori, 0 avvisi |
+| `npm test` (Vitest) | locale | 470 superati su 470 (baseline 454 + `anagrafiche` 16: regole demo, payload, comandi solo online, lettura `active`) |
+| `npm run db:verify` | PGlite | 550 superati, 0 falliti (sezione `anagrafiche`: `_require_admin` e `_anag_require_admin` passano solo il titolare, permessi per ruolo, scrittura diretta rifiutata anche con un GRANT ripristinato, codici duplicati, idempotenza, dati economici e riservati nascosti, archiviazione con affidamenti o giacenza, disattivazione con mezzi, magazzini o bozze, collegamento account, ultimo titolare, audit, nessun effetto sui movimenti). Tre controlli esistenti (0009, 0011, D5) ora scrivono con le funzioni invece che con INSERT/UPDATE diretti |
+| `npm run db:verify:clean` | PGlite, senza seed | 82 superati, 0 falliti: 01 e 02 funzionano dopo la 0021, nessun trigger su `auth.users`, modifica e cancellazione di un account in `auth.users` funzionano; con la 0021 saltata fallisce |
+| `npm run db:verify:rollback` | PGlite | 30 superati, 0 falliti (0021: catalogo identico dopo rollback e riapplicazione, rifiuto con righe in `registry_operations`) |
+| `npm run db:verify:concurrency` | **PostgreSQL 16 reale** | 31 superati, 0 falliti: stesso codice cantiere da due sessioni → uno solo; due titolari che si declassano o disattivano a vicenda → resta un titolare attivo |
+| `npm run build` | locale | riuscita |
+| Chromium 375 px, demo | browser | titolare: nuovo cantiere (codice in maiuscolo), codice duplicato rifiutato, nuova persona (e-mail in minuscolo), «Collega account» con conferma del ruolo titolare, disattivazione dell'account; capocantiere: Completato/Archiviato non selezionabili, stato del suo cantiere salvato; capocantiere e operaio senza «Collega account»; nessuno sbordo, nessun errore di pagina |
+
+**Non verificato:** progetto Supabase reale (RLS via PostgREST, collegamento con un account vero di Authentication, e-mail
+di conferma); «Serve la connessione» si vede solo in modalità Supabase (in demo le azioni restano locali).
+
 ## Non verificato
 
 - Nessun progetto Supabase reale è stato creato: RLS e RPC sono verificate solo in PGlite

@@ -43,6 +43,10 @@ import { regularizeReportReturn } from "@/features/reports/service";
 import type { AssignConsumeInput } from "@/lib/validation/schemas";
 import { saveReportDraft, submitReport } from "@/features/reports/service";
 import { cancelAssignment, registerAssignment, type AssignmentResult } from "@/features/equipment/assignments";
+import { createSite, updateSite, updateSiteStatus } from "@/features/sites/service";
+import { assignEmployee, createEmployee, updateEmployee } from "@/features/employees/service";
+import { linkAccount, normalizeEmail, setProfileActive, setProfileRole } from "@/features/employees/accounts";
+import type { EmployeeInput, SiteInput } from "@/lib/validation/schemas";
 import { confirmWorkEntry, registerWork, requestWorkEntryCorrection, updateWorkEntry } from "@/features/worker/service";
 import { MOVEMENT_TYPE, STOCK_OPERATION_KIND } from "@/config/labels";
 import { formatDate, formatQty } from "@/lib/utils/format";
@@ -739,6 +743,160 @@ const assignmentCancel: CommandFor<typeof cancelAssignment> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// Anagrafiche (0021): cantieri, personale, account. Solo online, chiave del modulo.
+// ---------------------------------------------------------------------------
+
+const SITE_TABLES = ["sites", "employees", "site_assignments"] as const satisfies readonly ReadTable[];
+const PEOPLE_TABLES = ["employees", "site_assignments", "profiles"] as const satisfies readonly ReadTable[];
+
+function requireKey(key: string | undefined): string {
+  if (!key) throw new Error("Chiave dell'operazione mancante");
+  return key;
+}
+function registryValue(res: unknown): { id: string; duplicate: boolean } {
+  const r = (res ?? null) as { id?: string; duplicate?: boolean } | null;
+  return { id: r?.id ?? "", duplicate: Boolean(r?.duplicate) };
+}
+
+/** Payload di `create_site` / `update_site`. Budget e importo li invia solo il titolare (unico che li gestisce). */
+export function sitePayload(v: SiteInput, operationKey: string): Record<string, unknown> {
+  return {
+    operation_key: operationKey,
+    code: v.code.trim().toUpperCase(),
+    name: v.name.trim(),
+    client: v.client.trim(),
+    address: v.address.trim(),
+    city: v.city.trim(),
+    description: v.description.trim(),
+    start_date: v.startDate,
+    expected_end_date: v.expectedEndDate,
+    budget: v.budget,
+    contract_value: v.contractValue,
+    foreman_id: orNull(v.foremanId),
+    worker_ids: [...v.workerIds].sort(),
+    status: v.status,
+    progress: Math.round(v.progress),
+    notes: v.notes.trim(),
+  };
+}
+
+/** Payload di `create_employee` / `update_employee`. */
+export function employeePayload(v: EmployeeInput, operationKey: string): Record<string, unknown> {
+  return {
+    operation_key: operationKey,
+    first_name: v.firstName.trim(),
+    last_name: v.lastName.trim(),
+    job_title: v.jobTitle.trim(),
+    phone: v.phone.trim(),
+    email: normalizeEmail(v.email),
+    site_id: orNull(v.siteId),
+    status: v.status,
+    hire_date: v.hireDate || null,
+    skills: v.skills,
+    hourly_cost: v.hourlyCost,
+    notes: v.notes.trim(),
+  };
+}
+
+const siteCreate: CommandFor<typeof createSite> = {
+  name: "sites.create",
+  reload: SITE_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("create_site", { p: sitePayload(input, requireKey(input.operationKey)) }));
+    return { value: r.id, duplicate: r.duplicate };
+  },
+};
+
+const siteUpdate: CommandFor<typeof updateSite> = {
+  name: "sites.update",
+  reload: SITE_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("update_site", { p: { ...sitePayload(input.values, requireKey(input.operationKey)), id: input.id } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const siteStatus: CommandFor<typeof updateSiteStatus> = {
+  name: "sites.status",
+  reload: ["sites"],
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("set_site_status", {
+      p: { operation_key: requireKey(input.operationKey), id: input.id, status: input.status, progress: Math.round(input.progress) },
+    }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const employeeCreate: CommandFor<typeof createEmployee> = {
+  name: "employees.create",
+  reload: PEOPLE_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("create_employee", { p: employeePayload(input, requireKey(input.operationKey)) }));
+    return { value: r.id, duplicate: r.duplicate };
+  },
+};
+
+const employeeUpdate: CommandFor<typeof updateEmployee> = {
+  name: "employees.update",
+  reload: PEOPLE_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("update_employee", { p: { ...employeePayload(input.values, requireKey(input.operationKey)), id: input.id } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const employeeAssign: CommandFor<typeof assignEmployee> = {
+  name: "employees.assign",
+  reload: PEOPLE_TABLES,
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("assign_employee_site", {
+      p: { operation_key: requireKey(input.operationKey), employee_id: input.employeeId, site_id: orNull(input.siteId), note: input.note.trim() },
+    }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+/** Payload di `link_account`: e-mail in minuscolo, conferma esplicita solo per il titolare. */
+export function linkAccountPayload(v: Parameters<typeof linkAccount>[1]): Record<string, unknown> {
+  return {
+    operation_key: v.operationKey,
+    employee_id: v.employeeId,
+    email: normalizeEmail(v.email),
+    role: v.role,
+    confirm_admin: v.role === "admin" && v.confirmAdmin === true,
+  };
+}
+
+const accountLink: CommandFor<typeof linkAccount> = {
+  name: "accounts.link",
+  reload: ["profiles"],
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("link_account", { p: linkAccountPayload(input) }));
+    return { value: r.id, duplicate: r.duplicate };
+  },
+};
+
+const accountRole: CommandFor<typeof setProfileRole> = {
+  name: "accounts.role",
+  reload: ["profiles"],
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("set_profile_role", {
+      p: { operation_key: input.operationKey, profile_id: input.profileId, role: input.role, confirm_admin: input.role === "admin" && input.confirmAdmin === true },
+    }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
+const accountActive: CommandFor<typeof setProfileActive> = {
+  name: "accounts.active",
+  reload: ["profiles"],
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("set_profile_active", { p: { operation_key: input.operationKey, profile_id: input.profileId, active: input.active } }));
+    return { value: undefined, duplicate: r.duplicate };
+  },
+};
+
 /** Payload di `review_work_entry`: conferma o richiesta di correzione. */
 export function reviewPayload(id: ID, action: "conferma" | "correzione", note: string, operationKey: string): Record<string, unknown> {
   return { id, action, note: note.trim(), operation_key: operationKey };
@@ -867,6 +1025,15 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [submitReport, reportSubmit],
   [assignAndConsume, assignConsume],
   [regularizeReportReturn, returnRegularize],
+  [createSite, siteCreate],
+  [updateSite, siteUpdate],
+  [updateSiteStatus, siteStatus],
+  [createEmployee, employeeCreate],
+  [updateEmployee, employeeUpdate],
+  [assignEmployee, employeeAssign],
+  [linkAccount, accountLink],
+  [setProfileRole, accountRole],
+  [setProfileActive, accountActive],
 ]);
 
 export function remoteCommandFor<I, T>(action: Action<I, T>): RemoteCommand<I, T> | null {

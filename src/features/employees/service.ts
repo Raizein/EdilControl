@@ -44,32 +44,62 @@ export function assignEmployeeInternal(
   };
 }
 
-export const createEmployee: Action<EmployeeInput, ID> = (db, input, ctx) =>
+/** E-mail unica tra le persone non disattivate (0021), senza distinzione di maiuscole. */
+function ensureUniqueEmail(db: DemoDatabase, email: string, status: Employee["status"], exceptId?: ID) {
+  const e = email.trim().toLowerCase();
+  if (!e || status === "non_attivo") return;
+  const clash = db.employees.find((x) => x.id !== exceptId && x.email.trim().toLowerCase() === e && availabilityOf(x) !== "non_attivo");
+  if (clash) throw new DomainError(`L'email ${e} è già usata da ${clash.firstName} ${clash.lastName}.`);
+}
+
+/**
+ * Disattivazione (0021): rifiutata se la persona è responsabile di un mezzo o attrezzatura, di un magazzino
+ * aperto (squadra, furgone, cantiere) o ha rapportini in bozza.
+ */
+export function assertEmployeeDeactivatable(db: DemoDatabase, employeeId: ID) {
+  const eq = db.equipment.find((e) => e.responsibleId === employeeId);
+  if (eq) throw new DomainError(`È responsabile di ${eq.code}: riassegnalo prima di disattivare la persona.`);
+  const wh = db.warehouses.find((w) => w.active && w.responsibleEmployeeId === employeeId);
+  if (wh) throw new DomainError(`È responsabile del magazzino ${wh.name}: cambia responsabile o chiudilo prima di disattivare la persona.`);
+  const authors = new Set(db.users.filter((u) => u.employeeId === employeeId).map((u) => u.id));
+  if (db.dailyReports.some((r) => r.status === "bozza" && authors.has(r.authorId))) {
+    throw new DomainError("Ha rapportini in bozza: vanno inviati o scartati prima di disattivare la persona.");
+  }
+}
+
+/** `operationKey` (UUID del modulo): usata solo in modalità Supabase per l'idempotenza (0021). */
+export const createEmployee: Action<EmployeeInput & { operationKey?: string }, ID> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "employees.manage");
     const v = parseInput(employeeSchema, input);
-    const employee: Employee = { id: ctx.newId(), ...v, siteId: null, createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
+    ensureUniqueEmail(db, v.email, v.status);
+    const employee: Employee = { id: ctx.newId(), ...v, email: v.email.trim().toLowerCase(), siteId: null, createdAt: iso(ctx.now), updatedAt: iso(ctx.now) };
     let next: DemoDatabase = { ...db, employees: [...db.employees, employee] };
     if (v.siteId) next = assignEmployeeInternal(next, ctx, employee.id, v.siteId, "Assegnazione iniziale");
     next = addAudit(next, ctx, { action: "dipendente.creato", entityType: "employee", entityId: employee.id, summary: `Creato il dipendente ${v.firstName} ${v.lastName}` });
     return ok(next, employee.id);
   });
 
-export const updateEmployee: Action<{ id: ID; values: EmployeeInput }> = (db, { id, values }, ctx) =>
+export const updateEmployee: Action<{ id: ID; values: EmployeeInput; operationKey?: string }> = (db, { id, values }, ctx) =>
   guard(() => {
     assertCan(ctx.user, "employees.manage");
     const v = parseInput(employeeSchema, values);
     const current = findOrThrow(db.employees, id, "Dipendente");
+    ensureUniqueEmail(db, v.email, v.status, id);
+    const deactivating = v.status === "non_attivo" && availabilityOf(current) !== "non_attivo";
+    if (deactivating) assertEmployeeDeactivatable(db, id);
     let next: DemoDatabase = {
       ...db,
-      employees: replaceById(db.employees, { ...current, ...v, siteId: current.siteId, updatedAt: iso(ctx.now) }),
+      employees: replaceById(db.employees, { ...current, ...v, email: v.email.trim().toLowerCase(), siteId: current.siteId, updatedAt: iso(ctx.now) }),
     };
-    if (v.siteId !== current.siteId) next = assignEmployeeInternal(next, ctx, id, v.siteId, "Cambio assegnazione");
-    next = addAudit(next, ctx, { action: "dipendente.modificato", entityType: "employee", entityId: id, summary: `Aggiornato il dipendente ${v.firstName} ${v.lastName}` });
+    // Chi non è attivo non resta assegnato a un cantiere (come il server).
+    const siteId = deactivating ? null : v.siteId;
+    if (siteId !== current.siteId) next = assignEmployeeInternal(next, ctx, id, siteId, deactivating ? "Persona disattivata" : "Cambio assegnazione");
+    next = addAudit(next, ctx, { action: deactivating ? "dipendente.disattivato" : "dipendente.modificato", entityType: "employee", entityId: id, summary: `Aggiornato il dipendente ${v.firstName} ${v.lastName}` });
     return ok(next, undefined);
   });
 
-export const assignEmployee: Action<{ employeeId: ID; siteId: ID | null; note: string }> = (db, input, ctx) =>
+export const assignEmployee: Action<{ employeeId: ID; siteId: ID | null; note: string; operationKey?: string }> = (db, input, ctx) =>
   guard(() => {
     assertCan(ctx.user, "employees.manage");
     const employee = findOrThrow(db.employees, input.employeeId, "Dipendente");

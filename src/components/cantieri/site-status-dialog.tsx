@@ -7,20 +7,34 @@ import { Field } from "@/components/shared/form-field";
 import { SITE_STATUS } from "@/config/labels";
 import { updateSiteStatus } from "@/features/sites/service";
 import { useActions, useCurrentUser } from "@/store/hooks";
+import { appStore } from "@/store/app-store";
+import { useOnline } from "@/hooks/use-online";
+import { useOperationKey } from "@/hooks/use-operation-key";
+import { InlineNote } from "@/components/shared/inline-note";
+import { WifiOff } from "lucide-react";
 import type { Site, SiteStatus } from "@/types/domain";
 
 /** Aggiornamento rapido di stato e avanzamento del cantiere. */
 export function SiteStatusDialog({ site, trigger }: { site: Site; trigger: React.ReactNode }) {
   const user = useCurrentUser();
-  const { run } = useActions();
+  const { runAsync, pending } = useActions();
+  const online = useOnline();
+  const offline = appStore.isRemote && !online;
+  const [opKey, renewKey] = useOperationKey();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<SiteStatus>(site.status);
   const [progress, setProgress] = useState(site.progress);
   const adminOnly: SiteStatus[] = ["completato", "archiviato"];
 
-  const save = () => {
-    const res = run(updateSiteStatus, { id: site.id, status, progress }, { success: "Stato del cantiere aggiornato" });
-    if (res.ok) setOpen(false);
+  const save = async () => {
+    const res = await runAsync(updateSiteStatus, { id: site.id, status, progress, operationKey: opKey }, {
+      success: "Stato del cantiere aggiornato",
+      duplicate: "Già salvato: nulla è stato registrato due volte.",
+    });
+    if (res.ok) {
+      renewKey();
+      setOpen(false);
+    }
   };
 
   return (
@@ -41,10 +55,10 @@ export function SiteStatusDialog({ site, trigger }: { site: Site; trigger: React
           <DialogDescription>{site.code} · {site.name}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
-          <Field label="Stato" hint={user.role !== "admin" ? "Solo il titolare può completare o archiviare un cantiere." : undefined}>
+          <Field label="Stato" hint={user.role !== "admin" ? "Solo il titolare completa, archivia o riapre un cantiere." : undefined}>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Stato del cantiere">
               {(Object.keys(SITE_STATUS) as SiteStatus[]).map((s) => {
-                const disabled = user.role !== "admin" && adminOnly.includes(s);
+                const disabled = user.role !== "admin" && (adminOnly.includes(s) || adminOnly.includes(site.status));
                 return (
                   <Button
                     key={s}
@@ -78,9 +92,14 @@ export function SiteStatusDialog({ site, trigger }: { site: Site; trigger: React
             />
           </Field>
         </div>
+        {offline && (
+          <InlineNote tone="warning" icon={WifiOff} title="Serve la connessione">
+            Lo stato si salva subito sul server e non si mette in coda. Riprova quando torna la rete.
+          </InlineNote>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button onClick={save}>Salva modifiche</Button>
+          <Button onClick={save} disabled={pending || offline}>Salva modifiche</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

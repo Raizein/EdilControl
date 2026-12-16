@@ -279,6 +279,7 @@ async function main() {
   await lavoriOperaiChecks({ db, one, as, fails });
   await impostazioniMagazzinoChecks({ db, one, as, fails });
   await assegnazioniChecks({ db, one, as, fails });
+  await anagraficheChecks({ db, one, as, fails });
   await ubicazioniLivelliChecks({ db, one, as, fails });
 
   await db.exec("reset role");
@@ -504,12 +505,13 @@ async function hardeningChecks({ db, one, as, fails, stockCem, reportId, request
   console.log("\nIntegrità tra organizzazioni (D5)");
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
   await db.exec("set role authenticated");
-  const siteB = await fails(`insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date)
-                             values ($1, 'B-001', 'Cantiere B', 'Cliente B', 'Via B', 'Milano', current_date, current_date + 30)`, [ORG_B]);
+  // Dalla 0021 i cantieri si creano con create_site (la scrittura diretta è rifiutata).
+  const siteB = await fails("select public.create_site($1::jsonb)", [JSON.stringify({ operation_key: randomUUID(), code: "B-001",
+    name: "Cantiere B", client: "Cliente B", address: "Via B", city: "Milano", start_date: "2026-01-10", expected_end_date: "2026-02-10" })]);
   check("titolare altra impresa: crea un proprio cantiere", siteB === null, siteB ?? "");
   check("titolare altra impresa: non collega un dipendente di un'altra organizzazione", (await fails(
-    `insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date, foreman_id)
-     values ($1, 'B-002', 'Cantiere B2', 'Cliente B', 'Via B', 'Milano', current_date, current_date + 30, $2)`, [ORG_B, employeeA])) !== null);
+    "select public.create_site($1::jsonb)", [JSON.stringify({ operation_key: randomUUID(), code: "B-002", name: "Cantiere B2",
+      client: "Cliente B", address: "Via B", city: "Milano", start_date: "2026-01-10", expected_end_date: "2026-02-10", foreman_id: employeeA })])) !== null);
   check("titolare altra impresa: non segna come lette notifiche altrui", (await fails(
     "insert into notification_reads (notification_id, profile_id) select $1, id from profiles where user_id = $2", [notificationA, ORG_B_ADMIN])) !== null);
   await db.exec("reset role");
@@ -1260,17 +1262,20 @@ async function economicChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "
     sameSites && sameEquipment && seedSites.some((s) => s.contract_value === null),
     `cantieri ${fin.length}/${seedSites.length}, mezzi ${eqc.length}/${seedEquipment.length}`);
 
-  const newSite = randomUUID();
+  // Dalla 0021 i cantieri si scrivono con create_site / update_site.
+  let newSite: string = randomUUID();
+  const siteBase = { code: "VER-0009", name: "Cantiere verifica 0009", client: "Cliente", address: "Via Prova 1", city: "Torino",
+    start_date: "2026-03-01", expected_end_date: "2026-06-01" };
   const newEquipment = randomUUID();
   const created = [
-    await sqlError(`insert into sites (id, organization_id, code, name, client, address, city, start_date, expected_end_date, budget, contract_value)
-                    values ($1, $2, 'VER-0009', 'Cantiere verifica 0009', 'Cliente', 'Via Prova 1', 'Torino', current_date, current_date + 90, 120000, 150000)`,
-      [newSite, ORG]),
+    await sqlError("select (public.create_site($1::jsonb))->>'id'", [JSON.stringify({ ...siteBase, operation_key: randomUUID(), budget: 120000, contract_value: 150000 })])
+      .then(async (e) => { newSite = (await one<{ id: string }>("select id from sites where code = 'VER-0009'"))?.id ?? newSite; return e; }),
     await sqlError("insert into equipment (id, organization_id, code, name, category, daily_cost) values ($1, $2, 'VER-0009', 'Mezzo verifica 0009', 'macchinari', 85)",
       [newEquipment, ORG]),
   ];
   const updated = [
-    await sqlError("update sites set budget = 125000, contract_value = null, name = 'Cantiere verifica 0009 (mod.)' where id = $1", [newSite]),
+    await sqlError("select public.update_site($1::jsonb)", [JSON.stringify({ ...siteBase, id: newSite, operation_key: randomUUID(),
+      name: "Cantiere verifica 0009 (mod.)", budget: 125000, contract_value: null })]),
     await sqlError("update equipment set daily_cost = 90, notes = 'mod.' where id = $1", [newEquipment]),
   ];
   const siteRow = await one<{ budget: string; contract_value: string | null }>(
@@ -1615,7 +1620,11 @@ async function employeeChecks({ db, one, as }: Pick<Ctx, "db" | "one" | "as" | "
   const privRows = await db.query<{ employee_id: string; status: string }>("select employee_id, status from public.employee_private()").catch(() => ({ rows: [] as { employee_id: string; status: string }[] }));
   check("titolare: employee_private restituisce stato, data di assunzione e note di tutti",
     privRows.rows.length === allEmployees.length && privRows.rows.every((r) => statusOf.get(r.employee_id) === r.status));
-  const upd = await sqlError("update employees set status = 'malattia', notes = 'Verifica 0011' where id = $1", [EMP_DAVIDE]);
+  // Dalla 0021 con update_employee: i campi non inviati (data di assunzione, costo orario) restano invariati.
+  const davide = await one<{ first_name: string; last_name: string; job_title: string; phone: string; email: string; skills: string[] }>(
+    "select first_name, last_name, job_title, phone, email, skills from employees where id = $1", [EMP_DAVIDE]);
+  const upd = await sqlError("select public.update_employee($1::jsonb)", [JSON.stringify({ ...davide, id: EMP_DAVIDE, operation_key: randomUUID(),
+    status: "malattia", notes: "Verifica 0011" })]);
   const after = await one<{ status: string; notes: string }>("select status, notes from public.employee_private() where employee_id = $1", [EMP_DAVIDE]).catch(() => undefined);
   await as("luca");
   const seen = await one<{ a: string }>("select availability as a from employees where id = $1", [EMP_DAVIDE]).catch(() => undefined);
@@ -3745,6 +3754,377 @@ async function assegnazioniChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one"
 
 async function submitCount(db: Db, report: string) {
   return Number((await db.query<{ n: number }>("select public.submit_daily_report($1) as n", [report])).rows[0].n);
+}
+
+// -----------------------------------------------------------------------------
+// 0021 — Anagrafiche su database: cantieri, personale, account
+// -----------------------------------------------------------------------------
+async function anagraficheChecks({ db, one, as, fails }: Pick<Ctx, "db" | "one" | "as" | "fails">) {
+  console.log("\nAnagrafiche su database: cantieri, personale, account (0021)");
+  const code = (msg: string | null) => (msg === null ? "nessun errore" : (/(EC_[A-Z]+)/.exec(msg)?.[1] ?? msg));
+  const safe = async (name: string, fn: () => Promise<[boolean, string?]>) => {
+    try {
+      const [ok, detail] = await fn();
+      check(name, ok, detail ?? "");
+    } catch (e) {
+      check(name, false, (e as Error).message);
+    }
+  };
+  const su = async () => { await db.exec("reset role"); await db.query("select set_config('request.jwt.claim.sub', '', false)"); };
+  type Res = { id: string; duplicate: boolean };
+  const call = async (fn: string, p: Record<string, unknown>) =>
+    (await one<{ r: Res }>(`select public.${fn}($1::jsonb) as r`, [JSON.stringify(p)]))!.r;
+  const err = async (fn: string, p: Record<string, unknown>) => code(await fails(`select public.${fn}($1::jsonb)`, [JSON.stringify(p)]));
+  const k = () => randomUUID();
+  const count = async (sql: string, params: unknown[] = []) => { await su(); return Number((await one<{ n: number }>(sql, params))!.n); };
+  const ledger = async () => { await su(); return JSON.stringify((await db.query("select count(*)::int n, md5(coalesce(string_agg(id::text || quantity::text, ',' order by id), '')) h from stock_movements")).rows[0]); };
+  const ledger0 = await ledger();
+  const site = (extra: Record<string, unknown> = {}) => ({ name: "Cantiere anagrafiche", client: "Cliente prova", address: "Via Prova 2",
+    city: "Torino", start_date: "2026-04-01", expected_end_date: "2026-09-30", budget: 50000, contract_value: 65000, ...extra });
+  const person = (extra: Record<string, unknown> = {}) => ({ first_name: "Prova", last_name: "Anagrafica", job_title: "Muratore",
+    phone: "", email: "", status: "attivo", skills: [], hourly_cost: 31.5, notes: "nota riservata", ...extra });
+
+  // --- Catalogo e solo titolare ------------------------------------------------------------------
+  const FNS = ["create_site", "update_site", "set_site_status", "create_employee", "update_employee", "assign_employee_site",
+    "link_account", "set_profile_role", "set_profile_active"];
+  await safe("RPC 0021: SECURITY DEFINER, search_path=public, eseguibili da authenticated e non da anon", async () => {
+    await su();
+    const rows = (await db.query<{ proname: string; def: boolean; cfg: string; auth: boolean; anon: boolean }>(
+      `select p.proname, p.prosecdef def, array_to_string(p.proconfig, ',') cfg,
+              has_function_privilege('authenticated', p.oid, 'execute') auth, has_function_privilege('anon', p.oid, 'execute') anon
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [FNS])).rows;
+    return [rows.length === FNS.length && rows.every((r) => r.def && r.cfg === "search_path=public" && r.auth && !r.anon), JSON.stringify(rows.filter((r) => !r.def || !r.auth || r.anon))];
+  });
+  await safe("funzioni interne 0021 non eseguibili da authenticated; guardia SECURITY INVOKER", async () => {
+    await su();
+    const r = await one<{ n: number; inv: boolean }>(
+      `select count(*) filter (where has_function_privilege('authenticated', p.oid, 'execute'))::int n,
+              (select not prosecdef from pg_proc where oid = 'public.guard_registry_direct_write()'::regprocedure) inv
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like '\\_anag\\_%'`);
+    return [r!.n === 0 && r!.inv, JSON.stringify(r)];
+  });
+  for (const helper of ["_require_admin", "_anag_require_admin"]) {
+    await safe(`${helper}: passa solo il titolare (capocantiere e operaio EC_PERMESSO, nessun utente EC_PERMESSO)`, async () => {
+      const res: string[] = [];
+      for (const who of ["admin", "luca", "andrea", "giuseppe"] as const) {
+        await db.exec("reset role");
+        await db.query("select set_config('request.jwt.claim.sub', $1, false)", [USERS[who].auth]);
+        res.push(code(await fails(`select public.${helper}()`)));
+      }
+      await su();
+      res.push(code(await fails(`select public.${helper}()`)));
+      return [res.join(",") === "nessun errore,EC_PERMESSO,EC_PERMESSO,EC_PERMESSO,EC_PERMESSO", res.join(",")];
+    });
+  }
+
+  // --- Permessi per ruolo ------------------------------------------------------------------------
+  for (const who of ["luca", "giuseppe"] as const) {
+    await as(who);
+    const res = [
+      await err("create_site", { ...site({ code: "ANA-RUOLO" }), operation_key: k() }),
+      await err("update_site", { ...site({ code: "VILLA" }), id: SITE_VILLA, operation_key: k() }),
+      await err("create_employee", { ...person(), operation_key: k() }),
+      await err("update_employee", { ...person(), id: EMP_GIUSEPPE, operation_key: k() }),
+      await err("assign_employee_site", { employee_id: EMP_GIUSEPPE, site_id: null, operation_key: k() }),
+      await err("link_account", { employee_id: EMP_GIUSEPPE, email: "x@esempio.test", role: "operaio", operation_key: k() }),
+      await err("set_profile_role", { profile_id: USERS.giuseppe.profile, role: "admin", confirm_admin: true, operation_key: k() }),
+      await err("set_profile_active", { profile_id: USERS.admin.profile, active: false, operation_key: k() }),
+    ];
+    check(`${who}: anagrafiche e account rifiutati (EC_PERMESSO)`, res.every((r) => r === "EC_PERMESSO"), res.join(","));
+  }
+  await as("giuseppe");
+  check("operaio: stato del cantiere rifiutato (EC_PERMESSO)",
+    (await err("set_site_status", { id: SITE_VILLA, status: "attivo", progress: 10, operation_key: k() })) === "EC_PERMESSO");
+
+  // --- Scrittura diretta rifiutata anche al titolare -------------------------------------------
+  await as("admin");
+  const direct = [
+    await fails(`insert into sites (organization_id, code, name, client, address, city, start_date, expected_end_date)
+                 values ($1, 'ANA-DIR', 'x', 'x', 'x', 'x', current_date, current_date)`, [ORG]),
+    await fails("update sites set name = name where id = $1", [SITE_VILLA]),
+    await fails("delete from sites where id = $1", [SITE_VILLA]),
+    await fails("update employees set phone = phone where id = $1", [EMP_GIUSEPPE]),
+    await fails("insert into employees (organization_id, first_name, last_name) values ($1, 'x', 'y')", [ORG]),
+    await fails("update profiles set role = 'admin' where id = $1", [USERS.giuseppe.profile]),
+    await fails("delete from site_assignments"),
+  ];
+  check("titolare: INSERT/UPDATE/DELETE diretti su cantieri, personale, profili e assegnazioni rifiutati",
+    direct.every((e) => e !== null), direct.map((e) => (e === null ? "ok" : "rifiutato")).join(","));
+  await safe("guardia: anche con un GRANT ripristinato per errore, authenticated non scrive", async () => {
+    await su();
+    await db.exec("grant update on public.employees to authenticated");
+    await db.exec("create policy verifica_0021_tmp on public.employees for update to authenticated using (true) with check (true)");
+    await as("admin");
+    const e = await fails("update employees set phone = phone where id = $1", [EMP_GIUSEPPE]);
+    await su();
+    await db.exec("drop policy verifica_0021_tmp on public.employees");
+    await db.exec("revoke update on public.employees from authenticated");
+    return [code(e) === "EC_PERMESSO", e ?? ""];
+  });
+
+  // --- Cantieri ----------------------------------------------------------------------------------
+  await as("admin");
+  const siteKey = k();
+  const siteP = { ...site({ code: "ana-001", foreman_id: EMP_LUCA, worker_ids: [EMP_PAOLO] }), operation_key: siteKey };
+  const s1 = await call("create_site", siteP);
+  await safe("titolare: crea il cantiere (codice in maiuscolo, personale assegnato con storico)", async () => {
+    await su();
+    const r = await one<{ code: string; sa: number }>(
+      "select code, (select count(*)::int from site_assignments where site_id = $1 and employee_id = $2 and end_date is null) sa from sites where id = $1",
+      [s1.id, EMP_PAOLO]);
+    return [r?.code === "ANA-001" && r.sa === 1 && !s1.duplicate, JSON.stringify(r)];
+  });
+  await as("admin");
+  const nSites = await count("select count(*)::int n from sites");
+  const opsBefore = await count("select count(*)::int n from registry_operations");
+  await as("admin");
+  const dup = await call("create_site", siteP);
+  check("idempotenza: stessa chiave e stessi dati = duplicato, nessuna seconda scrittura",
+    dup.duplicate && dup.id === s1.id && (await count("select count(*)::int n from sites")) === nSites
+      && (await count("select count(*)::int n from registry_operations")) === opsBefore);
+  await as("admin");
+  check("idempotenza: stessa chiave con dati diversi = EC_CHIAVE",
+    (await err("create_site", { ...siteP, name: "Altro nome" })) === "EC_CHIAVE");
+  check("idempotenza: chiave non valida = EC_CHIAVE", (await err("create_site", { ...siteP, operation_key: "abc" })) === "EC_CHIAVE");
+  const dupCode = await err("create_site", { ...site({ code: "Ana-001" }), operation_key: k() });
+  check("codice cantiere duplicato (anche con maiuscole diverse) = EC_DATI", dupCode === "EC_DATI", dupCode);
+  check("dati non validi: date incoerenti, capocantiere di un'altra impresa o inesistente = EC_DATI",
+    (await err("create_site", { ...site({ code: "ANA-DATE", expected_end_date: "2026-01-01" }), operation_key: k() })) === "EC_DATI"
+      && (await err("create_site", { ...site({ code: "ANA-FOR", foreman_id: randomUUID() }), operation_key: k() })) === "EC_DATI");
+  await safe("altra impresa: il codice è univoco per organizzazione (stesso codice ammesso)", async () => {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [ORG_B_ADMIN]);
+    await db.exec("set role authenticated");
+    const e = await err("create_site", { ...site({ code: "ANA-001" }), operation_key: k() });
+    return [e === "nessun errore", e];
+  });
+
+  // Dati economici
+  await as("luca");
+  const lucaBudget = await fails("select budget from sites where id = $1", [s1.id]);
+  const lucaSees = await one<{ id: string }>("select id from sites where id = $1", [s1.id]).catch(() => undefined);
+  const lucaFin = code(await fails("select * from public.site_financials()"));
+  check("capocantiere: vede il nuovo cantiere ma non budget e importo (colonne e RPC rifiutate)",
+    lucaSees?.id === s1.id && lucaBudget !== null && lucaFin === "EC_PERMESSO", `${lucaBudget} | ${lucaFin}`);
+  await as("giuseppe");
+  check("operaio: nessun valore economico del nuovo cantiere",
+    (await fails("select contract_value from sites where id = $1", [s1.id])) !== null);
+  await as("admin");
+  await call("update_site", { ...site({ code: "ANA-001B", foreman_id: EMP_LUCA, worker_ids: [], budget: 51000, contract_value: null }), id: s1.id, operation_key: k() });
+  await safe("titolare: modifica (codice, budget, importo nullo) e rilegge i valori con site_financials", async () => {
+    const f = await one<{ budget: string; contract_value: string | null }>("select budget::text, contract_value::text from public.site_financials() where site_id = $1", [s1.id]);
+    await su();
+    const sa = await one<{ open: number; closed: number }>(
+      "select count(*) filter (where end_date is null)::int open, count(*) filter (where end_date is not null)::int closed from site_assignments where site_id = $1", [s1.id]);
+    const c = await one<{ code: string }>("select code from sites where id = $1", [s1.id]);
+    return [Number(f?.budget) === 51000 && f?.contract_value === null && sa?.open === 0 && sa.closed === 1 && c?.code === "ANA-001B",
+      `${JSON.stringify(f)} ${JSON.stringify(sa)} ${c?.code}`];
+  });
+  await safe("update_site: i campi non inviati restano invariati (nessun azzeramento per omissione)", async () => {
+    await as("admin");
+    await call("update_site", { id: s1.id, name: "Cantiere anagrafiche (rinominato)", operation_key: k() });
+    const f = await one<{ budget: string }>("select budget::text from public.site_financials() where site_id = $1", [s1.id]);
+    await su();
+    const r = await one<{ code: string; client: string }>("select code, client from sites where id = $1", [s1.id]);
+    return [Number(f?.budget) === 51000 && r?.code === "ANA-001B" && r.client === "Cliente prova", `${f?.budget} ${JSON.stringify(r)}`];
+  });
+
+  // Stato: capocantiere, archiviazione, riapertura
+  await as("luca");
+  const st = await call("set_site_status", { id: s1.id, status: "attivo", progress: 30, operation_key: k() });
+  check("capocantiere: cambia stato e avanzamento del suo cantiere", !st.duplicate);
+  check("capocantiere: non cambia lo stato dei cantieri altrui (EC_PERMESSO)",
+    (await err("set_site_status", { id: SITE_CONDOMINIO, status: "attivo", progress: 30, operation_key: k() })) === "EC_PERMESSO");
+  check("capocantiere: completare o archiviare = EC_PERMESSO (anche con la vecchia update_site_status)",
+    (await err("set_site_status", { id: s1.id, status: "archiviato", progress: 30, operation_key: k() })) === "EC_PERMESSO"
+      && (await err("set_site_status", { id: s1.id, status: "completato", progress: 100, operation_key: k() })) === "EC_PERMESSO"
+      && code(await fails("select public.update_site_status($1, 'archiviato', 30)", [s1.id])) === "EC_PERMESSO");
+  const tempWh = await siteWarehouseOf(db, s1.id);
+  await as("admin");
+  const arch1 = await err("set_site_status", { id: s1.id, status: "archiviato", progress: 30, operation_key: k() });
+  check("archiviazione rifiutata con un affidamento aperto (magazzino del cantiere attivo) = EC_STATO", arch1 === "EC_STATO", arch1);
+  await seedTemp(db, tempWh, "CEM-001", 3);
+  await su();
+  await db.query("update warehouses set active = false, closed_at = now() where id = $1", [tempWh]);
+  await as("admin");
+  const arch2 = await err("set_site_status", { id: s1.id, status: "archiviato", progress: 30, operation_key: k() });
+  const arch2old = code(await fails("select public.update_site_status($1, 'archiviato', 30)", [s1.id]));
+  const arch2form = await err("update_site", { id: s1.id, status: "archiviato", operation_key: k() });
+  check("archiviazione rifiutata con giacenza nel magazzino del cantiere (vecchia RPC e scheda comprese) = EC_STATO",
+    arch2 === "EC_STATO" && arch2old === "EC_STATO" && arch2form === "EC_STATO", `${arch2} ${arch2old} ${arch2form}`);
+  await as("admin");
+  const s2 = await call("create_site", { ...site({ code: "ANA-002" }), operation_key: k() });
+  const arch3 = await err("set_site_status", { id: s2.id, status: "archiviato", progress: 50, operation_key: k() });
+  await as("luca");
+  check("titolare: archivia un cantiere senza giacenze né affidamenti", arch3 === "nessun errore", arch3);
+  await as("admin");
+  check("cantiere archiviato: non si modifica (EC_STATO)",
+    (await err("update_site", { id: s2.id, name: "x", operation_key: k() })) === "EC_STATO");
+  check("titolare: riapre il cantiere archiviato",
+    (await err("set_site_status", { id: s2.id, status: "attivo", progress: 50, operation_key: k() })) === "nessun errore");
+  await as("admin");
+  await call("set_site_status", { id: s2.id, status: "completato", progress: 50, operation_key: k() });
+  await su();
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [USERS.admin.auth]);
+  check("completato: avanzamento portato a 100", Number((await one<{ p: number }>("select progress p from sites where id = $1", [s2.id]))!.p) === 100);
+
+  // --- Personale ---------------------------------------------------------------------------------
+  await as("admin");
+  const e1 = await call("create_employee", { ...person({ email: "Prova.Anagrafica@Esempio.test", site_id: SITE_VILLA }), operation_key: k() });
+  await safe("titolare: crea la persona (email minuscola, assegnazione iniziale nello storico)", async () => {
+    await su();
+    const r = await one<{ email: string; site: string; sa: number }>(
+      "select email, site_id::text site, (select count(*)::int from site_assignments where employee_id = $1 and end_date is null) sa from employees where id = $1", [e1.id]);
+    return [r?.email === "prova.anagrafica@esempio.test" && r.site === SITE_VILLA && r.sa === 1, JSON.stringify(r)];
+  });
+  await as("admin");
+  check("email della persona già usata da un'altra persona attiva = EC_DATI",
+    (await err("create_employee", { ...person({ email: "PROVA.anagrafica@esempio.test" }), operation_key: k() })) === "EC_DATI");
+  await as("luca");
+  check("capocantiere: costo orario, note e stato della nuova persona non leggibili",
+    (await fails("select hourly_cost from employees where id = $1", [e1.id])) !== null
+      && (await fails("select notes from employees where id = $1", [e1.id])) !== null
+      && code(await fails("select * from public.employee_private()")) === "EC_PERMESSO");
+  await as("giuseppe");
+  check("operaio: costo orario della nuova persona non leggibile", (await fails("select hourly_cost from employees where id = $1", [e1.id])) !== null);
+  await as("admin");
+  await call("update_employee", { id: e1.id, phone: "000", operation_key: k() });
+  await safe("update_employee: campi non inviati invariati (costo orario e note restano)", async () => {
+    await su();
+    const r = await one<{ c: string; n: string; s: string }>("select hourly_cost::text c, notes n, site_id::text s from employees where id = $1", [e1.id]);
+    return [Number(r?.c) === 31.5 && r?.n === "nota riservata" && r.s === SITE_VILLA, JSON.stringify(r)];
+  });
+  await as("admin");
+  const asg = await call("assign_employee_site", { employee_id: e1.id, site_id: SITE_CONDOMINIO, note: "", operation_key: k() });
+  check("assegnazione a un altro cantiere: chiude la precedente, apre la nuova (nessuna cancellazione)",
+    !asg.duplicate && (await count("select count(*)::int n from site_assignments where employee_id = $1", [e1.id])) === 2
+      && (await count("select count(*)::int n from site_assignments where employee_id = $1 and end_date is null and site_id = $2", [e1.id, SITE_CONDOMINIO])) === 1);
+  await as("admin");
+  check("assegnazione a un cantiere archiviato o completato = EC_DATI",
+    (await err("assign_employee_site", { employee_id: e1.id, site_id: s2.id, operation_key: k() })) === "EC_DATI");
+
+  // Disattivazione
+  const deactivate = async (id: string) => { await as("admin"); return err("update_employee", { id, status: "non_attivo", operation_key: k() }); };
+  await su();
+  await db.query("update equipment set responsible_id = $1 where id = $2", [e1.id, EQ(1)]);
+  const d1 = await deactivate(e1.id);
+  await su();
+  await db.query("update equipment set responsible_id = null where id = $1", [EQ(1)]);
+  await db.query("update warehouses set responsible_employee_id = $1 where id = $2", [e1.id, tempWh]);
+  await db.query("update warehouses set active = true, closed_at = null where id = $1", [tempWh]);
+  const d2 = await deactivate(e1.id);
+  await su();
+  await db.query("update warehouses set responsible_employee_id = $1 where id = $2", [EMP_LUCA, tempWh]);
+  check("disattivazione rifiutata se responsabile di un mezzo o attrezzatura = EC_STATO", d1 === "EC_STATO", d1);
+  check("disattivazione rifiutata se responsabile di un magazzino temporaneo attivo = EC_STATO", d2 === "EC_STATO", d2);
+
+  // --- Account -----------------------------------------------------------------------------------
+  const authNew = randomUUID();
+  await su();
+  await db.query("insert into auth.users (id, email) values ($1, 'Prova.Anagrafica@Esempio.TEST')", [authNew]);
+  await as("admin");
+  const noAcc = await err("link_account", { employee_id: e1.id, email: "nessuno@esempio.test", role: "operaio", operation_key: k() });
+  check("collegamento: email senza account in Authentication = EC_DATI", noAcc === "EC_DATI", noAcc);
+  check("collegamento: ruolo titolare senza conferma esplicita = EC_DATI",
+    (await err("link_account", { employee_id: e1.id, email: "prova.anagrafica@esempio.test", role: "admin", operation_key: k() })) === "EC_DATI");
+  const linkKey = k();
+  const link = await call("link_account", { employee_id: e1.id, email: "  prova.ANAGRAFICA@esempio.test ", role: "operaio", operation_key: linkKey });
+  await safe("collegamento: email senza distinzione di maiuscole, profilo operaio attivo creato", async () => {
+    await su();
+    const r = await one<{ u: string; role: string; active: boolean; email: string }>(
+      "select user_id::text u, role, active, email from profiles where id = $1", [link.id]);
+    return [r?.u === authNew && r.role === "operaio" && r.active && r.email === "prova.anagrafica@esempio.test", JSON.stringify(r)];
+  });
+  await as("admin");
+  check("collegamento: reinvio con la stessa chiave = duplicato",
+    (await call("link_account", { employee_id: e1.id, email: "  prova.ANAGRAFICA@esempio.test ", role: "operaio", operation_key: linkKey })).duplicate);
+  await as("admin");
+  const e2 = await call("create_employee", { ...person({ first_name: "Seconda" }), operation_key: k() });
+  check("collegamento: account già collegato = EC_STATO",
+    (await err("link_account", { employee_id: e2.id, email: "prova.anagrafica@esempio.test", role: "operaio", operation_key: k() })) === "EC_STATO");
+  check("collegamento: persona che ha già un account = EC_STATO",
+    (await err("link_account", { employee_id: e1.id, email: "altro@esempio.test", role: "operaio", operation_key: k() })) === "EC_STATO");
+  const authDupA = randomUUID();
+  const authDupB = randomUUID();
+  await su();
+  await db.query("insert into auth.users (id, email) values ($1, 'doppia@esempio.test'), ($2, 'DOPPIA@esempio.test')", [authDupA, authDupB]);
+  const lucaEmail = (await one<{ e: string }>("select email e from profiles where id = $1", [USERS.luca.profile]))!.e;
+  const authSameMail = randomUUID();
+  await db.query("insert into auth.users (id, email) values ($1, upper($2))", [authSameMail, lucaEmail]);
+  await as("admin");
+  check("collegamento: email presente due volte in Authentication = EC_DATI",
+    (await err("link_account", { employee_id: e2.id, email: "doppia@esempio.test", role: "operaio", operation_key: k() })) === "EC_DATI");
+  check("collegamento: email già usata da un altro profilo = EC_DATI",
+    lucaEmail !== "" && (await err("link_account", { employee_id: e2.id, email: lucaEmail, role: "operaio", operation_key: k() })) === "EC_DATI");
+
+  // Bozza di rapportino dell'account collegato: la persona non si disattiva
+  await su();
+  await db.query(`insert into daily_reports (organization_id, number, site_id, date, author_id, weather, status)
+                  values ($1, 'RAP-VER-0021', $2, current_date, $3, 'sereno', 'bozza')`, [ORG, SITE_CONDOMINIO, link.id]);
+  const d3 = await deactivate(e1.id);
+  check("disattivazione rifiutata con rapportini in bozza = EC_STATO", d3 === "EC_STATO", d3);
+  await as("admin");
+  const d4 = await deactivate(e2.id);
+  await safe("disattivazione ammessa senza responsabilità; audit «dipendente.disattivato»", async () => {
+    await su();
+    const a = await one<{ n: number }>("select count(*)::int n from audit_logs where entity_id = $1 and action = 'dipendente.disattivato'", [e2.id]);
+    return [d4 === "nessun errore" && a?.n === 1, `${d4} ${a?.n}`];
+  });
+
+  // Ruoli
+  const authAdm = randomUUID();
+  await su();
+  await db.query("insert into auth.users (id, email) values ($1, 'secondo.titolare@esempio.test')", [authAdm]);
+  await as("admin");
+  const e3 = await call("create_employee", { ...person({ first_name: "Secondo", last_name: "Titolare" }), operation_key: k() });
+  const adm = await call("link_account", { employee_id: e3.id, email: "secondo.titolare@esempio.test", role: "admin", confirm_admin: true, operation_key: k() });
+  await safe("titolare concesso con conferma esplicita: audit dedicato", async () => {
+    await su();
+    const a = await one<{ n: number }>("select count(*)::int n from audit_logs where entity_id = $1 and action = 'account.titolare_concesso'", [adm.id]);
+    return [a?.n === 1, String(a?.n)];
+  });
+  await as("admin");
+  check("ruolo: non si cambia il proprio (EC_STATO)",
+    (await err("set_profile_role", { profile_id: USERS.admin.profile, role: "operaio", operation_key: k() })) === "EC_STATO");
+  check("account: non si disattiva il proprio (EC_STATO)",
+    (await err("set_profile_active", { profile_id: USERS.admin.profile, active: false, operation_key: k() })) === "EC_STATO");
+  check("ruolo: promozione a titolare senza conferma = EC_DATI",
+    (await err("set_profile_role", { profile_id: link.id, role: "admin", operation_key: k() })) === "EC_DATI");
+  check("ruolo: operaio → capocantiere", (await err("set_profile_role", { profile_id: link.id, role: "capocantiere", operation_key: k() })) === "nessun errore");
+  check("account: disattiva e riattiva un altro account",
+    (await err("set_profile_active", { profile_id: link.id, active: false, operation_key: k() })) === "nessun errore"
+      && (await err("set_profile_active", { profile_id: link.id, active: true, operation_key: k() })) === "nessun errore");
+  await safe("ultimo titolare: il secondo titolare toglie il primo, poi non può restare solo", async () => {
+    // Il secondo titolare (appena collegato) declassa il primo: ammesso perché ne resta uno.
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [authAdm]);
+    await db.exec("set role authenticated");
+    const a = await err("set_profile_role", { profile_id: USERS.admin.profile, role: "capocantiere", operation_key: k() });
+    // Il primo, ora capocantiere, non può più gestire account.
+    await as("admin");
+    const b = await err("set_profile_role", { profile_id: adm.id, role: "operaio", operation_key: k() });
+    // Ripristino come superuser con la funzione interna di controllo (_anag_keep_admin) verificata a parte.
+    await su();
+    const c = code(await fails("select public._anag_keep_admin($1, $2)", [ORG, adm.id]));
+    await db.exec("alter table profiles disable trigger profiles_00_guard_direct");
+    await db.query("update profiles set role = 'admin' where id = $1", [USERS.admin.profile]);
+    await db.exec("alter table profiles enable trigger profiles_00_guard_direct");
+    return [a === "nessun errore" && b === "EC_PERMESSO" && c === "EC_STATO", `${a} ${b} ${c}`];
+  });
+  await as("admin");
+  check("ruolo: declassare l'altro titolare è ammesso se ne resta uno",
+    (await err("set_profile_role", { profile_id: adm.id, role: "operaio", operation_key: k() })) === "nessun errore");
+  await safe("audit scritto per cantieri, persone e account", async () => {
+    await su();
+    const r = await one<{ a: string[] }>(
+      "select array_agg(distinct action order by action) a from audit_logs where action in ('cantiere.creato','cantiere.modificato','cantiere.stato','dipendente.creato','dipendente.modificato','dipendente.assegnato','account.collegato','account.ruolo','account.disattivato','account.riattivato')");
+    return [r?.a.length === 10, JSON.stringify(r?.a)];
+  });
+  check("nessun effetto su movimenti e giacenze (a parte l'affidamento di prova)", await (async () => {
+    const after = JSON.parse(await ledger()) as { n: number };
+    return after.n === (JSON.parse(ledger0) as { n: number }).n + 1;
+  })());
+  await su();
 }
 
 // -----------------------------------------------------------------------------

@@ -2,11 +2,13 @@
 
 import { brand } from "@/config/brand";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, UserPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { AccountManageDialog, LinkAccountDialog } from "@/components/impostazioni/account-dialogs";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { AccessDenied, PlannedBadge } from "@/components/shared/misc";
+import { AccessDenied } from "@/components/shared/misc";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { visibleSiteIds } from "@/lib/permissions";
 import { ROLE_LABELS, type Tone } from "@/config/labels";
@@ -23,8 +25,8 @@ const ROLE_CAN: Record<AppRole, string[]> = {
 };
 
 /**
- * Elenco utenti e ruoli (sola lettura). La creazione degli account e il cambio di ruolo
- * avverranno lato server (Supabase Auth + profili): qui non si modificano.
+ * Elenco utenti e ruoli. Il titolare collega un account già creato in Supabase → Authentication a una persona,
+ * cambia i ruoli e disattiva gli account (funzioni della 0021, solo online). Nessuna password dall'app.
  */
 export function UsersView() {
   const db = useDb();
@@ -38,7 +40,16 @@ export function UsersView() {
         eyebrow="Azienda"
         title="Gestione utenti"
         description={`Chi accede a ${brand.name}, con quale ruolo e su quali cantieri. Ogni ruolo vede solo ciò che gli serve.`}
-        meta={<PlannedBadge label="Inviti e modifica ruoli: in arrivo" />}
+        actions={
+          <LinkAccountDialog
+            trigger={
+              <Button>
+                <UserPlus className="size-4" aria-hidden />
+                Collega account
+              </Button>
+            }
+          />
+        }
       />
 
       <SectionCard title={`${db.users.length} utenti`} description={isAuthEnabled ? "Profili letti dal database." : "Profili dimostrativi: nella demo puoi provarli da Impostazioni → Simulazione ruolo."} contentClassName="p-0">
@@ -56,6 +67,7 @@ export function UsersView() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-medium text-foreground">{u.fullName}</p>
                     <StatusBadge label={ROLE_LABELS[u.role]} tone={ROLE_TONE[u.role]} />
+                    {u.active === false && <StatusBadge label="Disattivato" tone="neutral" />}
                     {u.id === me.id && <span className="text-xs font-semibold text-success">Sei tu</span>}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
@@ -81,6 +93,12 @@ export function UsersView() {
                   <p className="eyebrow text-muted-foreground-strong">Può gestire</p>
                   <p className="mt-0.5 text-sm text-foreground/85">{ROLE_CAN[u.role].join(" · ")}</p>
                 </div>
+                {u.id !== me.id && (
+                  <AccountManageDialog
+                    user={u}
+                    trigger={<Button variant="outline" className="min-h-11 md:min-h-9">Ruolo e accesso</Button>}
+                  />
+                )}
               </li>
             );
           })}

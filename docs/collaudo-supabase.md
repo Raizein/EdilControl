@@ -1027,7 +1027,40 @@ Nota: `guard_warehouse` (0005) è SECURITY DEFINER, quindi `is_privileged_contex
 **Rollback:** `docs/rollback/0020_assegnazioni.sql` (si rifiuta se il registro ha righe o un'attrezzatura ha un mezzo;
 ridà la scrittura diretta su `equipment_assignments` e la policy `ea_admin_write`).
 
-## 16. Migrazione 0022: materiali affidati nel rapportino e nel lavoro
+## 16. Migrazione 0021: anagrafiche su database (cantieri, personale, account)
+
+Applica la 0021 **dopo** la 0020. Controlli:
+
+```sql
+select proname, prosecdef, proconfig from pg_proc
+ where proname in ('create_site','update_site','set_site_status','create_employee','update_employee',
+                   'assign_employee_site','link_account','set_profile_role','set_profile_active');   -- tutte definer, search_path=public
+select tablename, policyname, cmd from pg_policies
+ where tablename in ('sites','site_assignments','employees','profiles');                            -- solo SELECT
+select table_name, privilege_type from information_schema.role_table_grants
+ where table_name in ('sites','site_assignments','employees','profiles') and grantee = 'authenticated'; -- niente INSERT/UPDATE/DELETE
+select tgname from pg_trigger where tgname like '%\_00\_guard\_direct';                              -- 4 righe
+select count(*) from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal;          -- 0
+```
+
+Prova a mano (utenti di prova, dati inventati):
+
+1. Da titolare: crea un cantiere con codice in minuscolo (diventa maiuscolo), poi un secondo con lo stesso codice → «già usato».
+   Modifica budget e importo; da capocantiere il cantiere si vede ma budget e importo no.
+2. Archivia un cantiere che ha un magazzino di cantiere aperto → rifiutato; chiudi gli affidamenti e riprova.
+   Da capocantiere: cambia lo stato di un suo cantiere (ok), prova ad archiviarlo o riaprirlo (rifiutato).
+3. Crea una persona con e-mail, prova una seconda con la stessa e-mail in maiuscolo → rifiutata. Rendi la persona responsabile
+   di un mezzo e prova a disattivarla → rifiutato.
+4. Authentication → Users → Add user (e-mail della persona, password scelta da lei). Impostazioni → Utenti → «Collega account»:
+   scegli la persona, scrivi l'e-mail anche con maiuscole diverse, ruolo operaio. La persona entra con il suo ruolo.
+   Ricollegare lo stesso account → «già collegato». Ruolo titolare: serve la casella di conferma; l'audit ha `account.titolare_concesso`.
+5. «Ruolo e accesso» sul proprio account non c'è; su un altro titolare: si può declassare solo se ne resta un altro attivo.
+6. Senza rete: i moduli mostrano «Serve la connessione» e il pulsante è disattivato.
+
+**Rollback:** `docs/rollback/0021_anagrafiche_cantieri_personale.sql` (si rifiuta se `registry_operations` ha righe; ricrea
+policy e privilegi di scrittura diretta di prima e `update_site_status` della 0003).
+
+## 17. Migrazione 0022: materiali affidati nel rapportino e nel lavoro
 
 Prima della 0022 il lavoro dell'operaio (`register_work_entry`, `update_work_entry`) e la bozza del rapportino
 (`save_daily_report`, `save_daily_report_with_work`) accettavano qualsiasi quantità: la giacenza si controllava solo
@@ -1088,7 +1121,7 @@ Nessuna correzione automatica: le query servono a fare l'elenco.
 
 Rollback di emergenza: `docs/rollback/0022_materiali_affidati.sql` (toglie solo trigger e funzioni, non perde dati).
 
-## 17. Migrazione 0023: ubicazioni a più livelli, eliminazione e spostamento
+## 18. Migrazione 0023: ubicazioni a più livelli, eliminazione e spostamento
 
 File: `supabase/migrations/20261216000023_ubicazioni_livelli.sql` (rollback: `docs/rollback/0023_ubicazioni_livelli.sql`). Va applicata **dopo** 0021 e 0022.
 
