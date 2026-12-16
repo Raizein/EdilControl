@@ -23,7 +23,14 @@ export const DDT_KIND: Record<DdtKind, string> = {
   entrata: "DDT del fornitore",
   reso_fornitore: "Reso a fornitore",
   generico: "DDT in uscita",
+  operazione: "Da operazione di magazzino",
 };
+
+/** Etichetta del tipo: il DDT in entrata senza fornitore è quello del cliente (carico cliente, 0026). */
+export function ddtKindLabel(d: Pick<DdtDocument, "kind" | "direction" | "supplierId">): string {
+  if (d.direction === "entrata" && !d.supplierId) return "DDT del cliente";
+  return DDT_KIND[d.kind];
+}
 export const DDT_RETURN_REASON: Record<DdtReturnReason, string> = {
   difettoso: "Difettoso",
   non_conforme: "Non conforme",

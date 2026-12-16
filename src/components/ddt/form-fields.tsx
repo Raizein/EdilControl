@@ -40,18 +40,23 @@ export function PartyBox({
   onChange,
   error,
   idPrefix,
+  title: titleOverride,
+  description,
 }: {
   role: "mittente" | "destinatario";
   value: DdtParty;
   onChange: (p: DdtParty) => void;
   error?: string | null;
   idPrefix: string;
+  /** Titolo e descrizione del riquadro, se diversi da quelli predefiniti (es. DDT del cliente). */
+  title?: string;
+  description?: string | null;
 }) {
   const suggestions = usePartySuggestions(role, value.name);
-  const title = role === "mittente" ? "Mittente / Luogo di carico" : "Destinatario";
+  const title = titleOverride ?? (role === "mittente" ? "Mittente / Luogo di carico" : "Destinatario");
   const placeLabel = role === "mittente" ? "Luogo di carico" : "Luogo di destinazione";
   return (
-    <FormSection title={title} description={role === "mittente" ? "Proposto dai dati dell'azienda: puoi cambiare tutto." : undefined}>
+    <FormSection title={title} description={description !== undefined ? (description ?? undefined) : role === "mittente" ? "Proposto dai dati dell'azienda: puoi cambiare tutto." : undefined}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Ragione sociale" required htmlFor={`${idPrefix}-name`} error={error ?? undefined} className="sm:col-span-2">
           <SuggestInput
