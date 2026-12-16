@@ -24,6 +24,7 @@ import type {
   AppRole,
   AuditLog,
   DailyReport,
+  DdtDocument,
   DemoDatabase,
   AssignmentLogEntry,
   DemoUser,
@@ -117,11 +118,15 @@ export const READ_TABLES = [
   "notifications",
   "notification_reads",
   "audit_logs",
+  // 0025: documenti di trasporto (solo titolare: per gli altri ruoli non si leggono).
+  "ddt_documents",
+  "ddt_lines",
+  "ddt_credit_notes",
 ] as const satisfies readonly TableName[];
 export type ReadTable = (typeof READ_TABLES)[number];
 
 export const COLUMNS: Record<ReadTable, string> = {
-  organizations: "id, name, vat_number, address, city, phone, email",
+  organizations: "id, name, vat_number, address, city, phone, email, legal_name, fiscal_code, legal_address, operating_address, logo_path",
   profiles: "id, organization_id, full_name, email, role, employee_id, title, active",
   employees: "id, first_name, last_name, job_title, phone, email, site_id, availability, skills, created_at, updated_at",
   sites:
@@ -180,6 +185,14 @@ export const COLUMNS: Record<ReadTable, string> = {
   notifications: "id, type, title, message, href, audience, site_id, dedupe_key, created_at",
   notification_reads: "notification_id, profile_id",
   audit_logs: "id, at, profile_id, action, entity_type, entity_id, summary",
+  ddt_documents:
+    "id, direction, kind, status, series, year, number, supplier_number, doc_date, causale, return_reason, return_reason_text, " +
+    "sender_name, sender_address, sender_vat, sender_place, recipient_name, recipient_address, recipient_vat, recipient_place, " +
+    "transport_by, carrier, goods_appearance, packages, weight_kg, port, transport_start_date, transport_start_time, notes, site_id, job_ref, " +
+    "supplier_id, original_ddt_id, purchase_order_id, purchase_order_delivery_id, warehouse_id, operation_id, attachment_path, draft_lines, " +
+    "cancel_reason, cancel_operation_id, issued_at, issued_by, cancelled_at, cancelled_by, created_by, created_at, updated_at",
+  ddt_lines: "id, ddt_id, position, product_id, code, description, quantity, unit, original_line_id, delivery_item_id",
+  ddt_credit_notes: "id, ddt_id, status, number, date, amount, note, updated_at",
 };
 
 /**
@@ -478,7 +491,61 @@ const groupBy = <T, K>(rows: T[], key: (r: T) => K): Map<K, T[]> => {
 };
 
 export function organizationFromRow(r: ReadRow<"organizations">): Organization {
-  return { id: r.id, name: r.name, vatNumber: r.vat_number, address: r.address, city: r.city, phone: r.phone, email: r.email };
+  const base: Organization = { id: r.id, name: r.name, vatNumber: r.vat_number, address: r.address, city: r.city, phone: r.phone, email: r.email };
+  // 0025: colonne dei dati per i documenti (assenti prima della migrazione → campi non impostati).
+  if (r.legal_name === undefined) return base;
+  return {
+    ...base,
+    legalName: r.legal_name ?? "",
+    fiscalCode: r.fiscal_code ?? "",
+    legalAddress: r.legal_address ?? "",
+    operatingAddress: r.operating_address ?? "",
+    logoPath: r.logo_path ?? null,
+  };
+}
+
+/** DDT letti (solo il titolare li riceve): assenti per gli altri ruoli, che non vedono la voce. */
+function ddtCollection(rows: ReadRows): Pick<DemoDatabase, "ddtDocuments"> {
+  const docs = rows.ddt_documents ?? [];
+  if (docs.length === 0) return {};
+  const lines = groupBy(rows.ddt_lines ?? [], (l) => l.ddt_id);
+  const credits = new Map((rows.ddt_credit_notes ?? []).map((c) => [c.ddt_id, c]));
+  return { ddtDocuments: docs.map((d) => ddtFromRows(d, lines.get(d.id) ?? [], credits.get(d.id))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
+}
+
+/** DDT (0025) con righe e nota di credito. */
+export function ddtFromRows(
+  d: ReadRow<"ddt_documents">,
+  lines: ReadRow<"ddt_lines">[],
+  credit: ReadRow<"ddt_credit_notes"> | undefined,
+): DdtDocument {
+  const draft = Array.isArray(d.draft_lines) ? (d.draft_lines as Record<string, unknown>[]) : [];
+  return {
+    id: d.id, direction: d.direction as DdtDocument["direction"], kind: d.kind as DdtDocument["kind"], status: d.status as DdtDocument["status"],
+    series: d.series, year: d.year, number: d.number, supplierNumber: d.supplier_number, docDate: d.doc_date, causale: d.causale,
+    returnReason: (d.return_reason ?? null) as DdtDocument["returnReason"], returnReasonText: d.return_reason_text,
+    sender: { name: d.sender_name, address: d.sender_address, vat: d.sender_vat, place: d.sender_place },
+    recipient: { name: d.recipient_name, address: d.recipient_address, vat: d.recipient_vat, place: d.recipient_place },
+    transportBy: d.transport_by, carrier: d.carrier, goodsAppearance: d.goods_appearance, packages: d.packages,
+    weightKg: d.weight_kg === null ? null : Number(d.weight_kg), port: d.port, transportStartDate: d.transport_start_date,
+    transportStartTime: d.transport_start_time ? d.transport_start_time.slice(0, 5) : null, notes: d.notes, siteId: d.site_id, jobRef: d.job_ref,
+    supplierId: d.supplier_id, originalDdtId: d.original_ddt_id, purchaseOrderId: d.purchase_order_id, deliveryId: d.purchase_order_delivery_id,
+    warehouseId: d.warehouse_id, operationId: d.operation_id, attachmentPath: d.attachment_path,
+    draftLines: draft.map((l) => ({
+      productId: (l.product_id as string | null) ?? null, code: String(l.code ?? ""), description: String(l.description ?? ""),
+      quantity: Number(l.quantity ?? 0), unit: String(l.unit ?? ""),
+    })),
+    lines: [...lines].sort((a, b) => a.position - b.position).map((l) => ({
+      id: l.id, position: l.position, productId: l.product_id, code: l.code, description: l.description, quantity: Number(l.quantity), unit: l.unit,
+      originalLineId: l.original_line_id, deliveryItemId: l.delivery_item_id,
+    })),
+    creditNote: credit
+      ? { status: credit.status as NonNullable<DdtDocument["creditNote"]>["status"], number: credit.number, date: credit.date,
+          amount: credit.amount === null ? null : Number(credit.amount), note: credit.note, updatedAt: credit.updated_at }
+      : null,
+    cancelReason: d.cancel_reason, cancelOperationId: d.cancel_operation_id, issuedAt: d.issued_at, issuedBy: d.issued_by,
+    cancelledAt: d.cancelled_at, cancelledBy: d.cancelled_by, createdBy: d.created_by, createdAt: d.created_at, updatedAt: d.updated_at,
+  };
 }
 
 export function userFromRow(r: ReadRow<"profiles">): DemoUser {
@@ -738,6 +805,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     })),
     notifications: rows.notifications.map((n) => notificationFromRow(n, (reads.get(n.id) ?? []).map((r) => r.profile_id))),
     auditLogs: rows.audit_logs.map(auditFromRow),
+    ...ddtCollection(rows),
     // `document_counters` non è leggibile: la numerazione la assegna il server.
     counters: {},
     stockLevels: ctx.stockLevels,

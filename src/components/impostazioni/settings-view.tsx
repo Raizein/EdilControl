@@ -4,13 +4,12 @@ import { brand } from "@/config/brand";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Building, Check, Database, Download, HardDrive, KeyRound, LogOut, Mail, MessageSquare, PlugZap, RotateCcw, SlidersHorizontal, Sparkles, UserCog } from "lucide-react";
+import { Check, Database, Download, HardDrive, KeyRound, LogOut, Mail, MessageSquare, PlugZap, RotateCcw, SlidersHorizontal, Sparkles, UserCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard, InfoItem } from "@/components/shared/section-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DemoTag } from "@/components/shared/misc";
 import { appStore } from "@/store/app-store";
 import { blobRepository } from "@/repositories/local/indexeddb-blob-repository";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
@@ -21,6 +20,7 @@ import { useSignOutGuard } from "@/components/auth/sign-out-guard";
 import { UPDATE_PASSWORD_PATH } from "@/lib/auth/paths";
 import { ROLE_LABELS, type Tone } from "@/config/labels";
 import { SafetyExportCard } from "./safety-export";
+import { CompanySettingsCard } from "./company-settings";
 import { downloadBlob } from "@/lib/utils/csv";
 import { formatBytes, formatDateTime, initials } from "@/lib/utils/format";
 import { toISODate } from "@/lib/utils/dates";
@@ -113,8 +113,6 @@ export function SettingsView() {
     toast.success(isAuthEnabled ? "Dati di prova ripristinati" : "Dati demo ripristinati: profilo attivo Titolare");
   };
 
-  const org = db.organization;
-
   return (
     <>
       <PageHeader
@@ -202,17 +200,7 @@ export function SettingsView() {
           </SectionCard>
         )}
 
-        <SectionCard className="min-w-0" title={<span className="flex items-center gap-2"><Building className="size-4" /> Azienda</span>}>
-          <dl className="grid grid-cols-1 gap-3">
-            <InfoItem label="Ragione sociale">{org.name}</InfoItem>
-            <InfoItem label="Partita IVA">
-              <span className="inline-flex flex-wrap items-center gap-2">{org.vatNumber} <DemoTag /> <span className="text-xs font-normal text-muted-foreground">fittizia</span></span>
-            </InfoItem>
-            <InfoItem label="Sede">{org.address}, {org.city}</InfoItem>
-            <InfoItem label="Contatti">{org.phone} · {org.email}</InfoItem>
-          </dl>
-          <p className="mt-3 text-xs text-muted-foreground">Dati aziendali dimostrativi e chiaramente fittizi: nessun dato aziendale reale è presente nella demo.</p>
-        </SectionCard>
+        <CompanySettingsCard />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">

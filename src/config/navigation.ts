@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   ClipboardPen,
+  FileText,
   HardHat,
   Home,
   LayoutDashboard,
@@ -91,6 +92,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/magazzino", label: "Magazzino", icon: Package, permission: "inventory.view" },
       { href: "/acquisti", label: "Acquisti e ordini", icon: ShoppingCart, permission: "orders.manage" },
       { href: "/fornitori", label: "Fornitori", icon: Truck, permission: "suppliers.manage" },
+      { href: "/ddt", label: "Documenti di trasporto", icon: FileText, permission: "ddt.manage" },
     ],
   },
   {
@@ -194,6 +196,8 @@ export const SEGMENT_LABELS: Record<string, string> = {
   acquisti: "Acquisti e ordini",
   personale: "Personale",
   fornitori: "Fornitori",
+  ddt: "DDT",
+  stampa: "Stampa",
   documenti: "Archivio documentale",
   scadenze: "Scadenze",
   segnalazioni: "Segnalazioni",
@@ -220,6 +224,7 @@ export const NEW_SEGMENT_LABELS: Record<string, string> = {
   rapportini: "Nuovo rapportino",
   acquisti: "Nuovo ordine",
   richieste: "Nuova richiesta",
+  ddt: "Nuovo DDT",
 };
 
 /** Etichette del percorso diverse per ruolo: le stesse parole del menu di quel ruolo. */

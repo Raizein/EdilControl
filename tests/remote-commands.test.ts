@@ -135,7 +135,9 @@ describe("Payload delle scritture verso Supabase", () => {
     // 0020: + registra e annulla assegnazione (solo online).
     // 0021: + cantieri (crea, modifica, stato), personale (crea, modifica, assegna) e account (collega, ruolo, attivo), solo online. 0023: + ubicazioni (elimina, sposta).
     // 0024: + fornitori e mezzi (crea, modifica, attivo), solo online.
-    expect(REMOTE_COMMANDS.size).toBe(47);
+    // 0025: + dati dell'azienda e DDT (ricevimento con DDT, DDT del fornitore, allegato, bozza, emissione, reso, annullamento,
+    //       nota di credito), solo online.
+    expect(REMOTE_COMMANDS.size).toBe(56);
     for (const a of [createProduct, updateProduct, registerManualMovement, registerConsumption, saveReportDraft, submitReport] as Action<never, unknown>[]) {
       expect(remoteCommandFor(a)).not.toBeNull();
     }

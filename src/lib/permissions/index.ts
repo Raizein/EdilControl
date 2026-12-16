@@ -44,6 +44,8 @@ export type Permission =
   | "requests.approve"
   | "requests.deliver"
   | "orders.manage"
+  /** Documenti di trasporto (0025): elenco, emissione, reso al fornitore, annullamento. Solo titolare. */
+  | "ddt.manage"
   | "employees.view"
   | "employees.manage"
   | "suppliers.manage"
@@ -93,6 +95,7 @@ const ALL: Permission[] = [
   "requests.approve",
   "requests.deliver",
   "orders.manage",
+  "ddt.manage",
   "employees.view",
   "employees.manage",
   "suppliers.manage",
