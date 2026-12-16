@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import type { OrderStatus } from "@/types/domain";
 import { ReceiveOrderDialog } from "./receive-dialog";
 import { receivedProgress } from "./orders-list";
+import { DeliveryDdt } from "@/components/ddt/delivery-ddt";
 
 const RECEIVABLE: readonly OrderStatus[] = ORDER_AWAITING_RECEIPT;
 const CANCELLABLE: OrderStatus[] = ["bozza", "inviato", "confermato"];
@@ -301,6 +302,7 @@ export function OrderDetail({ id }: { id: string }) {
                     <p className="text-sm font-medium text-foreground">
                       DDT {d.ddtNumber} · in {db.warehouses.find((w) => w.id === d.warehouseId)?.name ?? "magazzino"}
                     </p>
+                    {can("ddt.manage") && <DeliveryDdt deliveryId={d.id} />}
                     <p className="text-xs text-muted-foreground">
                       <span className="tabular">{formatDateTime(d.date)}</span> · registrato da {userName(db, d.userId)}
                       {d.note ? ` · ${d.note}` : ""}

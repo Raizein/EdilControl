@@ -551,6 +551,427 @@ export type Database = {
           },
         ];
       };
+      ddt_credit_notes: {
+        Row: {
+          id: string;
+          organization_id: string;
+          ddt_id: string;
+          status: string;
+          number: string;
+          date: string | null;
+          amount: number | null;
+          note: string;
+          attachment_path: string | null;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          ddt_id: string;
+          status?: string;
+          number?: string;
+          date?: string | null;
+          amount?: number | null;
+          note?: string;
+          attachment_path?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          ddt_id?: string;
+          status?: string;
+          number?: string;
+          date?: string | null;
+          amount?: number | null;
+          note?: string;
+          attachment_path?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ddt_credit_notes_ddt_same_org";
+            columns: ["organization_id", "ddt_id"];
+            isOneToOne: false;
+            referencedRelation: "ddt_documents";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_credit_notes_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_credit_notes_updated_by_same_org";
+            columns: ["organization_id", "updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
+      ddt_documents: {
+        Row: {
+          id: string;
+          organization_id: string;
+          direction: string;
+          kind: string;
+          status: string;
+          series: string;
+          year: number | null;
+          number: number | null;
+          supplier_number: string;
+          supplier_number_norm: string;
+          doc_date: string | null;
+          causale: string;
+          return_reason: string | null;
+          return_reason_text: string;
+          sender_name: string;
+          sender_address: string;
+          sender_vat: string;
+          sender_place: string;
+          recipient_name: string;
+          recipient_address: string;
+          recipient_vat: string;
+          recipient_place: string;
+          transport_by: string;
+          carrier: string;
+          goods_appearance: string;
+          packages: number | null;
+          weight_kg: number | null;
+          port: string;
+          transport_start_date: string | null;
+          transport_start_time: string | null;
+          notes: string;
+          site_id: string | null;
+          job_ref: string;
+          supplier_id: string | null;
+          original_ddt_id: string | null;
+          purchase_order_id: string | null;
+          purchase_order_delivery_id: string | null;
+          warehouse_id: string | null;
+          operation_id: string | null;
+          attachment_path: string | null;
+          draft_lines: Json;
+          cancel_reason: string;
+          cancel_operation_id: string | null;
+          issued_at: string | null;
+          issued_by: string | null;
+          cancelled_at: string | null;
+          cancelled_by: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          direction: string;
+          kind: string;
+          status: string;
+          series?: string;
+          year?: number | null;
+          number?: number | null;
+          supplier_number?: string;
+          supplier_number_norm?: string;
+          doc_date?: string | null;
+          causale?: string;
+          return_reason?: string | null;
+          return_reason_text?: string;
+          sender_name?: string;
+          sender_address?: string;
+          sender_vat?: string;
+          sender_place?: string;
+          recipient_name?: string;
+          recipient_address?: string;
+          recipient_vat?: string;
+          recipient_place?: string;
+          transport_by?: string;
+          carrier?: string;
+          goods_appearance?: string;
+          packages?: number | null;
+          weight_kg?: number | null;
+          port?: string;
+          transport_start_date?: string | null;
+          transport_start_time?: string | null;
+          notes?: string;
+          site_id?: string | null;
+          job_ref?: string;
+          supplier_id?: string | null;
+          original_ddt_id?: string | null;
+          purchase_order_id?: string | null;
+          purchase_order_delivery_id?: string | null;
+          warehouse_id?: string | null;
+          operation_id?: string | null;
+          attachment_path?: string | null;
+          draft_lines?: Json;
+          cancel_reason?: string;
+          cancel_operation_id?: string | null;
+          issued_at?: string | null;
+          issued_by?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          direction?: string;
+          kind?: string;
+          status?: string;
+          series?: string;
+          year?: number | null;
+          number?: number | null;
+          supplier_number?: string;
+          supplier_number_norm?: string;
+          doc_date?: string | null;
+          causale?: string;
+          return_reason?: string | null;
+          return_reason_text?: string;
+          sender_name?: string;
+          sender_address?: string;
+          sender_vat?: string;
+          sender_place?: string;
+          recipient_name?: string;
+          recipient_address?: string;
+          recipient_vat?: string;
+          recipient_place?: string;
+          transport_by?: string;
+          carrier?: string;
+          goods_appearance?: string;
+          packages?: number | null;
+          weight_kg?: number | null;
+          port?: string;
+          transport_start_date?: string | null;
+          transport_start_time?: string | null;
+          notes?: string;
+          site_id?: string | null;
+          job_ref?: string;
+          supplier_id?: string | null;
+          original_ddt_id?: string | null;
+          purchase_order_id?: string | null;
+          purchase_order_delivery_id?: string | null;
+          warehouse_id?: string | null;
+          operation_id?: string | null;
+          attachment_path?: string | null;
+          draft_lines?: Json;
+          cancel_reason?: string;
+          cancel_operation_id?: string | null;
+          issued_at?: string | null;
+          issued_by?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ddt_documents_cancel_operation_fk";
+            columns: ["cancel_operation_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_operations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_cancelled_by_same_org";
+            columns: ["organization_id", "cancelled_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_created_by_same_org";
+            columns: ["organization_id", "created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_delivery_fk";
+            columns: ["purchase_order_delivery_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_order_deliveries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_issued_by_same_org";
+            columns: ["organization_id", "issued_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_operation_fk";
+            columns: ["operation_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_operations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_order_fk";
+            columns: ["purchase_order_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_original_same_org";
+            columns: ["organization_id", "original_ddt_id"];
+            isOneToOne: false;
+            referencedRelation: "ddt_documents";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_site_same_org";
+            columns: ["organization_id", "site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_supplier_same_org";
+            columns: ["organization_id", "supplier_id"];
+            isOneToOne: false;
+            referencedRelation: "suppliers";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_documents_warehouse_same_org";
+            columns: ["organization_id", "warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
+      ddt_lines: {
+        Row: {
+          id: string;
+          organization_id: string;
+          ddt_id: string;
+          position: number;
+          product_id: string | null;
+          code: string;
+          description: string;
+          quantity: number;
+          unit: string;
+          original_line_id: string | null;
+          delivery_item_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          ddt_id: string;
+          position: number;
+          product_id?: string | null;
+          code?: string;
+          description: string;
+          quantity: number;
+          unit?: string;
+          original_line_id?: string | null;
+          delivery_item_id?: string | null;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          ddt_id?: string;
+          position?: number;
+          product_id?: string | null;
+          code?: string;
+          description?: string;
+          quantity?: number;
+          unit?: string;
+          original_line_id?: string | null;
+          delivery_item_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ddt_lines_ddt_same_org";
+            columns: ["organization_id", "ddt_id"];
+            isOneToOne: false;
+            referencedRelation: "ddt_documents";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_lines_item_fk";
+            columns: ["delivery_item_id"];
+            isOneToOne: false;
+            referencedRelation: "purchase_order_items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_lines_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ddt_lines_original_same_org";
+            columns: ["organization_id", "original_line_id"];
+            isOneToOne: false;
+            referencedRelation: "ddt_lines";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "ddt_lines_product_same_org";
+            columns: ["organization_id", "product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
+      ddt_series: {
+        Row: {
+          organization_id: string;
+          code: string;
+          label: string;
+          active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          code: string;
+          label?: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          code?: string;
+          label?: string;
+          active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ddt_series_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       document_counters: {
         Row: {
           organization_id: string;
@@ -1681,6 +2102,11 @@ export type Database = {
           phone: string;
           email: string;
           created_at: string;
+          legal_name: string;
+          fiscal_code: string;
+          legal_address: string;
+          operating_address: string;
+          logo_path: string | null;
         };
         Insert: {
           id?: string;
@@ -1691,6 +2117,11 @@ export type Database = {
           phone?: string;
           email?: string;
           created_at?: string;
+          legal_name?: string;
+          fiscal_code?: string;
+          legal_address?: string;
+          operating_address?: string;
+          logo_path?: string | null;
         };
         Update: {
           id?: string;
@@ -1701,6 +2132,11 @@ export type Database = {
           phone?: string;
           email?: string;
           created_at?: string;
+          legal_name?: string;
+          fiscal_code?: string;
+          legal_address?: string;
+          operating_address?: string;
+          logo_path?: string | null;
         };
         Relationships: [];
       };
@@ -3864,6 +4300,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      cancel_ddt: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       close_warehouse: {
         Args: { p_warehouse: string };
         Returns: boolean;
@@ -3896,6 +4336,14 @@ export type Database = {
         Args: { p_warehouse: Json };
         Returns: string;
       };
+      ddt_field_suggestions: {
+        Args: { p_field: string; p_query?: string };
+        Returns: { value: string }[];
+      };
+      ddt_party_suggestions: {
+        Args: { p_role: string; p_query?: string };
+        Returns: { name: string; address: string; vat: string; place: string; source: string }[];
+      };
       delete_location: {
         Args: { p: Json };
         Returns: Json;
@@ -3922,6 +4370,10 @@ export type Database = {
       };
       import_initial_inventory_v2: {
         Args: { p_payload: Json };
+        Returns: Json;
+      };
+      issue_ddt: {
+        Args: { p: Json };
         Returns: Json;
       };
       link_account: {
@@ -3956,7 +4408,15 @@ export type Database = {
         Args: { p_order: string; p_warehouse: string; p_ddt: string; p_lines: Json; p_note: string; p_operation_key: string };
         Returns: number;
       };
+      receive_purchase_order_ddt: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       register_assignment: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      register_incoming_ddt: {
         Args: { p: Json };
         Returns: Json;
       };
@@ -4000,6 +4460,10 @@ export type Database = {
         Args: { p_site: string; p_report?: string };
         Returns: { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string; responsible_employee_id: string; responsible_name: string; product_id: string; available: number }[];
       };
+      return_to_supplier: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       review_daily_report: {
         Args: { p_report: string; p_decision: string; p_reason?: string };
         Returns: undefined;
@@ -4014,6 +4478,18 @@ export type Database = {
       };
       save_daily_report_with_work: {
         Args: { p: Json; p_work_entry_ids: string[]; p_operation_key: string };
+        Returns: Json;
+      };
+      save_ddt_draft: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      set_ddt_attachment: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      set_ddt_credit_note: {
+        Args: { p: Json };
         Returns: Json;
       };
       set_equipment_active: {
@@ -4075,6 +4551,10 @@ export type Database = {
       update_activity_progress: {
         Args: { p_activity: string; p_status: string; p_progress: number; p_add_hours?: number };
         Returns: undefined;
+      };
+      update_company_profile: {
+        Args: { p: Json };
+        Returns: Json;
       };
       update_employee: {
         Args: { p: Json };

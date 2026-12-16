@@ -78,6 +78,17 @@ const RPC_FUNCTIONS = [
   "delete_location",
   "move_location",
   "import_initial_inventory_v2",
+  "update_company_profile",
+  "receive_purchase_order_ddt",
+  "register_incoming_ddt",
+  "set_ddt_attachment",
+  "save_ddt_draft",
+  "issue_ddt",
+  "return_to_supplier",
+  "cancel_ddt",
+  "set_ddt_credit_note",
+  "ddt_party_suggestions",
+  "ddt_field_suggestions",
 ];
 
 function tsType(udt: string): string {

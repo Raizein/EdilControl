@@ -218,6 +218,8 @@ export class SupabaseDataRepository implements DataRepository {
   readTable<T extends ReadTable>(table: T): Promise<ReadRow<T>[]> {
     // L'operaio non legge la tabella dei mezzi (privacy 0010): vede solo quelli che ha in carico, con my_equipment() (0020).
     if (table === "equipment" && this.role === "operaio") return this.readMyEquipment() as Promise<ReadRow<T>[]>;
+    // DDT (0025): solo il titolare li legge (la RLS restituirebbe comunque zero righe): nessuna richiesta inutile.
+    if ((table === "ddt_documents" || table === "ddt_lines" || table === "ddt_credit_notes") && !this.isAdmin) return Promise.resolve([]);
     return fetchAllPages<ReadRow<T>>(table, (from, to) => this.ordered(this.query(table), table).range(from, to));
   }
 

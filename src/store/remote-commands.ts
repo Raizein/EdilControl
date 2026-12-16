@@ -40,6 +40,19 @@ import { registerStockOperation } from "@/features/inventory/operations";
 import { createProductCategory, renameProductCategory, setProductCategoryActive } from "@/features/inventory/categories";
 import { importInitialInventory, importPayload, type InitialInventoryResult } from "@/features/inventory/import-csv";
 import { receiveOrder } from "@/features/procurement/orders";
+import {
+  cancelDdt,
+  issueDdt,
+  receiveOrderWithDdt,
+  registerIncomingDdt,
+  returnToSupplier,
+  saveDdtDraft,
+  setDdtAttachment,
+  setDdtCreditNote,
+  updateCompanyProfile,
+  type DdtFormFields,
+  type DdtResult,
+} from "@/features/ddt/service";
 import { deliverRequest } from "@/features/procurement/requests";
 import { assignAndConsume, type AssignConsumeResult } from "@/features/inventory/operations";
 import { regularizeReportReturn } from "@/features/reports/service";
@@ -1091,6 +1104,105 @@ const returnRegularize: CommandFor<typeof regularizeReportReturn> = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// DDT (0025): solo online, chiave del modulo. Numero, data e testi definitivi li decide il server.
+// ---------------------------------------------------------------------------
+
+const DDT_TABLES = ["ddt_documents", "ddt_lines", "ddt_credit_notes"] as const satisfies readonly ReadTable[];
+
+function ddtValue(res: unknown): DdtResult {
+  const r = (res ?? null) as { id?: string; number?: number | null; year?: number | null; doc_date?: string | null; duplicate?: boolean } | null;
+  return { id: r?.id ?? "", number: r?.number ?? null, year: r?.year ?? null, docDate: r?.doc_date ?? null, duplicate: Boolean(r?.duplicate) };
+}
+
+const numOrNull = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** Campi comuni del modulo DDT → colonne della 0025. */
+export function ddtFormPayload(f: Omit<DdtFormFields, "causale"> & { causale?: string }): Record<string, unknown> {
+  return {
+    sender_name: f.sender.name.trim(), sender_address: f.sender.address.trim(), sender_vat: f.sender.vat.trim(), sender_place: f.sender.place.trim(),
+    recipient_name: f.recipient.name.trim(), recipient_address: f.recipient.address.trim(), recipient_vat: f.recipient.vat.trim(),
+    recipient_place: f.recipient.place.trim(),
+    ...(f.causale !== undefined ? { causale: f.causale.trim() } : {}),
+    transport_by: f.transportBy.trim(), carrier: f.carrier.trim(), goods_appearance: f.goodsAppearance.trim(),
+    packages: numOrNull(f.packages), weight_kg: numOrNull(f.weightKg), port: f.port.trim(),
+    transport_start_date: f.transportStartDate || null, transport_start_time: f.transportStartTime || null,
+    notes: f.notes.trim(), site_id: orNull(f.siteId), job_ref: f.jobRef.trim(),
+  };
+}
+
+export function companyProfilePayload(v: Parameters<typeof updateCompanyProfile>[1]): Record<string, unknown> {
+  return {
+    legal_name: v.legalName.trim(), vat_number: v.vatNumber.trim(), fiscal_code: v.fiscalCode.trim(), legal_address: v.legalAddress.trim(),
+    operating_address: v.operatingAddress.trim(), phone: v.phone.trim(), email: v.email.trim(), logo_path: orNull(v.logoPath), operation_key: v.operationKey,
+  };
+}
+
+export function receiveWithDdtPayload(v: Parameters<typeof receiveOrderWithDdt>[1]): Record<string, unknown> {
+  return {
+    order_id: v.id, warehouse_id: v.warehouseId, ddt_number: v.ddtNumber.trim(), ddt_date: v.ddtDate, attachment_path: orNull(v.attachmentPath),
+    lines: positiveLines(v.lines), note: v.note, operation_key: v.operationKey,
+  };
+}
+
+export function draftPayload(v: Parameters<typeof saveDdtDraft>[1]): Record<string, unknown> {
+  return {
+    id: v.id, ...ddtFormPayload(v),
+    lines: v.lines.map((l) => ({ product_id: orNull(l.productId), code: l.code.trim(), description: l.description.trim(), quantity: l.quantity, unit: l.unit.trim() })),
+    operation_key: v.operationKey,
+  };
+}
+
+export function returnPayload(v: Parameters<typeof returnToSupplier>[1]): Record<string, unknown> {
+  return {
+    original_ddt_id: v.originalDdtId,
+    lines: v.lines.filter((l) => l.quantity > 0).map((l) => ({ original_line_id: l.originalLineId, quantity: l.quantity })),
+    return_reason: v.returnReason, return_reason_text: v.returnReasonText.trim(), ...ddtFormPayload(v), operation_key: v.operationKey,
+  };
+}
+
+const ddtCommand = <A extends Action<never, DdtResult>>(name: string, rpc: string, reload: readonly ReadTable[], payload: (input: Parameters<A>[1]) => Record<string, unknown>): CommandFor<A> =>
+  ({
+    name,
+    reload,
+    async send(w: RemoteWriter, { input }: { input: Parameters<A>[1] }) {
+      const value = ddtValue(await w.rpc(rpc, { p: payload(input) }));
+      return { value, duplicate: value.duplicate };
+    },
+  }) as unknown as CommandFor<A>;
+
+const companyUpdate: CommandFor<typeof updateCompanyProfile> = {
+  name: "company.update",
+  reload: ["organizations"],
+  async send(w, { input }) {
+    const r = registryValue(await w.rpc("update_company_profile", { p: companyProfilePayload(input) }));
+    return { value: { duplicate: r.duplicate }, duplicate: r.duplicate };
+  },
+};
+
+const orderReceiveDdt: CommandFor<typeof receiveOrderWithDdt> = {
+  name: "orders.receive_ddt",
+  reload: [...ORDER_TABLES, ...DDT_TABLES, "stock_operations"],
+  async send(w, { input }) {
+    const value = ddtValue(await w.rpc("receive_purchase_order_ddt", { p: receiveWithDdtPayload(input) }));
+    return { value: { ...value, movements: value.duplicate ? 0 : positiveLines(input.lines).length }, duplicate: value.duplicate };
+  },
+};
+
+const ddtIncoming = ddtCommand<typeof registerIncomingDdt>("ddt.incoming", "register_incoming_ddt", DDT_TABLES, (v) => ({
+  delivery_id: v.deliveryId, ddt_number: v.ddtNumber.trim(), ddt_date: v.ddtDate, attachment_path: orNull(v.attachmentPath), operation_key: v.operationKey,
+}));
+const ddtAttachment = ddtCommand<typeof setDdtAttachment>("ddt.attachment", "set_ddt_attachment", DDT_TABLES, (v) => ({
+  id: v.id, attachment_path: v.attachmentPath, operation_key: v.operationKey,
+}));
+const ddtDraft = ddtCommand<typeof saveDdtDraft>("ddt.draft", "save_ddt_draft", DDT_TABLES, draftPayload);
+const ddtIssue = ddtCommand<typeof issueDdt>("ddt.issue", "issue_ddt", DDT_TABLES, (v) => ({ id: v.id, confirm_no_stock: v.confirmNoStock === true, operation_key: v.operationKey }));
+const ddtReturn = ddtCommand<typeof returnToSupplier>("ddt.return", "return_to_supplier", [...DDT_TABLES, "stock_operations"], returnPayload);
+const ddtCancel = ddtCommand<typeof cancelDdt>("ddt.cancel", "cancel_ddt", [...DDT_TABLES, "stock_operations"], (v) => ({ id: v.id, reason: v.reason.trim(), operation_key: v.operationKey }));
+const ddtCredit = ddtCommand<typeof setDdtCreditNote>("ddt.credit", "set_ddt_credit_note", DDT_TABLES, (v) => ({
+  ddt_id: v.ddtId, status: v.status, number: v.number.trim(), date: v.date || null, amount: numOrNull(v.amount), note: v.note.trim(), operation_key: v.operationKey,
+}));
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyAction = Action<any, any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1145,6 +1257,15 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [createEquipment, equipmentCreate],
   [updateEquipment, equipmentUpdate],
   [setEquipmentActive, equipmentActive],
+  [updateCompanyProfile, companyUpdate],
+  [receiveOrderWithDdt, orderReceiveDdt],
+  [registerIncomingDdt, ddtIncoming],
+  [setDdtAttachment, ddtAttachment],
+  [saveDdtDraft, ddtDraft],
+  [issueDdt, ddtIssue],
+  [returnToSupplier, ddtReturn],
+  [cancelDdt, ddtCancel],
+  [setDdtCreditNote, ddtCredit],
 ]);
 
 export function remoteCommandFor<I, T>(action: Action<I, T>): RemoteCommand<I, T> | null {

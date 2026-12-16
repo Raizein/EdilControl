@@ -8,10 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
-import { receiveOrder } from "@/features/procurement/orders";
+import { toast } from "sonner";
+import { receiveOrderWithDdt } from "@/features/ddt/service";
+import { romeDate } from "@/features/ddt/format";
+import { AttachmentPicker, fileErrorMessage, uploadAttachment } from "@/components/ddt/attachment";
 import { defaultWarehouse, orderItemResidual, selectableWarehouses } from "@/lib/domain/inventory";
 import { quantityError, quantityInputProps } from "@/lib/domain/quantity";
-import { useActions, useDb } from "@/store/hooks";
+import { useActions, useAppState, useDb } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
 import { UNIT } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
@@ -21,10 +24,12 @@ import type { PurchaseOrder } from "@/types/domain";
 /**
  * Ricevimento merce (anche parziale): per ogni riga con quantità > 0 viene creato
  * un movimento di "Acquisto" (carico) nel magazzino scelto. Idempotente tramite operationKey.
+ * Dalla 0025 si registra insieme il DDT del fornitore: numero e data obbligatori, allegato (PDF o foto) facoltativo.
  */
 export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   const db = useDb();
   const { runAsync, pending } = useActions();
+  const { mode } = useAppState();
   const [open, setOpen] = useState(false);
   const [opKey, renewKey] = useOperationKey();
   // Solo magazzini permanenti attivi: la merce acquistata entra in un magazzino fisso.
@@ -34,6 +39,11 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   const [ddt, setDdt] = useState("");
   const [note, setNote] = useState("");
   const [ddtError, setDdtError] = useState<string | null>(null);
+  const [ddtDate, setDdtDate] = useState("");
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const today = romeDate(new Date());
 
   const productOf = (productId: string) => db.products.find((p) => p.id === productId);
   // Stessa regola del servizio: ordinato − ricevuto − chiuso.
@@ -54,13 +64,25 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
   });
 
   const save = async () => {
-    if (pending) return;
-    if (!ddt.trim()) {
-      setDdtError("Indica il numero del documento di trasporto.");
+    if (pending || uploading) return;
+    const noNumber = !ddt.trim();
+    const dateMsg = !ddtDate ? "Indica la data del DDT del fornitore." : ddtDate > today ? "La data del DDT non può essere nel futuro." : null;
+    setDdtError(noNumber ? "Indica il numero del documento di trasporto." : null);
+    setDateError(dateMsg);
+    if (noNumber || dateMsg) return;
+    let attachmentPath: string | null = null;
+    setUploading(true);
+    try {
+      attachmentPath = await uploadAttachment(mode, db.organization.id, ddtDate, file);
+    } catch (e) {
+      toast.error(fileErrorMessage(e));
+      setUploading(false);
       return;
     }
-    const res = await runAsync(receiveOrder, { id: order.id, warehouseId, ddtNumber: ddt, lines, note, operationKey: opKey }, {
-      success: (v) => `Merce ricevuta: ${v.movements} ${v.movements === 1 ? "carico registrato" : "carichi registrati"} in magazzino`,
+    setUploading(false);
+    const res = await runAsync(receiveOrderWithDdt, { id: order.id, warehouseId, ddtNumber: ddt, ddtDate, attachmentPath, lines, note, operationKey: opKey }, {
+      success: (v) => `Merce ricevuta: ${v.movements} ${v.movements === 1 ? "carico registrato" : "carichi registrati"} in magazzino, DDT del fornitore registrato`,
+      duplicate: "Ricevimento già registrato: nessun carico duplicato.",
     });
     if (res.ok) {
       renewKey();
@@ -76,8 +98,11 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
           setWarehouseId(mainWh);
           setQty(initialQty());
           setDdt("");
+          setDdtDate("");
+          setFile(null);
           setNote("");
           setDdtError(null);
+          setDateError(null);
           // La chiave resta quella del modulo finché la registrazione non riesce: riaprire dopo un errore di rete
           // non crea un secondo ricevimento se il server l'aveva già registrato.
         }
@@ -96,18 +121,34 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Numero DDT" required error={ddtError ?? undefined} htmlFor="rcv-ddt">
+            <Field label="Numero DDT del fornitore" required error={ddtError ?? undefined} htmlFor="rcv-ddt">
               <Input
                 id="rcv-ddt"
                 value={ddt}
-                maxLength={60}
+                maxLength={40}
                 onChange={(e) => {
                   setDdt(e.target.value);
                   if (e.target.value.trim()) setDdtError(null);
                 }}
-                placeholder="Es. DDT 1245/2026"
+                placeholder="Es. 1245/A"
                 aria-invalid={Boolean(ddtError)}
               />
+            </Field>
+            <Field label="Data DDT del fornitore" required error={dateError ?? undefined} htmlFor="rcv-ddt-date">
+              <Input
+                id="rcv-ddt-date"
+                type="date"
+                max={today}
+                value={ddtDate}
+                onChange={(e) => {
+                  setDdtDate(e.target.value);
+                  if (e.target.value) setDateError(null);
+                }}
+                aria-invalid={Boolean(dateError)}
+              />
+            </Field>
+            <Field label="Allegato del DDT (facoltativo)" className="sm:col-span-2" hint="PDF o foto: la foto viene ridimensionata.">
+              <AttachmentPicker id="rcv-ddt-file" file={file} onChange={setFile} />
             </Field>
             <Field label="Magazzino di carico" required>
               <Select value={warehouseId} onValueChange={setWarehouseId}>
@@ -160,8 +201,8 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Annulla</Button>
-          <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId || pending}>
-            {pending ? "Invio…" : `Registra ${lineCount} ${lineCount === 1 ? "carico" : "carichi"}`}
+          <Button onClick={save} disabled={blocked || lineCount === 0 || !warehouseId || pending || uploading}>
+            {uploading ? "Caricamento allegato…" : pending ? "Invio…" : `Registra ${lineCount} ${lineCount === 1 ? "carico" : "carichi"}`}
           </Button>
         </DialogFooter>
       </DialogContent>

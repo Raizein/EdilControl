@@ -30,6 +30,13 @@ export interface Organization {
   city: string;
   phone: string;
   email: string;
+  /** Dati per i documenti (0025, Impostazioni › Azienda). Facoltativi: assenti nei dati salvati prima. */
+  legalName?: string;
+  fiscalCode?: string;
+  legalAddress?: string;
+  operatingAddress?: string;
+  /** Percorso del logo nel bucket `documents` (`{org}/azienda/…`), o nella demo nell'archivio locale. */
+  logoPath?: string | null;
 }
 
 /** Profilo utente simulato. Nella versione reale: `profiles` + `organization_members`. */
@@ -999,6 +1006,10 @@ export interface DemoDatabase {
   equipmentAssignments: EquipmentAssignment[];
   /** Registro delle assegnazioni (0020). */
   assignmentLog: AssignmentLogEntry[];
+  /** Documenti di trasporto (0025). Facoltativo: assente nei dati salvati prima e per chi non è titolare. */
+  ddtDocuments?: DdtDocument[];
+  /** Demo: chiavi delle operazioni DDT già registrate (idempotenza, come `registry_operations` sul server). */
+  ddtOperations?: Record<string, { kind: string; hash: string; id: ID }>;
   documents: DocumentRecord[];
   expenses: Expense[];
   notifications: AppNotification[];
@@ -1058,3 +1069,104 @@ export interface StockLevel {
 export type CollectionKey = {
   [K in keyof DemoDatabase]: DemoDatabase[K] extends unknown[] ? K : never;
 }[keyof DemoDatabase];
+
+// ---------------------------------------------------------------------------
+// Documenti di trasporto (0025)
+// ---------------------------------------------------------------------------
+
+export type DdtDirection = "entrata" | "uscita";
+/** `entrata`: DDT del fornitore; `reso_fornitore`: DDT di reso (scarica la giacenza); `generico`: non modifica il magazzino. */
+export type DdtKind = "entrata" | "reso_fornitore" | "generico";
+export type DdtStatus = "bozza" | "emesso" | "annullato";
+export type DdtReturnReason = "difettoso" | "non_conforme" | "eccedenza" | "altro";
+export type DdtCreditNoteStatus = "attesa" | "ricevuta" | "non_dovuta";
+
+/** Mittente o destinatario, copiato come testo all'emissione. */
+export interface DdtParty {
+  name: string;
+  address: string;
+  vat: string;
+  /** Luogo di carico (mittente) o di destinazione (destinatario). */
+  place: string;
+}
+
+export interface DdtLine {
+  id: ID;
+  position: number;
+  productId: ID | null;
+  code: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  /** Reso: riga del DDT di arrivo. */
+  originalLineId: ID | null;
+  deliveryItemId: ID | null;
+}
+
+/** Riga di una bozza (prima dell'emissione). */
+export interface DdtDraftLine {
+  productId: ID | null;
+  code: string;
+  description: string;
+  quantity: number;
+  unit: string;
+}
+
+export interface DdtCreditNote {
+  status: DdtCreditNoteStatus;
+  number: string;
+  date: ISODate | null;
+  amount: number | null;
+  note: string;
+  updatedAt: ISODateTime;
+}
+
+export interface DdtDocument {
+  id: ID;
+  direction: DdtDirection;
+  kind: DdtKind;
+  status: DdtStatus;
+  series: string;
+  year: number | null;
+  /** Numero in uscita (assegnato all'emissione); null in bozza e per i DDT in entrata. */
+  number: number | null;
+  /** Numero del DDT del fornitore (entrata). */
+  supplierNumber: string;
+  /** Data del documento: emissione (uscita) o data del fornitore (entrata). */
+  docDate: ISODate | null;
+  causale: string;
+  returnReason: DdtReturnReason | null;
+  returnReasonText: string;
+  sender: DdtParty;
+  recipient: DdtParty;
+  transportBy: string;
+  carrier: string;
+  goodsAppearance: string;
+  packages: number | null;
+  weightKg: number | null;
+  port: string;
+  transportStartDate: ISODate | null;
+  transportStartTime: string | null;
+  notes: string;
+  siteId: ID | null;
+  jobRef: string;
+  supplierId: ID | null;
+  originalDdtId: ID | null;
+  purchaseOrderId: ID | null;
+  deliveryId: ID | null;
+  warehouseId: ID | null;
+  operationId: ID | null;
+  attachmentPath: string | null;
+  draftLines: DdtDraftLine[];
+  lines: DdtLine[];
+  creditNote: DdtCreditNote | null;
+  cancelReason: string;
+  cancelOperationId: ID | null;
+  issuedAt: ISODateTime | null;
+  issuedBy: ID | null;
+  cancelledAt: ISODateTime | null;
+  cancelledBy: ID | null;
+  createdBy: ID | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
