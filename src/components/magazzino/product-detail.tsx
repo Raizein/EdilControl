@@ -67,7 +67,9 @@ export function ProductDetail({ id }: { id: string }) {
   const level = stockLevel(product, total);
   const locationPaths = productLocationPaths(db, product.id);
   const classification = categoryPath(db, product);
-  const low = product.active && total < product.minStock;
+  // 0031: scorta minima, stato della scorta e giacenza dei magazzini fissi solo per il titolare.
+  const showLow = can("inventory.low_stock");
+  const low = showLow && product.active && total < product.minStock;
   const supplier = product.supplierId ? db.suppliers.find((s) => s.id === product.supplierId) : null;
   const requestLines = can("requests.view") ? openRequestLines(db, product.id, visible) : [];
   const committed = committedToSites(db, visible).get(product.id) ?? 0;
@@ -177,7 +179,7 @@ export function ProductDetail({ id }: { id: string }) {
   }
 
   // Giacenza: totale + un indicatore per magazzino + impegni e arrivi (+ valore per chi vede i costi).
-  const stripItems = 1 + db.warehouses.filter((w) => isPermanentWarehouse(w)).length + (db.warehouses.some((w) => !isPermanentWarehouse(w)) ? 1 : 0) + (can("requests.view") ? 1 : 0) + (showOrders ? 1 : 0) + (showMoney ? 1 : 0);
+  const stripItems = (showLow ? 1 : 0) + db.warehouses.filter((w) => isPermanentWarehouse(w)).length + (db.warehouses.some((w) => !isPermanentWarehouse(w)) ? 1 : 0) + (can("requests.view") ? 1 : 0) + (showOrders ? 1 : 0) + (showMoney ? 1 : 0);
   const stripCols = Math.min(6, Math.max(2, stripItems)) as 2 | 3 | 4 | 5 | 6;
   const shortage = roundQty(Math.max(0, product.minStock - total));
 
@@ -188,7 +190,7 @@ export function ProductDetail({ id }: { id: string }) {
         title={product.name}
         meta={
           <>
-            <StockLevelBadge level={level} />
+            {showLow && <StockLevelBadge level={level} />}
             <Mono>{product.sku}</Mono>
             <span className="text-muted-foreground">{PRODUCT_CATEGORY[product.category]}</span>
           </>
@@ -219,13 +221,15 @@ export function ProductDetail({ id }: { id: string }) {
       )}
 
       <KpiStrip cols={stripCols} label="Giacenza dell'articolo">
-        <KpiStripItem
-          label="Nei magazzini fissi"
-          value={formatQty(total, product.unit)}
-          tone={level === "esaurito" ? "danger" : low ? "warning" : undefined}
-          hint={`Scorta minima ${formatQty(product.minStock, product.unit)}`}
-          emphasis={low}
-        />
+        {showLow && (
+          <KpiStripItem
+            label="Nei magazzini fissi"
+            value={formatQty(total, product.unit)}
+            tone={level === "esaurito" ? "danger" : low ? "warning" : undefined}
+            hint={`Scorta minima ${formatQty(product.minStock, product.unit)}`}
+            emphasis={low}
+          />
+        )}
         {db.warehouses.filter((w) => isPermanentWarehouse(w)).map((w) => (
           <KpiStripItem key={w.id} label={w.name} value={formatQty(stockFromIndex(index, product.id, w.id), product.unit)} hint={w.isMain ? "Magazzino principale" : undefined} />
         ))}
@@ -304,7 +308,7 @@ export function ProductDetail({ id }: { id: string }) {
           <SectionCard title="Scheda articolo">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3 lg:grid-cols-2">
               <InfoItem label="Unità di misura">{UNIT[product.unit].label}</InfoItem>
-              <InfoItem label="Scorta minima">{formatQty(product.minStock, product.unit)}</InfoItem>
+              {showLow && <InfoItem label="Scorta minima">{formatQty(product.minStock, product.unit)}</InfoItem>}
               {showMoney && <InfoItem label="Costo unitario">{formatCurrency(product.unitCost)}</InfoItem>}
               <InfoItem label="Categoria">{classification || "Senza categoria"}</InfoItem>
               <InfoItem label="Dove si trova" className="col-span-2 md:col-span-1 lg:col-span-2">

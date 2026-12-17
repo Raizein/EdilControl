@@ -54,6 +54,8 @@ export function ProductsTab() {
   const can = usePermission();
   const visible = useVisibleSiteIds();
   const showMoney = can("costs.view");
+  // 0031: scorta minima, stato della scorta e filtro «Sotto scorta» solo per il titolare.
+  const showLow = can("inventory.low_stock");
   const [q, setQ] = useQueryText("q");
   const [category] = useQueryParam("categoria", ALL);
   const [subcategory, setSubcategory] = useQueryParam("sottocategoria", ALL);
@@ -66,7 +68,7 @@ export function ProductsTab() {
   const [warehouse, setWarehouse] = useQueryParam("magazzino", ALL);
   const [scorta, setScorta] = useQueryParam("scorta", "");
   const [inactive, setInactive] = useQueryParam("inattivi", "");
-  const lowOnly = scorta === "bassa";
+  const lowOnly = showLow && scorta === "bassa";
   const showInactive = inactive === "1";
 
   const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
@@ -128,7 +130,7 @@ export function ProductsTab() {
     const headers = [
       "Codice", "Articolo", "Categoria", "Sottocategoria", "Unità",
       ...permanentWhs.map((w) => `Giacenza ${w.name}`), ...(hasTemporary ? ["In affidamento"] : []), "Giacenza totale",
-      "Scorta minima", "Stato", visible ? "Da consegnare ai tuoi cantieri" : "Da consegnare ai cantieri", "Ubicazioni", PRODUCT_LEGACY_LOCATION_LABEL,
+      ...(showLow ? ["Scorta minima", "Stato"] : []), visible ? "Da consegnare ai tuoi cantieri" : "Da consegnare ai cantieri", "Ubicazioni", PRODUCT_LEGACY_LOCATION_LABEL,
     ];
     if (showMoney) headers.push("Costo unitario (€)", "Valore (€)");
     downloadCsv(
@@ -143,8 +145,7 @@ export function ProductsTab() {
         ...permanentWhs.map((w) => r.byWh[w.id] ?? 0),
         ...(hasTemporary ? [r.entrusted] : []),
         r.total,
-        r.product.minStock,
-        STOCK_LEVEL_LABEL[r.level],
+        ...(showLow ? [r.product.minStock, STOCK_LEVEL_LABEL[r.level]] : []),
         r.committed,
         r.locations.join(" | "),
         r.product.location,
@@ -153,7 +154,7 @@ export function ProductsTab() {
     );
   };
 
-  const columns: Column<Row>[] = [
+  const allColumns: Column<Row>[] = [
     {
       key: "name",
       header: "Articolo",
@@ -246,6 +247,7 @@ export function ProductsTab() {
       cell: (r) => <StockLevelBadge level={r.level} />,
     },
   ];
+  const columns = showLow ? allColumns : allColumns.filter((c) => c.key !== "min" && c.key !== "status");
 
   const summary = [
     `${filtered.length} ${filtered.length === 1 ? "articolo" : "articoli"}`,
@@ -286,7 +288,7 @@ export function ProductsTab() {
             allLabel="Tutte le sottocategorie"
           />
         )}
-        <FilterToggle pressed={lowOnly} onPressedChange={(v) => setScorta(v ? "bassa" : "")} label="Sotto scorta" icon={AlertTriangle} count={lowCount} />
+        {showLow && <FilterToggle pressed={lowOnly} onPressedChange={(v) => setScorta(v ? "bassa" : "")} label="Sotto scorta" icon={AlertTriangle} count={lowCount} />}
         <FilterToggle pressed={showInactive} onPressedChange={(v) => setInactive(v ? "1" : "")} label="Mostra non attivi" />
       </FilterBar>
       <DataTable
@@ -315,7 +317,7 @@ export function ProductsTab() {
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-base font-semibold whitespace-nowrap text-navy tabular">{formatQty(r.total, r.product.unit)}</p>
-                <p className={cn("text-xs whitespace-nowrap text-muted-foreground", r.low && "font-medium text-warning")}>min {formatQty(r.product.minStock, r.product.unit)}</p>
+                {showLow && <p className={cn("text-xs whitespace-nowrap text-muted-foreground", r.low && "font-medium text-warning")}>min {formatQty(r.product.minStock, r.product.unit)}</p>}
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -333,7 +335,7 @@ export function ProductsTab() {
                   {hasTemporary && <span className="whitespace-nowrap"> · In affidamento {formatQty(r.entrusted, r.product.unit)}</span>}
                 </p>
               )}
-              {r.level !== "disponibile" && <StockLevelBadge level={r.level} />}
+              {showLow && r.level !== "disponibile" && <StockLevelBadge level={r.level} />}
             </div>
           </div>
         )}

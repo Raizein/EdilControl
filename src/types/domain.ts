@@ -1045,6 +1045,12 @@ export interface DemoDatabase {
    */
   stockLevels?: StockLevel[];
   /**
+   * Magazzini fissi a cui chi non è titolare può rendere materiale (reso da cantiere, rientro), con SOLO id, nome e
+   * tipo (`return_destinations()`, 0031). Il capocantiere non vede i magazzini fissi in `warehouses`: per scegliere
+   * la destinazione usa questo elenco, senza giacenze né contenuti. Assente per il titolare.
+   */
+  returnDestinations?: ReturnDestination[];
+  /**
    * Elenco dei nomi dell'organizzazione (`people_directory()`), solo in modalità Supabase. Chi non è titolare legge
    * solo il proprio profilo: i nomi di colleghi, autori e responsabili arrivano da qui (`userName`, `employeeName`).
    * Assente nella demo locale.
@@ -1080,6 +1086,13 @@ export interface PersonRef {
   displayName: string;
   /** Ruolo del profilo; `null` per i dipendenti senza account. */
   role: AppRole | null;
+}
+
+/** Destinazione di un reso o rientro: solo id, nome e tipo (0031). */
+export interface ReturnDestination {
+  id: ID;
+  name: string;
+  kind: WarehouseKind;
 }
 
 export interface StockLevel {

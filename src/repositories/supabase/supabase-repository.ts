@@ -9,6 +9,7 @@
  * dalle policy RLS) tramite `writer()`, che verificano permessi, organizzazione e giacenze sul server. Le usa
  * `AppStore.dispatchRemote` solo per i comandi in lista bianca (`src/store/remote-commands.ts`).
  */
+import { can } from "@/lib/permissions";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BlobRepository, DataRepository, LoadResult } from "@/repositories/interfaces";
 import type { Database, Json } from "@/types/database";
@@ -86,6 +87,7 @@ export class SupabaseDataRepository implements DataRepository {
   readonly kind = "supabase" as const;
   private rows: ReadRows | null = null;
   private costs: CostRows | null = null;
+  private returnDestinations: { id: string; name: string; kind: string }[] | null = null;
   private stockLevels: StockLevel[] = [];
   private people: PeopleRow[] | null = null;
   private cursor: SupabaseCursor | null = null;
@@ -106,17 +108,19 @@ export class SupabaseDataRepository implements DataRepository {
 
   /** Lettura completa: tutte le tabelle visibili, le giacenze e (titolare) i costi, in parallelo. */
   async load(): Promise<LoadResult> {
-    const [tables, incremental, stockLevels, costs, people] = await Promise.all([
+    const [tables, incremental, stockLevels, costs, people, destinations] = await Promise.all([
       this.readTables(FULL_TABLES),
       this.readTables(INCREMENTAL_TABLES),
       this.readStockLevels(),
       this.isAdmin ? this.readAllCosts() : Promise.resolve(null),
       this.readPeople(),
+      this.readReturnDestinations(),
     ]);
     this.rows = { ...tables, ...incremental } as ReadRows;
     this.stockLevels = stockLevels;
     this.costs = costs;
     this.people = people;
+    this.returnDestinations = destinations;
     this.cursor = this.buildCursor(this.rows);
     return { status: "ok", db: this.compose() };
   }
@@ -140,7 +144,7 @@ export class SupabaseDataRepository implements DataRepository {
     const full = kind === "completo";
     // Dopo una scrittura: si rileggono anche le tabelle che la scrittura ha toccato (le incrementali lo sono già).
     const extra = FULL_TABLES.filter((t) => extraTables.includes(t));
-    const [tables, productCosts, employeeCosts, employeePrivate, siteFinancials, equipmentCosts, people, supplierPrivate] = await Promise.all([
+    const [tables, productCosts, employeeCosts, employeePrivate, siteFinancials, equipmentCosts, people, supplierPrivate, minStock, destinations] = await Promise.all([
       full ? this.readTables(FULL_TABLES) : extra.length ? this.readTables(extra) : Promise.resolve(null),
       (full || extra.includes("products")) && this.isAdmin ? this.readProductCosts() : Promise.resolve(null),
       (full || extra.includes("employees")) && this.isAdmin ? this.readEmployeeCosts() : Promise.resolve(null),
@@ -149,8 +153,11 @@ export class SupabaseDataRepository implements DataRepository {
       (full || extra.includes("equipment")) && this.isAdmin ? this.readEquipmentCosts() : Promise.resolve(null),
       full || extra.includes("profiles") || extra.includes("employees") ? this.readPeople() : Promise.resolve(undefined),
       (full || extra.includes("suppliers")) && this.isAdmin ? this.readSupplierPrivate() : Promise.resolve(null),
+      (full || extra.includes("products")) && this.isAdmin ? this.readProductMinStock() : Promise.resolve(null),
+      full || extra.includes("warehouses") ? this.readReturnDestinations() : Promise.resolve(undefined),
     ]);
     if (people !== undefined) this.people = people;
+    if (destinations !== undefined) this.returnDestinations = destinations;
     const nextRows = { ...this.rows, ...(tables ?? {}) } as ReadRows;
     const scopeChanged = full && scopeOf(nextRows) !== cursor.scope;
 
@@ -168,6 +175,7 @@ export class SupabaseDataRepository implements DataRepository {
     if (this.isAdmin && this.costs) {
       this.costs = {
         products: productCosts ?? this.costs.products,
+        minStock: minStock ?? this.costs.minStock,
         employees: employeeCosts ?? this.costs.employees,
         employeePrivate: employeePrivate ?? this.costs.employeePrivate,
         sites: siteFinancials ?? this.costs.sites,
@@ -184,7 +192,10 @@ export class SupabaseDataRepository implements DataRepository {
 
   private compose(): DemoDatabase {
     if (!this.rows) throw new Error("Dati non caricati");
-    return fromRows(this.rows, { loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels, people: this.people });
+    return fromRows(this.rows, {
+      loadedAt: this.now().toISOString(), costs: this.costs, stockLevels: this.stockLevels, people: this.people,
+      returnDestinations: this.returnDestinations,
+    });
   }
 
   private buildCursor(rows: ReadRows): SupabaseCursor {
@@ -333,8 +344,30 @@ export class SupabaseDataRepository implements DataRepository {
     }
   }
 
+  /** Scorta minima (0031): solo il titolare. */
+  private readProductMinStock() {
+    return fetchAllPages<NonNullable<CostRows["minStock"]>[number]>("scorta minima", (from, to) =>
+      this.client.rpc("product_min_stock").order("product_id").range(from, to),
+    );
+  }
+
+  /**
+   * Magazzini a cui rendere materiale, con solo id, nome e tipo (0031). Per il titolare non serve: vede i magazzini.
+   * Se la funzione non è disponibile (database precedente alla 0031) l'elenco resta assente.
+   */
+  private async readReturnDestinations(): Promise<{ id: string; name: string; kind: string }[] | null> {
+    if (this.isAdmin || !(can(this.role, "stock.reso_cantiere") || can(this.role, "stock.rientro"))) return null;
+    try {
+      const { data, error } = await (this.client as unknown as SupabaseClient).rpc("return_destinations");
+      if (error) return null;
+      return (data ?? []) as { id: string; name: string; kind: string }[];
+    } catch {
+      return null;
+    }
+  }
+
   private async readAllCosts(): Promise<CostRows> {
-    const [products, employees, movements, sites, equipment, employeePrivate, supplierPrivate] = await Promise.all([
+    const [products, employees, movements, sites, equipment, employeePrivate, supplierPrivate, minStock] = await Promise.all([
       this.readProductCosts(),
       this.readEmployeeCosts(),
       this.readMovementCosts(0),
@@ -342,8 +375,9 @@ export class SupabaseDataRepository implements DataRepository {
       this.readEquipmentCosts(),
       this.readEmployeePrivate(),
       this.readSupplierPrivate(),
+      this.readProductMinStock(),
     ]);
-    return { products, employees, movements, sites, equipment, employeePrivate, supplierPrivate };
+    return { products, employees, movements, sites, equipment, employeePrivate, supplierPrivate, minStock };
   }
 
   /**

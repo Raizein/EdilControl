@@ -11,6 +11,7 @@ import type {
   PurchaseOrder,
   PurchaseOrderItem,
   RequestStatus,
+  ReturnDestination,
   StockMovement,
   Warehouse,
 } from "@/types/domain";
@@ -670,6 +671,13 @@ export function movementScope(db: DemoDatabase, user: DemoUser): MovementScope {
     all,
     canSee: (m) => {
       if (all) return true;
+      // 0031: il capocantiere non vede ciò che tocca un magazzino fisso (principale o deposito).
+      if (user.role === "capocantiere") {
+        for (const id of [m.fromWarehouseId, m.toWarehouseId]) {
+          const w = id ? byId.get(id) : undefined;
+          if (w && isPermanentWarehouse(w)) return false;
+        }
+      }
       if (m.siteId && visible !== null && !visible.has(m.siteId)) return false;
       let touchesTemporary = false;
       for (const id of [m.fromWarehouseId, m.toWarehouseId]) {
@@ -681,6 +689,51 @@ export function movementScope(db: DemoDatabase, user: DemoUser): MovementScope {
       }
       return m.siteId ? true : internal || touchesTemporary;
     },
+  };
+}
+
+/**
+ * Magazzino visibile all'utente, come `can_access_warehouse` (SQL, 0031): il titolare tutti; capocantiere e operaio
+ * mai i magazzini fissi (principale, deposito), solo i temporanei che possono usare.
+ */
+export function canSeeWarehouse(db: DemoDatabase, user: DemoUser, w: Warehouse): boolean {
+  if (user.role === "admin") return true;
+  if (isPermanentWarehouse(w)) return false;
+  return canUseTemporaryWarehouse(db, user, w);
+}
+
+/** Destinazioni di reso e rientro con solo id, nome e tipo (`return_destinations()`, 0031). */
+export function returnDestinationsOf(db: Pick<DemoDatabase, "warehouses">): ReturnDestination[] {
+  return db.warehouses
+    .filter((w) => w.active && isPermanentWarehouse(w))
+    .sort((a, b) => Number(b.kind === "principale") - Number(a.kind === "principale") || a.name.localeCompare(b.name, "it"))
+    .map((w) => ({ id: w.id, name: w.name, kind: w.kind }));
+}
+
+/**
+ * Dati che il capocantiere vede, come li filtrerebbe il database (RLS, 0031). Serve alla demo locale, dove il
+ * database contiene tutto: magazzini fissi, loro giacenze, ubicazioni, conte e movimenti spariscono; la scorta minima
+ * è azzerata e gli avvisi di scorta bassa non ci sono. Per i resi resta solo l'elenco `returnDestinations`.
+ * Titolare e operaio: dati invariati. Le azioni continuano a lavorare sul database completo dello store.
+ */
+export function scopeDatabaseForUser(db: DemoDatabase, user: DemoUser | null | undefined): DemoDatabase {
+  if (!user || user.role !== "capocantiere") return db;
+  const seen = new Set(db.warehouses.filter((w) => canSeeWarehouse(db, user, w)).map((w) => w.id));
+  const scope = movementScope(db, user);
+  const okWh = (id: ID) => seen.has(id);
+  return {
+    ...db,
+    warehouses: db.warehouses.filter((w) => seen.has(w.id)),
+    warehouseRenames: db.warehouseRenames.filter((r) => okWh(r.warehouseId)),
+    locations: db.locations.filter((l) => okWh(l.warehouseId)),
+    productLocations: db.productLocations.filter((l) => okWh(l.warehouseId)),
+    stockCounts: db.stockCounts.filter((c) => okWh(c.warehouseId)),
+    movements: db.movements.filter(scope.canSee),
+    stockOperations: db.stockOperations.filter(scope.canSee),
+    stockLevels: db.stockLevels?.filter((l) => okWh(l.warehouseId)),
+    products: db.products.map((p) => (p.minStock === 0 ? p : { ...p, minStock: 0 })),
+    notifications: db.notifications.filter((n) => n.type !== "scorta_bassa"),
+    returnDestinations: db.returnDestinations ?? returnDestinationsOf(db),
   };
 }
 

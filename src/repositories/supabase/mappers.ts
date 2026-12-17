@@ -53,7 +53,7 @@ type DbRow<T extends TableName> = PublicTables[T]["Row"];
 
 /** Colonne non leggibili dalle tabelle (grant per colonna, migrazioni 0006, 0009 e 0011). */
 type CostColumns = {
-  products: "unit_cost";
+  products: "unit_cost" | "min_stock";
   stock_movements: "unit_cost";
   employees: "hourly_cost" | "status" | "notes" | "hire_date";
   sites: "budget" | "contract_value";
@@ -149,7 +149,7 @@ export const COLUMNS: Record<ReadTable, string> = {
   // payment_terms e iban: non leggibili dalla tabella (0024), il titolare li legge con supplier_private().
   suppliers: "id, code, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
   product_categories: "id, parent_id, name, active, created_at",
-  products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
+  products: "id, sku, name, category, category_id, subcategory_id, description, unit, supplier_id, location, active, created_at, updated_at",
   product_locations: "id, product_id, warehouse_id, location_id",
   stock_operations:
     "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at, count_id, adjustment_reason, origin, erp",
@@ -437,6 +437,8 @@ export type ReadRows = { [T in ReadTable]: ReadRow<T>[] };
 /** Costi letti con le funzioni riservate al titolare. Assenti per gli altri ruoli. */
 export interface CostRows {
   products: { product_id: string; unit_cost: number }[];
+  /** Scorta minima degli articoli (`product_min_stock()`, 0031, solo titolare). Assente = non letta: vale 0. */
+  minStock?: { product_id: string; min_stock: number }[];
   movements: { movement_id: string; seq?: number; unit_cost: number }[];
   employees: { employee_id: string; hourly_cost: number }[];
   /** Budget e importo contrattuale dei cantieri (`site_financials()`); `contract_value` null = non indicato. */
@@ -455,6 +457,8 @@ export interface FromRowsContext {
   stockLevels?: StockLevel[];
   /** Righe di `people_directory()`; assente se la funzione non è disponibile. */
   people?: PeopleRow[] | null;
+  /** Righe di `return_destinations()` (0031): solo per chi non è titolare. */
+  returnDestinations?: { id: string; name: string; kind: string }[] | null;
 }
 
 /** Riga di `people_directory()` (migrazione 0010). */
@@ -578,10 +582,11 @@ export function employeeFromRow(
   };
 }
 
-export function productFromRow(r: ReadRow<"products">, unitCost: number | null): Product {
+export function productFromRow(r: ReadRow<"products">, unitCost: number | null, minStock: number | null = null): Product {
   return {
     id: r.id, sku: r.sku, name: r.name, category: r.category as Product["category"], categoryId: r.category_id, subcategoryId: r.subcategory_id, description: r.description, unit: r.unit as Product["unit"],
-    minStock: Number(r.min_stock), unitCost, supplierId: r.supplier_id, location: r.location, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at,
+    // 0031: la scorta minima non si legge dalla tabella; senza `product_min_stock()` (non titolare) vale 0.
+    minStock: minStock ?? (r.min_stock == null ? 0 : Number(r.min_stock)), unitCost, supplierId: r.supplier_id, location: r.location, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
 
@@ -627,6 +632,7 @@ export const costLookup = (map: Map<string, number> | null, id: string): number 
 export function costMaps(costs: CostRows | null | undefined) {
   return {
     products: costMap(costs?.products, (r) => r.product_id, (r) => r.unit_cost),
+    minStock: costMap(costs?.minStock, (r) => r.product_id, (r) => r.min_stock),
     movements: costMap(costs?.movements, (r) => r.movement_id, (r) => r.unit_cost),
     employees: costMap(costs?.employees, (r) => r.employee_id, (r) => r.hourly_cost),
     equipment: costMap(costs?.equipment, (r) => r.equipment_id, (r) => r.daily_cost),
@@ -773,7 +779,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     })),
     locations: rows.warehouse_locations.map((l) => ({ id: l.id, warehouseId: l.warehouse_id, parentId: l.parent_id, name: l.name, active: l.active, createdAt: l.created_at, deactivatedWith: l.deactivated_with ?? null })),
     productLocations: rows.product_locations.map((pl) => ({ productId: pl.product_id, warehouseId: pl.warehouse_id, locationId: pl.location_id })),
-    products: rows.products.map((p) => productFromRow(p, costLookup(cost.products, p.id))),
+    products: rows.products.map((p) => productFromRow(p, costLookup(cost.products, p.id), costLookup(cost.minStock, p.id))),
     productCategories: rows.product_categories.map((c) => ({ id: c.id, parentId: c.parent_id, name: c.name, active: c.active, createdAt: c.created_at })),
     movements: rows.stock_movements.map((m) => movementFromRow(m, costLookup(cost.movements, m.id))),
     stockOperations: rows.stock_operations.map((o) => ({
@@ -821,6 +827,9 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     counters: {},
     stockLevels: ctx.stockLevels,
     people: ctx.people ? ctx.people.map(personFromRow) : undefined,
+    ...(ctx.returnDestinations
+      ? { returnDestinations: ctx.returnDestinations.map((d) => ({ id: d.id, name: d.name, kind: d.kind as DemoDatabase["warehouses"][number]["kind"] })) }
+      : {}),
   };
 }
 

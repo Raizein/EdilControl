@@ -4844,6 +4844,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: { product_id: string; unit_cost: number }[];
       };
+      product_min_stock: {
+        Args: Record<PropertyKey, never>;
+        Returns: { product_id: string; min_stock: number }[];
+      };
       receive_purchase_order: {
         Args: { p_order: string; p_warehouse: string; p_ddt: string; p_lines: Json; p_note: string; p_operation_key: string };
         Returns: number;
@@ -4907,6 +4911,10 @@ export type Database = {
       report_material_sources: {
         Args: { p_site: string; p_report?: string };
         Returns: { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string; responsible_employee_id: string; responsible_name: string; product_id: string; available: number; is_member: boolean }[];
+      };
+      return_destinations: {
+        Args: Record<PropertyKey, never>;
+        Returns: { id: string; name: string; kind: string }[];
       };
       return_to_supplier: {
         Args: { p: Json };

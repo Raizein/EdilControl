@@ -26,6 +26,7 @@ import { ddtChecks } from "./lib/verify-ddt";
 import { ddtOperazioniChecks } from "./lib/verify-ddt-operazioni";
 import { apiErpChecks, movementWritersCoverage } from "./lib/verify-api-erp";
 import { membriChecks } from "./lib/verify-membri";
+import { perimetroChecks } from "./lib/verify-perimetro";
 import { canConsumeFrom, type ConsumeContext } from "../src/lib/domain/allowed-sources";
 import type { AppRole } from "../src/types/domain";
 
@@ -127,7 +128,7 @@ async function main() {
   }
 
   if (only) {
-    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); }, apiErp: (c) => apiErpChecks({ ...c, check }), membri: (c) => membriChecks({ ...c, check }) };
+    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); }, apiErp: (c) => apiErpChecks({ ...c, check }), membri: (c) => membriChecks({ ...c, check }), perimetro: (c) => perimetroChecks({ ...c, check }) };
     if (!sections[only]) throw new Error(`EDIL_VERIFY_ONLY: sezione sconosciuta ${only}`);
     await sections[only]({ db, one, as, fails });
     await db.exec("reset role");
@@ -292,6 +293,7 @@ async function main() {
   await ddtOperazioniChecks({ db, one, as, fails, check });
   await apiErpChecks({ db, one, as, fails, check });
   await membriChecks({ db, one, as, fails, check });
+  await perimetroChecks({ db, one, as, fails, check });
   await movementWritersCoverage({ db, check });
 
   await db.exec("reset role");
@@ -789,7 +791,7 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
   check("capocantiere: non vede movimenti e operazioni verso magazzini fuori dal suo perimetro",
     (await count("select 1 from stock_movements where to_warehouse_id in ($1, $2) or from_warehouse_id in ($1, $2)", [siteWh, WH_FURGONE])) === 0
       && (await count("select 1 from stock_operations where id in ($1, $2)", [affC.id, aff.id])) === 0);
-  check("capocantiere: vede i movimenti interni tra magazzini fissi", (await count("select 1 from stock_movements where operation_id = $1", [r1.id])) === 2);
+  check("capocantiere: non vede i movimenti interni tra magazzini fissi (0031)", (await count("select 1 from stock_movements where operation_id = $1", [r1.id])) === 0);
   const lucaLevels = await count("select 1 from public.stock_levels() where warehouse_id in ($1, $2)", [siteWh, WH_FURGONE]);
   check("capocantiere: stock_levels senza i magazzini fuori perimetro", lucaLevels === 0, `${lucaLevels} righe`);
   await as("giuseppe");
@@ -806,8 +808,8 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
   const gLevels = (await db.query<{ warehouse_id: string }>("select distinct warehouse_id from public.stock_levels()")).rows.map((r) => r.warehouse_id);
   check("operaio: stock_levels solo dei suoi magazzini temporanei", gLevels.length > 0 && gLevels.every((w) => w === WH_FURGONE || w === autoWh!.id), JSON.stringify(gLevels));
   await as("andrea");
-  check("capocantiere del cantiere: vede il magazzino di cantiere e il suo affidamento",
-    (await count("select 1 from warehouses where id = $1", [siteWh])) === 1 && (await count("select 1 from stock_operations where id = $1", [affC.id])) === 1);
+  check("capocantiere del cantiere: vede il magazzino di cantiere, non l'affidamento che parte dal principale (0031)",
+    (await count("select 1 from warehouses where id = $1", [siteWh])) === 1 && (await count("select 1 from stock_operations where id = $1", [affC.id])) === 0);
 
   // Rientro e chiusura
   await as("admin");
@@ -866,7 +868,9 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
     check(`${who}: funzioni dei costi rifiutate (EC_PERMESSO)`, fn.every((e) => code(e) === "EC_PERMESSO"), fn.join(" | "));
   }
   await as("luca");
-  check("capocantiere: legge gli articoli senza i costi (colonne esplicite)", (await fails("select id, sku, name, unit, min_stock from products limit 1")) === null);
+  check("capocantiere: legge gli articoli senza i costi (colonne esplicite)", (await fails("select id, sku, name, unit from products limit 1")) === null);
+  check("capocantiere: la scorta minima non si legge, né dalla tabella né con product_min_stock (0031)",
+    (await fails("select min_stock from products limit 1")) !== null && code(await fails("select * from public.product_min_stock()")) === "EC_PERMESSO");
   await as("admin");
   check("titolare: nemmeno lui legge i costi direttamente dalla tabella", (await fails("select unit_cost from products limit 1")) !== null);
   await db.exec("reset role");
@@ -3388,7 +3392,7 @@ async function impostazioniMagazzinoChecks({ db, one, as, fails }: Pick<Ctx, "db
     const api = await fails("insert into warehouse_renames (organization_id, warehouse_id, old_name, old_address, new_name, new_address) values ($1, $2, 'a', '', 'b', '')", [ORG, depA]);
     return [r.every((e) => e !== null) && api !== null, [...r, api].join(" | ")];
   });
-  await safe("storico dei nomi: leggibile dal titolare e da chi vede il magazzino; non da un'altra organizzazione", async () => {
+  await safe("storico dei nomi: leggibile dal titolare; non dal capocantiere (deposito fuori perimetro, 0031) né da un'altra organizzazione", async () => {
     await as("admin");
     const admin = await val<number>("select count(*)::int as v from warehouse_renames where warehouse_id = $1", [depA]);
     await as("luca");
@@ -3400,7 +3404,7 @@ async function impostazioniMagazzinoChecks({ db, one, as, fails }: Pick<Ctx, "db
     await asOrgC();
     const other = await val<number>("select count(*)::int as v from warehouse_renames");
     await su();
-    return [admin === 1 && luca === 1 && other === 0, `${admin} ${luca} ${other}`];
+    return [admin === 1 && luca === 0 && other === 0, `${admin} ${luca} ${other}`];
   });
   await safe("magazzino di un'altra organizzazione: rinomina e chiusura rifiutate (non trovato)", async () => {
     await asOrgC();
