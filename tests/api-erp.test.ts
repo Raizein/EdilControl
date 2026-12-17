@@ -183,7 +183,7 @@ describe("OpenAPI", () => {
   it("descrive tutti gli endpoint e nessun campo riservato", () => {
     expect(Object.keys(openApiSpec.paths).sort()).toEqual(["/articoli", "/cantieri", "/disponibilita", "/giacenze", "/magazzini", "/movimenti", "/scarichi"]);
     const txt = JSON.stringify(openApiSpec.components.schemas);
-    expect(txt).not.toMatch(/unit_cost|price|iban|budget|contract_value|supplier|hourly_cost|"client"|phone|email/);
+    expect(txt).not.toMatch(/unit_cost|price|iban|budget|contract_value|min_stock|supplier|hourly_cost|"client"|phone|email/);
     expect(openApiSpec.components.schemas.Scarico.required).toEqual(["event_id", "product_id", "quantity", "site_code", "operator_code", "occurred_at"]);
     expect(openApiSpec.components.schemas.Scarico.properties.warehouse.enum).toEqual(["auto", "furgone", "commessa"]);
     expect(JSON.stringify(openApiSpec.components.schemas.Origine)).not.toMatch(/"ip"|key_id|address/);

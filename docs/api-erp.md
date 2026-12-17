@@ -26,7 +26,7 @@ d'ambiente: non potrebbe fermare una chiamata che non passa dalla route.
 
 | Endpoint | Note |
 | --- | --- |
-| `GET /articoli?after=<id>&limit≤500` | id, sku, nome, unità, categoria, sottocategoria, scorta minima, attivo |
+| `GET /articoli?after=<id>&limit≤500` | id, sku, nome, unità, categoria, sottocategoria, attivo (la scorta minima non è esposta) |
 | `GET /magazzini` | codice, nome, tipo, attivo, cantiere (`site_code`) |
 | `GET /cantieri?after=<id>&limit≤500` | codice, `erp_code` (commessa), nome, stato, date |
 | `GET /giacenze?after_seq=<n>` | per articolo e magazzino; `cursor_seq` da riusare. `updated_since` è approssimato |

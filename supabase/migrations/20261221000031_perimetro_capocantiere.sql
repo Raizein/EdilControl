@@ -100,6 +100,33 @@ begin
 end $$;
 
 -- -----------------------------------------------------------------------------
+-- 4b. API ERP: GET /articoli non restituisce più la scorta minima, per nessuna chiave
+-- -----------------------------------------------------------------------------
+create or replace function public.api_v1_articoli(p_key text, p_after uuid default null, p_limit integer default 200)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  a     jsonb := public._api_auth(p_key, 'read', 'GET /articoli');
+  v_org uuid;
+  v_lim integer := public._api_limit_arg(p_limit, 500);
+  v_rows jsonb;
+begin
+  if not (a->>'ok')::boolean then return a->'response'; end if;
+  v_org := (a->>'org')::uuid;
+  select coalesce(jsonb_agg(r order by r->>'id'), '[]'::jsonb) into v_rows from (
+    select jsonb_build_object('id', p.id, 'sku', p.sku, 'name', p.name, 'unit', p.unit,
+             'category', coalesce(c.name, p.category), 'subcategory', sc.name,
+             'active', p.active, 'updated_at', p.updated_at) r
+      from public.products p
+      left join public.product_categories c on c.id = p.category_id
+      left join public.product_categories sc on sc.id = p.subcategory_id
+     where p.organization_id = v_org and (p_after is null or p.id > p_after)
+     order by p.id limit v_lim) x;
+  perform public._api_log(v_org, (a->>'key_id')::uuid, 'GET /articoli', 200, null, null);
+  return jsonb_build_object('status', 200, 'body', jsonb_build_object('data', v_rows,
+    'next_cursor', case when jsonb_array_length(v_rows) = v_lim then v_rows->(v_lim - 1)->>'id' end));
+end $$;
+
+-- -----------------------------------------------------------------------------
 -- 5. Privilegi e controlli
 -- -----------------------------------------------------------------------------
 revoke all on function public.return_destinations(), public.product_min_stock() from public, anon;

@@ -215,13 +215,13 @@ export async function apiErpChecks({ db, one, as, fails, check }: DdtCtx) {
       ...(txt.match(/"[a-z_]*(cost|price|prezzo|iban|budget|contract|vat|hourly|supplier|salary)[a-z_]*":/g) ?? [])];
     return [all.every((r) => r.status === 200) && hit.length === 0, hit.join(",")];
   });
-  await safe("articoli: campi attesi (sku, nome, unità, categoria, scorta minima) e paginazione con next_cursor", async () => {
+  await safe("articoli: campi attesi (sku, nome, unità, categoria; niente scorta minima) e paginazione con next_cursor", async () => {
     const p1 = await api("api_v1_articoli", [readKey, null, 3]);
     const data = p1.body.data as Record<string, unknown>[];
     const p2 = await api("api_v1_articoli", [readKey, p1.body.next_cursor, 3]);
     const keys = Object.keys(data[0]).sort().join(",");
     const d2 = p2.body.data as Record<string, unknown>[];
-    return [data.length === 3 && keys === "active,category,id,min_stock,name,sku,subcategory,unit,updated_at" && d2.length > 0
+    return [data.length === 3 && keys === "active,category,id,name,sku,subcategory,unit,updated_at" && data.every((r) => !("min_stock" in r)) && d2.length > 0
       && String(d2[0].id) > String(data[2].id), keys];
   });
   await safe("magazzini e cantieri: l'altra azienda non si vede (isolamento per chiave)", async () => {

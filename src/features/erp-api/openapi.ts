@@ -97,7 +97,7 @@ export const openApiSpec = {
       },
       Articolo: {
         type: "object",
-        properties: { id: { type: "string", format: "uuid" }, sku: { type: "string" }, name: { type: "string" }, unit: { type: "string" }, category: { type: "string" }, subcategory: { type: ["string", "null"] }, min_stock: { type: "number" }, active: { type: "boolean" }, updated_at: { type: "string", format: "date-time" } },
+        properties: { id: { type: "string", format: "uuid" }, sku: { type: "string" }, name: { type: "string" }, unit: { type: "string" }, category: { type: "string" }, subcategory: { type: ["string", "null"] }, active: { type: "boolean" }, updated_at: { type: "string", format: "date-time" } },
       },
       ArticoliPage: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Articolo" } }, next_cursor: { type: ["string", "null"] } } },
       Magazzino: {
