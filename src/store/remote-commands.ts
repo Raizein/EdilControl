@@ -34,6 +34,8 @@ import {
   moveLocation,
   setProductLocation,
   setWarehouseResponsible,
+  addWarehouseMember,
+  removeWarehouseMember,
 } from "@/features/inventory/warehouses";
 import { registerStockCount, type StockCountResult } from "@/features/inventory/temporary";
 import { registerStockOperation } from "@/features/inventory/operations";
@@ -356,6 +358,24 @@ const warehouseResponsible: CommandFor<typeof setWarehouseResponsible> = {
   async send(w, { input }) {
     await w.rpc("set_warehouse_responsible", { p_warehouse: input.id, p_employee: orNull(input.employeeId) });
     return { value: undefined };
+  },
+};
+
+const warehouseMemberAdd: CommandFor<typeof addWarehouseMember> = {
+  name: "warehouses.member_add",
+  reload: ["warehouses", "warehouse_members", "audit_logs"],
+  async send(w, { input }) {
+    const r = (await w.rpc("add_warehouse_member", { p_warehouse: input.id, p_employee: input.employeeId })) as { duplicate?: boolean } | null;
+    return { value: { duplicate: r?.duplicate === true }, duplicate: r?.duplicate === true };
+  },
+};
+
+const warehouseMemberRemove: CommandFor<typeof removeWarehouseMember> = {
+  name: "warehouses.member_remove",
+  reload: ["warehouses", "warehouse_members", "audit_logs"],
+  async send(w, { input }) {
+    const r = (await w.rpc("remove_warehouse_member", { p_warehouse: input.id, p_employee: input.employeeId })) as { duplicate?: boolean } | null;
+    return { value: { duplicate: r?.duplicate === true }, duplicate: r?.duplicate === true };
   },
 };
 
@@ -1272,6 +1292,8 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [createWarehouse, warehouseCreate],
   [closeWarehouse, warehouseClose],
   [setWarehouseResponsible, warehouseResponsible],
+  [addWarehouseMember, warehouseMemberAdd],
+  [removeWarehouseMember, warehouseMemberRemove],
   [registerStockCount, stockCount],
   [setProductLocation, productLocationSet],
   [createProductCategory, categoryCreate],

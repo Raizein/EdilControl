@@ -4286,6 +4286,62 @@ export type Database = {
           },
         ];
       };
+      warehouse_members: {
+        Row: {
+          id: string;
+          organization_id: string;
+          warehouse_id: string;
+          employee_id: string;
+          added_at: string;
+          added_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          warehouse_id: string;
+          employee_id: string;
+          added_at?: string;
+          added_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          warehouse_id?: string;
+          employee_id?: string;
+          added_at?: string;
+          added_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_members_added_by_fkey";
+            columns: ["added_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "warehouse_members_employee_id_same_org";
+            columns: ["organization_id", "employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["organization_id", "id"];
+          },
+          {
+            foreignKeyName: "warehouse_members_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "warehouse_members_warehouse_id_same_org";
+            columns: ["organization_id", "warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["organization_id", "id"];
+          },
+        ];
+      };
       warehouse_renames: {
         Row: {
           id: string;
@@ -4850,7 +4906,7 @@ export type Database = {
       };
       report_material_sources: {
         Args: { p_site: string; p_report?: string };
-        Returns: { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string; responsible_employee_id: string; responsible_name: string; product_id: string; available: number }[];
+        Returns: { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string; responsible_employee_id: string; responsible_name: string; product_id: string; available: number; is_member: boolean }[];
       };
       return_to_supplier: {
         Args: { p: Json };

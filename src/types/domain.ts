@@ -423,6 +423,11 @@ export interface Warehouse {
   siteId: ID | null;
   /** Mezzo collegato in Mezzi e attrezzature (categoria veicoli), facoltativo. */
   equipmentId: ID | null;
+  /**
+   * Membri (0030, solo furgoni e squadre): persone che ci lavorano oltre al responsabile. Possono scaricare il
+   * materiale e vedere il magazzino. Assente = nessun membro.
+   */
+  memberEmployeeIds?: ID[];
 }
 
 /**

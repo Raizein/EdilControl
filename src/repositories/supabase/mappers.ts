@@ -87,6 +87,7 @@ export const READ_TABLES = [
   "equipment_assignment_log",
   "warehouses",
   "warehouse_renames",
+  "warehouse_members",
   "warehouse_locations",
   "suppliers",
   "product_categories",
@@ -143,6 +144,7 @@ export const COLUMNS: Record<ReadTable, string> = {
   warehouses:
     "id, name, code, address, is_main, kind, active, closed_at, created_at, responsible_employee_id, plate, site_id, equipment_id",
   warehouse_renames: "id, warehouse_id, old_name, old_address, new_name, new_address, changed_at",
+  warehouse_members: "warehouse_id, employee_id",
   warehouse_locations: "id, warehouse_id, parent_id, name, active, created_at, deactivated_with",
   // payment_terms e iban: non leggibili dalla tabella (0024), il titolare li legge con supplier_private().
   suppliers: "id, code, name, contact_name, phone, email, address, city, vat_number, categories, notes, active, created_at, updated_at",
@@ -422,6 +424,12 @@ export function toRows(db: DemoDatabase): SeedRows {
 // ---------------------------------------------------------------------------
 // Righe → dominio (lettura)
 // ---------------------------------------------------------------------------
+
+/** Membri di un furgone o di una squadra (0030): il campo si omette se non ce ne sono. */
+function membersOf(rows: readonly { warehouse_id: string; employee_id: string }[], warehouseId: string): { memberEmployeeIds?: string[] } {
+  const ids = rows.filter((r) => r.warehouse_id === warehouseId).map((r) => r.employee_id).sort();
+  return ids.length ? { memberEmployeeIds: ids } : {};
+}
 
 /** Righe lette dal database, una collezione per tabella (le tabelle non visibili arrivano vuote). */
 export type ReadRows = { [T in ReadTable]: ReadRow<T>[] };
@@ -758,6 +766,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
     warehouses: rows.warehouses.map((w) => ({
       id: w.id, name: w.name, code: w.code, address: w.address, isMain: w.is_main, kind: w.kind as DemoDatabase["warehouses"][number]["kind"], active: w.active,
       closedAt: w.closed_at, createdAt: w.created_at, responsibleEmployeeId: w.responsible_employee_id, plate: w.plate, siteId: w.site_id, equipmentId: w.equipment_id,
+      ...membersOf(rows.warehouse_members ?? [], w.id),
     })),
     warehouseRenames: (rows.warehouse_renames ?? []).map((r) => ({
       id: r.id, warehouseId: r.warehouse_id, oldName: r.old_name, oldAddress: r.old_address, newName: r.new_name, newAddress: r.new_address, changedAt: r.changed_at,

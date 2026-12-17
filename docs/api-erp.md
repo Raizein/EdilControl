@@ -50,7 +50,8 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
 
 - `site_code` = codice commessa ERP nella scheda del cantiere; `operator_code` = codice operatore ERP nella scheda della persona.
 - Provenienze ammesse (le stesse di `GET /disponibilita`, regola dei rapportini dell'operaio):
-  - `furgone`: furgone o squadra di cui l'operatore è **responsabile**;
+  - `furgone`: furgone o squadra di cui l'operatore è **responsabile** o **membro** (0030: i membri li indica il
+    titolare, o il capocantiere per i furgoni e le squadre dei suoi cantieri);
   - `commessa`: magazzino del cantiere, se l'operatore è assegnato al cantiere o ne è capocantiere
     (il server non crea magazzini: se il cantiere non ne ha uno, lo scarico è rifiutato);
   - `auto` (predefinito se `warehouse` manca): prima furgone/squadra, poi cantiere; a parità la giacenza
@@ -90,8 +91,12 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
   (`api_auth_failures`), al massimo 5 righe di registro al minuto; oltre 600 tentativi al minuto → 429.
 - Registro (`api_call_log`): endpoint, stato, codice errore, `event_id`, durata. Nessun corpo, header, chiave o IP. Conservato 90 giorni.
 
+Se non c'è nessuna provenienza, il messaggio dice che l'articolo «non è affidato a OP-001 …, né a un furgone o una
+squadra di cui fa parte, né disponibile nel magazzino del cantiere …» (0030).
+
 ## Rollback
 
+`docs/rollback/0030_membri_furgoni_squadre.sql` (si rifiuta se esiste almeno un membro; da eseguire prima della 0029),
 `docs/rollback/0029_api_erp_disponibilita.sql` (si rifiuta se esistono scarichi `furgone`/`auto` o operazioni con origine ERP; da eseguire prima della 0028/0027),
 `docs/rollback/0028_guardia_lock_movimenti.sql` (solo trigger, indipendente) e `docs/rollback/0027_api_erp.sql`
 (si rifiuta se esistono chiavi, scarichi ERP o codici ERP).

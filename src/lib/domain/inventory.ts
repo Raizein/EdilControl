@@ -641,13 +641,14 @@ export interface MovementScope {
 }
 
 /**
- * Un utente può usare un magazzino temporaneo se ne è il responsabile oppure se il magazzino serve un cantiere
+ * Un utente può usare un magazzino temporaneo se ne è il responsabile o un membro (0030) oppure se il magazzino serve un cantiere
  * che l'utente vede (capocantiere: i suoi cantieri; operaio: il suo cantiere). Il titolare li usa tutti.
  * Stessa regola di `can_access_warehouse` (SQL).
  */
 export function canUseTemporaryWarehouse(db: DemoDatabase, user: DemoUser, w: Warehouse): boolean {
   if (user.role === "admin") return true;
   if (user.employeeId && w.responsibleEmployeeId === user.employeeId) return true;
+  if (user.employeeId && (w.memberEmployeeIds ?? []).includes(user.employeeId)) return true;
   if (!w.siteId) return false;
   const visible = visibleSiteIds(db, user);
   return visible === null || visible.has(w.siteId);

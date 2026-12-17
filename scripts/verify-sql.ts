@@ -25,6 +25,7 @@ import {
 import { ddtChecks } from "./lib/verify-ddt";
 import { ddtOperazioniChecks } from "./lib/verify-ddt-operazioni";
 import { apiErpChecks, movementWritersCoverage } from "./lib/verify-api-erp";
+import { membriChecks } from "./lib/verify-membri";
 import { canConsumeFrom, type ConsumeContext } from "../src/lib/domain/allowed-sources";
 import type { AppRole } from "../src/types/domain";
 
@@ -126,7 +127,7 @@ async function main() {
   }
 
   if (only) {
-    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); }, apiErp: (c) => apiErpChecks({ ...c, check }) };
+    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); }, apiErp: (c) => apiErpChecks({ ...c, check }), membri: (c) => membriChecks({ ...c, check }) };
     if (!sections[only]) throw new Error(`EDIL_VERIFY_ONLY: sezione sconosciuta ${only}`);
     await sections[only]({ db, one, as, fails });
     await db.exec("reset role");
@@ -290,6 +291,7 @@ async function main() {
   await ddtChecks({ db, one, as, fails, check });
   await ddtOperazioniChecks({ db, one, as, fails, check });
   await apiErpChecks({ db, one, as, fails, check });
+  await membriChecks({ db, one, as, fails, check });
   await movementWritersCoverage({ db, check });
 
   await db.exec("reset role");
@@ -782,9 +784,8 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
   // Visibilità
   console.log("\nVisibilità di magazzini, movimenti e giacenze");
   await as("luca");
-  check("capocantiere: non vede il magazzino di un cantiere non suo né il furgone di un altro",
-    (await count("select 1 from warehouses where id in ($1, $2)", [siteWh, WH_FURGONE])) === 0
-      && (await count("select 1 from warehouses where id = $1", [WH_CENTRAL])) === 1);
+  check("capocantiere: non vede il magazzino di un cantiere non suo, il furgone di un altro né il principale (0030)",
+    (await count("select 1 from warehouses where id in ($1, $2, $3)", [siteWh, WH_FURGONE, WH_CENTRAL])) === 0);
   check("capocantiere: non vede movimenti e operazioni verso magazzini fuori dal suo perimetro",
     (await count("select 1 from stock_movements where to_warehouse_id in ($1, $2) or from_warehouse_id in ($1, $2)", [siteWh, WH_FURGONE])) === 0
       && (await count("select 1 from stock_operations where id in ($1, $2)", [affC.id, aff.id])) === 0);
