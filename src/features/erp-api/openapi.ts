@@ -45,6 +45,17 @@ export const openApiSpec = {
         responses: { "200": { description: "Giacenze", content: { "application/json": { schema: { $ref: "#/components/schemas/GiacenzePage" } } } }, ...readErrors },
       },
     },
+    "/disponibilita": {
+      get: {
+        summary: "Materiale che un operatore può usare in un cantiere",
+        description: "Solo giacenze > 0, con provenienza: furgone o squadra di cui l'operatore è responsabile, magazzino del cantiere se è assegnato al cantiere o ne è capocantiere (stessa regola dei rapportini). Sono le sole provenienze accettate da POST /scarichi.",
+        parameters: [
+          { name: "site_code", in: "query", required: true, schema: { type: "string" } },
+          { name: "operator_code", in: "query", required: true, schema: { type: "string" } },
+        ],
+        responses: { "200": { description: "Disponibilità", content: { "application/json": { schema: { $ref: "#/components/schemas/Disponibilita" } } } }, "404": error("non_trovato (site_code, operator_code)"), ...readErrors },
+      },
+    },
     "/movimenti": {
       get: {
         summary: "Movimenti dopo un cursore",
@@ -59,7 +70,7 @@ export const openApiSpec = {
     "/scarichi": {
       post: {
         summary: "Scarico di un lavoro (idempotente per event_id)",
-        description: "Stesso `event_id` e stessi dati → stesso risultato (200), nessun doppio scarico. Stesso `event_id` con dati diversi → 409. `commessa`: dal magazzino del cantiere; `centrale`: affidamento dal magazzino principale al cantiere e consumo.",
+        description: "Stesso `event_id` e stessi dati → stesso risultato (200), nessun doppio scarico. Stesso `event_id` con dati diversi → 409. `furgone`: dal furgone o dalla squadra di cui l'operatore è responsabile; `commessa`: dal magazzino del cantiere (operatore assegnato o capocantiere); `auto` (predefinito): prima furgone/squadra, poi cantiere. `centrale` non è più accettato (422); un evento `centrale` già registrato si ripete con lo stesso risultato. Giacenza insufficiente → 422 con articolo, `available` e `sources` (dove si trova per l'operatore).",
         requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Scarico" } } } },
         responses: {
           "201": { description: "Registrato", content: { "application/json": { schema: { $ref: "#/components/schemas/EsitoScarico" } } } },
@@ -70,7 +81,7 @@ export const openApiSpec = {
           "409": error("event_id_in_conflitto"),
           "413": error("corpo_troppo_grande"),
           "415": error("tipo_non_supportato"),
-          "422": error("dati_non_validi | stato_non_valido | giacenza_insufficiente (con available)"),
+          "422": error("dati_non_validi | stato_non_valido | giacenza_insufficiente (con available e sources)"),
           "429": error("limite_superato"),
           "503": error("servizio_non_disponibile"),
         },
@@ -82,7 +93,7 @@ export const openApiSpec = {
     schemas: {
       Error: {
         type: "object",
-        properties: { error: { type: "object", required: ["code", "message"], properties: { code: { type: "string" }, message: { type: "string" }, available: { type: "number" }, retry_after: { type: "integer" } } } },
+        properties: { error: { type: "object", required: ["code", "message"], properties: { code: { type: "string" }, message: { type: "string" }, available: { type: "number" }, sources: { type: "array", items: { $ref: "#/components/schemas/Fonte" } }, retry_after: { type: "integer" } } } },
       },
       Articolo: {
         type: "object",
@@ -115,17 +126,36 @@ export const openApiSpec = {
           occurred_at: { type: "string", format: "date-time" }, client_recorded_at: { type: ["string", "null"] }, event_id: { type: ["string", "null"] },
         },
       },
+      Fonte: {
+        type: "object",
+        properties: { warehouse_id: { type: "string" }, warehouse_name: { type: "string" }, kind: { type: "string", enum: ["furgone", "squadra", "cantiere"] }, plate: { type: ["string", "null"] }, available: { type: "number" } },
+      },
+      Disponibilita: {
+        type: "object",
+        properties: {
+          site_code: { type: "string" }, operator_code: { type: "string" }, as_of: { type: "string", format: "date-time" },
+          data: { type: "array", items: { type: "object", properties: { product_id: { type: "string" }, sku: { type: "string" }, name: { type: "string" }, unit: { type: "string" }, quantity: { type: "number" }, source: { $ref: "#/components/schemas/Fonte" } } } },
+        },
+      },
+      Origine: {
+        type: "object",
+        description: "Salvata sull'operazione di magazzino (immutabile); nessun indirizzo IP.",
+        properties: {
+          source: { type: "string", enum: ["erp"] }, key_name: { type: ["string", "null"] }, event_id: { type: "string" }, operator_code: { type: "string" },
+          operator_name: { type: ["string", "null"] }, site_code: { type: "string" }, occurred_at: { type: "string", format: "date-time" }, received_at: { type: "string", format: "date-time" },
+        },
+      },
       MovimentiPage: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Movimento" } }, next_cursor: { type: "integer" }, has_more: { type: "boolean" } } },
       Scarico: {
         type: "object",
-        required: ["event_id", "product_id", "quantity", "site_code", "operator_code", "warehouse", "occurred_at"],
+        required: ["event_id", "product_id", "quantity", "site_code", "operator_code", "occurred_at"],
         properties: {
           event_id: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,100}$", description: "Identificativo unico dell'evento nell'ERP (idempotenza per azienda)" },
           product_id: { type: "string", format: "uuid", description: "UUID dell'articolo in EdilControl (da GET /articoli)" },
           quantity: { type: "number", exclusiveMinimum: 0, description: "Al più 3 decimali; intera per le unità a pezzi" },
           site_code: { type: "string", description: "Codice commessa ERP del cantiere" },
           operator_code: { type: "string", description: "Codice operatore ERP della persona" },
-          warehouse: { type: "string", enum: ["centrale", "commessa"] },
+          warehouse: { type: "string", enum: ["auto", "furgone", "commessa"], default: "auto" },
           occurred_at: { type: "string", format: "date-time", description: "ISO 8601 con fuso; non nel futuro" },
         },
       },
@@ -133,7 +163,8 @@ export const openApiSpec = {
         type: "object",
         properties: {
           event_id: { type: "string" }, duplicate: { type: "boolean" }, operation_id: { type: "string" }, number: { type: "string" },
-          affidamento_id: { type: ["string", "null"] },
+          affidamento_id: { type: ["string", "null"] }, warehouse: { type: "string" }, warehouse_id: { type: "string" },
+          origin: { $ref: "#/components/schemas/Origine" },
           movements: { type: "array", items: { type: "object", properties: { id: { type: "string" }, seq: { type: "integer" }, type: { type: "string" }, quantity: { type: "number" } } } },
         },
       },

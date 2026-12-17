@@ -16,7 +16,7 @@ const SITE_VILLA = "de000000-0003-4000-8000-000000000001";
 const WH_CENTRAL = "de000000-0005-4000-8000-000000000001";
 const EMP_GIUSEPPE = "de000000-0002-4000-8000-000000000003";
 
-type Resp = { status: number; body: Record<string, unknown> & { error?: { code: string; message: string; available?: number } } };
+type Resp = { status: number; body: Record<string, unknown> & { error?: { code: string; message: string; available?: number; sources?: unknown[] } } };
 
 /** Chiave nel formato dell'app: ec_<prefisso 8>_<segreto 32 byte base64url>. */
 export function newApiKey(): string {
@@ -303,21 +303,156 @@ export async function apiErpChecks({ db, one, as, fails, check }: DdtCtx) {
       && (await n("select coalesce(sum(value), 0)::int n from document_counters where organization_id = $1", [ORG])) === cnt0;
     return [ok, JSON.stringify(r)];
   });
-  await safe("centrale: 201, affidamento dal principale al cantiere + consumo; principale -1, cantiere invariato", async () => {
-    const c0 = await stock(WH_CENTRAL, productCem);
-    const v0 = await stock(villaWh, productCem);
-    const r = await scarico(writeKey, base({ quantity: 1, warehouse: "centrale" }));
-    const c1 = await stock(WH_CENTRAL, productCem);
-    const v1 = await stock(villaWh, productCem);
-    const mv = r.body.movements as { type: string }[];
-    return [r.status === 201 && c0 - c1 === 1 && v0 === v1 && mv.length === 2 && mv.map((m) => m.type).join(",") === "affidamento,scarico_cantiere"
-      && typeof r.body.affidamento_id === "string", `${JSON.stringify(r).slice(0, 200)} ${c0}→${c1} ${v0}→${v1}`];
+  // --- 0029: provenienze dell'operatore, «centrale», origine ERP --------------------------------
+  console.log("\nAPI ERP: disponibilità, furgone, origine (0029)");
+  // Squadra dedicata (dati finti): altre sezioni di db:verify chiudono FUR-01; «furgone» comprende le squadre.
+  await su();
+  const WH_FURGONE = (await one<{ id: string }>(
+    `insert into warehouses (organization_id, name, code, kind, active, responsible_employee_id, plate)
+     values ($1, 'Squadra ERP prova', 'SQ-ERP-T', 'squadra', true, $2, null) returning id::text id`, [ORG, EMP_GIUSEPPE]))!.id;
+  await adminCall("register_stock_operation", { kind: "affidamento", from_warehouse_id: WH_CENTRAL, to_warehouse_id: WH_FURGONE,
+    lines: [{ product_id: productCem, quantity: 5 }] });
+  type Src = { warehouse_id: string; warehouse_name: string; kind: string; plate: string | null };
+  type Row = { product_id: string; sku: string; name: string; unit: string; quantity: number; source: Src };
+  const opRow = async (id: unknown) => {
+    await su();
+    return (await one<{ origin: string; erp: Record<string, string> | null; from_warehouse_id: string; plate_snapshot: string | null }>(
+      "select origin, erp, from_warehouse_id::text, plate_snapshot from stock_operations where id = $1", [id]))!;
+  };
+  await safe("disponibilita: solo giacenze > 0 nel furgone dell'operatore e nel magazzino del cantiere, quantità uguali al registro", async () => {
+    const r = await api("api_v1_disponibilita", [readKey, "comm-villa", "op-001"]);
+    const d = r.body.data as Row[];
+    await su();
+    const allowed = new Set((await db.query<{ id: string }>(
+      `select w.id::text id from warehouses w where w.organization_id = $1 and w.active
+          and ((w.kind = 'cantiere' and w.site_id = $2) or (w.kind in ('furgone', 'squadra') and w.responsible_employee_id = $3))`,
+      [ORG, SITE_VILLA, EMP_GIUSEPPE])).rows.map((x) => x.id));
+    let same = true;
+    for (const x of d) if (Number(x.quantity) !== (await stock(x.source.warehouse_id, x.product_id))) same = false;
+    const cem = d.filter((x) => x.product_id === productCem).map((x) => x.source.warehouse_id).sort();
+    return [r.status === 200 && d.length > 0 && d.every((x) => Number(x.quantity) > 0 && allowed.has(x.source.warehouse_id)) && same
+      && cem.join() === [WH_FURGONE, villaWh].sort().join() && r.body.site_code === "COMM-VILLA" && r.body.operator_code === "OP-001",
+      JSON.stringify(r.body).slice(0, 300)];
   });
-  await safe("centrale con giacenza insufficiente nel principale → 422 con disponibile del principale", async () => {
-    const c0 = await stock(WH_CENTRAL, productCem);
+  await safe("disponibilita: il furgone di un altro operatore e il cantiere a cui non è assegnato non compaiono", async () => {
+    await adminCall("set_employee_erp_code", { id: "de000000-0002-4000-8000-000000000002", erp_code: "OP-002" });
+    await adminCall("set_site_erp_code", { id: "de000000-0003-4000-8000-000000000005", erp_code: "COMM-VERDI" });
+    const other = await api("api_v1_disponibilita", [readKey, "COMM-VILLA", "OP-002"]);
+    const notAssigned = await api("api_v1_disponibilita", [readKey, "COMM-VERDI", "OP-001"]);
+    const od = other.body.data as Row[];
+    const nd = notAssigned.body.data as Row[];
+    return [other.status === 200 && !od.some((x) => x.source.warehouse_id === WH_FURGONE)
+      && notAssigned.status === 200 && nd.every((x) => x.source.kind !== "cantiere"), JSON.stringify([od.length, nd])];
+  });
+  await safe("disponibilita: nessun costo né dato personale; 401 senza chiave, 404 codici sconosciuti, 422 codici non validi", async () => {
+    const r = await api("api_v1_disponibilita", [readKey, "COMM-VILLA", "OP-001"]);
+    const txt = JSON.stringify(r.body);
+    const leak = [...["responsible_employee_id", "first_name", "last_name", "phone", "email", "reason"].filter((f) => txt.includes(`"${f}":`)),
+      ...(txt.match(/"[a-z_]*(cost|price|prezzo|iban|budget|supplier)[a-z_]*":/g) ?? [])];
+    const rs = [await api("api_v1_disponibilita", [null, "COMM-VILLA", "OP-001"]), await api("api_v1_disponibilita", [readKey, "NON-ESISTE", "OP-001"]),
+      await api("api_v1_disponibilita", [readKey, "COMM-VILLA", "NON-ESISTE"]), await api("api_v1_disponibilita", [readKey, "con spazio", "OP-001"])];
+    return [leak.length === 0 && rs.map((x) => x.status).join() === "401,404,404,422", `${leak} ${rs.map((x) => x.status)}`];
+  });
+  let furOp: Resp | null = null;
+  await safe("furgone: 201, consumo dalla squadra/furgone di cui l'operatore è responsabile", async () => {
+    const f0 = await stock(WH_FURGONE, productCem);
+    const v0 = await stock(villaWh, productCem);
+    furOp = await scarico(writeKey, base({ quantity: 1, warehouse: "furgone" }));
+    const op = await opRow(furOp.body.operation_id);
+    return [furOp.status === 201 && f0 - (await stock(WH_FURGONE, productCem)) === 1 && v0 === (await stock(villaWh, productCem))
+      && op.from_warehouse_id === WH_FURGONE && op.plate_snapshot === null && furOp.body.warehouse_id === WH_FURGONE, JSON.stringify(furOp).slice(0, 200)];
+  });
+  await safe("auto (anche senza warehouse): sceglie furgone/squadra dell'operatore prima del cantiere", async () => {
+    const f0 = await stock(WH_FURGONE, productCem);
+    const p = base({ quantity: 1 });
+    delete (p as Record<string, unknown>).warehouse;
+    const r = await scarico(writeKey, p);
+    return [r.status === 201 && r.body.warehouse === "auto" && r.body.warehouse_id === WH_FURGONE && f0 - (await stock(WH_FURGONE, productCem)) === 1,
+      JSON.stringify(r).slice(0, 200)];
+  });
+  await safe("origine ERP salvata sull'operazione e restituita nella risposta (chiave, event_id, operatore, commessa, date; nessun IP né key_id)", async () => {
+    const op = await opRow(furOp!.body.operation_id);
+    const o = furOp!.body.origin as Record<string, string>;
+    const e = op.erp!;
+    const ok = op.origin === "erp" && e.source === "erp" && e.key_name === "ERP scrittura (test)" && e.operator_code === "OP-001"
+      && e.operator_name === "Giuseppe Esposito" && e.site_code === "COMM-VILLA" && e.event_id === furOp!.body.event_id
+      && new Date(e.occurred_at).getTime() === new Date("2026-12-16T10:30:00+01:00").getTime() && !!e.received_at
+      && o.key_name === e.key_name && o.operator_name === e.operator_name && o.received_at === e.received_at && !("key_id" in o)
+      && !/"ip"|address/.test(JSON.stringify(e));
+    const rep = await scarico(writeKey, { ...base(), event_id: e.event_id, quantity: 1, warehouse: "furgone" });
+    return [ok && rep.status === 200 && JSON.stringify(rep.body.origin) === JSON.stringify(o), JSON.stringify([e, o])];
+  });
+  await safe("origine ERP immutabile: update e delete dell'operazione rifiutati anche da superuser", async () => {
+    await su();
+    const u = await fails("update stock_operations set erp = erp || '{\"operator_code\": \"X\"}'::jsonb where id = $1", [furOp!.body.operation_id]);
+    const o = await fails("update stock_operations set origin = 'app', erp = null where id = $1", [furOp!.body.operation_id]);
+    const d = await fails("delete from stock_operations where id = $1", [furOp!.body.operation_id]);
+    return [u !== null && o !== null && d !== null, `${u} | ${o} | ${d}`];
+  });
+  await safe("giacenza insufficiente in furgone/squadra → 422 con articolo, richiesti e dove si trova (squadra e cantiere); nessun movimento", async () => {
+    const f = await stock(WH_FURGONE, productCem);
+    const v = await stock(villaWh, productCem);
     const l0 = await ledger();
-    const r = await scarico(writeKey, base({ quantity: c0 + 1, warehouse: "centrale" }));
-    return [r.status === 422 && r.body.error?.available === c0 && (await ledger()) === l0, JSON.stringify(r)];
+    const r = await scarico(writeKey, base({ quantity: f + 1, warehouse: "furgone" }));
+    const err = r.body.error as { code: string; message: string; available: number; sources: { warehouse_id: string; available: number }[] };
+    const ok = r.status === 422 && err.code === "giacenza_insufficiente" && Number(err.available) === f && /Cemento/i.test(err.message)
+      && err.message.includes("Squadra ERP prova") && err.message.includes("OP-001") && err.sources.length === 2
+      && err.sources.some((x) => x.warehouse_id === villaWh && Number(x.available) === v) && (await ledger()) === l0;
+    return [ok, JSON.stringify(r)];
+  });
+  await safe("articolo non affidato all'operatore → 422 che nomina articolo e cantiere (mai un nome vuoto)", async () => {
+    await su();
+    const other = (await one<{ id: string; name: string }>(
+      `select p.id::text id, p.name from products p where p.organization_id = $1 and p.active
+          and public._stock_of(p.id, $2) <= 0 and public._stock_of(p.id, $3) <= 0 order by p.sku limit 1`, [ORG, WH_FURGONE, villaWh]))!;
+    const l0 = await ledger();
+    const r = await scarico(writeKey, base({ product_id: other.id, quantity: 1 }));
+    const err = r.body.error as { message: string; sources: unknown[] };
+    return [r.status === 422 && err.message.includes(other.name) && err.message.includes("non è affidato") && err.message.includes("Villa Rossi")
+      && err.sources.length === 0 && !/ di  /.test(err.message) && (await ledger()) === l0, JSON.stringify(r)];
+  });
+  await safe("cantiere senza magazzino: nessun magazzino creato, messaggio con il nome del cantiere (difetto «di  si usa»)", async () => {
+    const w0 = await n("select count(*)::int n from warehouses where site_id = 'de000000-0003-4000-8000-000000000005'");
+    const l0 = await ledger();
+    const r = await scarico(writeKey, base({ site_code: "COMM-VERDI", quantity: 1, warehouse: "commessa" }));
+    const msg = r.body.error?.message ?? "";
+    const w1 = await n("select count(*)::int n from warehouses where site_id = 'de000000-0003-4000-8000-000000000005'");
+    return [r.status === 422 && msg.includes("Palazzina Via Verdi") && !/ di  /.test(msg) && !/si usa solo/.test(msg) && w0 === w1 && (await ledger()) === l0,
+      `${msg} ${w0}→${w1}`];
+  });
+  await safe("warehouse «centrale» su un evento nuovo → 422 che indica commessa, furgone o auto; nessun movimento", async () => {
+    const l0 = await ledger();
+    const r = await scarico(writeKey, base({ quantity: 1, warehouse: "centrale" }));
+    const msg = r.body.error?.message ?? "";
+    return [r.status === 422 && r.body.error?.code === "dati_non_validi" && /centrale/.test(msg) && /furgone/.test(msg) && (await ledger()) === l0, msg];
+  });
+  await safe("replay di un evento «centrale» registrato prima della 0029: stesso risultato salvato, nessun ricalcolo della fonte", async () => {
+    await su();
+    // Evento storico finto: un consumo dell'app collegato a un api_scarichi «centrale» (come li scriveva la 0027).
+    const legacy = (await one<{ id: string; site_id: string; employee_id: string; product_id: string; quantity: string }>(
+      `select o.id::text id, m.site_id::text site_id, m.employee_id::text employee_id, m.product_id::text product_id, m.quantity::text quantity
+         from stock_operations o join stock_movements m on m.operation_id = o.id
+        where o.organization_id = $1 and o.origin = 'app' and m.site_id is not null
+        order by (o.kind = 'consumo') desc, o.created_at limit 1`, [ORG]))!;
+    const kid = (await one<{ id: string }>("select id::text id from api_keys where prefix = $1", [writeKey.slice(3, 11)]))!.id;
+    const evId = `ERP-STORICO-${randomUUID()}`;
+    await db.query(`insert into api_scarichi (organization_id, event_id, product_id, quantity, site_code, operator_code, warehouse, occurred_at,
+                                              site_id, employee_id, consumo_id, key_id)
+                    values ($1, $2, $3, $4, 'COMM-VILLA', 'OP-001', 'centrale', '2026-12-10T08:00:00+01:00', $5, $6, $7, $8)`,
+      [ORG, evId, legacy.product_id, legacy.quantity, legacy.site_id, EMP_GIUSEPPE, legacy.id, kid]);
+    const l0 = await ledger();
+    const sc0 = await n("select count(*)::int n from api_scarichi");
+    const body = { event_id: evId, product_id: legacy.product_id, quantity: Number(legacy.quantity), site_code: "COMM-VILLA", operator_code: "OP-001",
+      warehouse: "centrale", occurred_at: "2026-12-10T08:00:00+01:00" };
+    const r1 = await scarico(writeKey, body);
+    const r2 = await scarico(writeKey2, body);
+    const diff = await scarico(writeKey, { ...body, warehouse: "furgone" });
+    const o = r1.body.origin as Record<string, string>;
+    const ok = r1.status === 200 && r1.body.duplicate === true && r1.body.operation_id === legacy.id && r1.body.warehouse === "centrale"
+      && o.source === "erp" && o.event_id === evId && o.key_name === "ERP scrittura (test)" && o.operator_code === "OP-001"
+      && JSON.stringify(r1.body) === JSON.stringify(r2.body) && diff.status === 409
+      && (await ledger()) === l0 && (await n("select count(*)::int n from api_scarichi")) === sc0;
+    return [ok, JSON.stringify([r1, diff.status]).slice(0, 400)];
   });
   await safe("404: articolo, site_code, operator_code sconosciuti; articolo di un'altra azienda", async () => {
     const l0 = await ledger();

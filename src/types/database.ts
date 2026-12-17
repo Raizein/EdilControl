@@ -273,6 +273,7 @@ export type Database = {
           consumo_id: string;
           key_id: string | null;
           created_at: string;
+          warehouse_id: string | null;
         };
         Insert: {
           id?: string;
@@ -290,6 +291,7 @@ export type Database = {
           consumo_id: string;
           key_id?: string | null;
           created_at?: string;
+          warehouse_id?: string | null;
         };
         Update: {
           id?: string;
@@ -307,6 +309,7 @@ export type Database = {
           consumo_id?: string;
           key_id?: string | null;
           created_at?: string;
+          warehouse_id?: string | null;
         };
         Relationships: [
           {
@@ -356,6 +359,13 @@ export type Database = {
             columns: ["site_id"];
             isOneToOne: false;
             referencedRelation: "sites";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_warehouse_id_fkey";
+            columns: ["warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
             referencedColumns: ["id"];
           },
         ];
@@ -4043,6 +4053,8 @@ export type Database = {
           created_at: string;
           count_id: string | null;
           adjustment_reason: string | null;
+          origin: string;
+          erp: Json | null;
         };
         Insert: {
           id?: string;
@@ -4065,6 +4077,8 @@ export type Database = {
           created_at?: string;
           count_id?: string | null;
           adjustment_reason?: string | null;
+          origin?: string;
+          erp?: Json | null;
         };
         Update: {
           id?: string;
@@ -4087,6 +4101,8 @@ export type Database = {
           created_at?: string;
           count_id?: string | null;
           adjustment_reason?: string | null;
+          origin?: string;
+          erp?: Json | null;
         };
         Relationships: [
           {

@@ -30,6 +30,7 @@ d'ambiente: non potrebbe fermare una chiamata che non passa dalla route.
 | `GET /magazzini` | codice, nome, tipo, attivo, cantiere (`site_code`) |
 | `GET /cantieri?after=<id>&limit≤500` | codice, `erp_code` (commessa), nome, stato, date |
 | `GET /giacenze?after_seq=<n>` | per articolo e magazzino; `cursor_seq` da riusare. `updated_since` è approssimato |
+| `GET /disponibilita?site_code=…&operator_code=…` | materiale con giacenza > 0 che l'operatore può usare in quel cantiere, con quantità e provenienza (furgone/squadra o magazzino del cantiere) |
 | `GET /movimenti?after=<seq>&limit≤500` | ordinati per `seq`; ripetere con `after=next_cursor` finché `has_more` è false |
 
 Mai prezzi, costi, fornitori, IBAN, budget, committenti o dati personali (solo `operator_code`).
@@ -43,13 +44,27 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
 
 ```json
 { "event_id": "LAV-2026-000123", "product_id": "<uuid da /articoli>", "quantity": 2,
-  "site_code": "COMM-001", "operator_code": "OP-001", "warehouse": "commessa",
+  "site_code": "COMM-001", "operator_code": "OP-001", "warehouse": "auto",
   "occurred_at": "2026-12-16T10:30:00+01:00" }
 ```
 
 - `site_code` = codice commessa ERP nella scheda del cantiere; `operator_code` = codice operatore ERP nella scheda della persona.
-- `commessa`: consumo dal magazzino del cantiere (creato dal server se manca).
-  `centrale`: affidamento dal magazzino principale al cantiere e consumo da lì (dal magazzino fisso non si consuma direttamente).
+- Provenienze ammesse (le stesse di `GET /disponibilita`, regola dei rapportini dell'operaio):
+  - `furgone`: furgone o squadra di cui l'operatore è **responsabile**;
+  - `commessa`: magazzino del cantiere, se l'operatore è assegnato al cantiere o ne è capocantiere
+    (il server non crea magazzini: se il cantiere non ne ha uno, lo scarico è rifiutato);
+  - `auto` (predefinito se `warehouse` manca): prima furgone/squadra, poi cantiere; a parità la giacenza
+    maggiore. Lo scarico avviene sempre da **un solo** magazzino.
+- `centrale` **non è più accettato** (422): dal magazzino principale l'operatore non scarica; il materiale va
+  prima affidato al furgone o al cantiere. Un evento `centrale` già registrato (prima della 0029) ripetuto con gli
+  stessi dati restituisce il risultato salvato, senza ricalcolare la provenienza.
+- Giacenza insufficiente → 422 `giacenza_insufficiente` con messaggio che nomina articolo, cantiere, operatore e
+  dove si trova («disponibili per OP-001 … in: Furgone FUR-01 (2), Magazzino cantiere … (1)»), più `available`
+  (massimo in un solo magazzino ammesso) e `sources` (elenco delle provenienze con giacenza).
+- **Origine salvata sull'operazione** (`stock_operations.origin = 'erp'`, colonna `erp`, immutabile): nome della
+  chiave, `event_id`, codice e nome operatore, `site_code`, `occurred_at` dichiarata e `received_at` di ricezione.
+  Nessun indirizzo IP. La risposta la restituisce in `origin`; nell'app è nel dettaglio dell'operazione con il
+  filtro «Origine: ERP» nel registro movimenti.
 - Stesse regole dell'app: `_post_movement`, giacenza mai negativa, audit, numero `MOV-…`.
 - **Idempotenza per azienda + `event_id`** (qualunque chiave): stesso evento con gli stessi dati → **200** con lo
   stesso risultato e `duplicate: true`; con dati diversi → **409**, nulla cambia.
@@ -62,7 +77,7 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
 | 404 | `non_trovato` | articolo, `site_code`, `operator_code` |
 | 409 | `event_id_in_conflitto` | stesso `event_id`, dati diversi |
 | 413 / 415 | — | corpo oltre 4 KB / non JSON |
-| 422 | `dati_non_validi`, `stato_non_valido`, `giacenza_insufficiente` | con `available` per la giacenza |
+| 422 | `dati_non_validi`, `stato_non_valido`, `giacenza_insufficiente` | con `available` e `sources` per la giacenza |
 | 429 | `limite_superato`, `troppi_tentativi` | header `Retry-After: 60` |
 | 503 | `servizio_non_disponibile` | riprovare |
 
@@ -77,5 +92,6 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
 
 ## Rollback
 
+`docs/rollback/0029_api_erp_disponibilita.sql` (si rifiuta se esistono scarichi `furgone`/`auto` o operazioni con origine ERP; da eseguire prima della 0028/0027),
 `docs/rollback/0028_guardia_lock_movimenti.sql` (solo trigger, indipendente) e `docs/rollback/0027_api_erp.sql`
 (si rifiuta se esistono chiavi, scarichi ERP o codici ERP).

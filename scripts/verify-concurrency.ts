@@ -672,6 +672,26 @@ async function ddtOperazioniScenarios(hold: (sql: string, ms?: number) => string
   check("dopo i commit: scarico prima del carico in seq, nessun buco dal cursore",
     seqs.length === 2 && seqs[0].type === "scarico_cantiere" && seqs[1].type !== "scarico_cantiere" && seqs[0].seq < seqs[1].seq, after28);
 
+  console.log("\n28b. API ERP (0029): 6 scarichi «auto» paralleli da 2 sul furgone dell'operatore con giacenza 4");
+  const WH_FUR = "de000000-0005-4000-8000-000000000003";
+  // Articolo che l'operatore non ha in nessuna provenienza (le prove precedenti lasciano squadre con giacenza),
+  // con almeno 4 nel magazzino centrale: lo si affida solo al furgone.
+  const prod28 = await ok(`select p.id from products p where p.organization_id = '${ORG}' and p.active and p.unit <> 'kg'
+      and not exists (select 1 from public._api_operator_sources('${ORG}', '${site}', '${EMP_GIUSEPPE}', p.id))
+      and public._stock_of(p.id, '${WH_CENTRAL}') >= 4 order by p.sku limit 1;`);
+  const stockFur = async () => Number(await ok(`select public._stock_of('${prod28}', '${WH_FUR}');`));
+  await ok(`select public.register_stock_operation(${q(JSON.stringify({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL,
+    to_warehouse_id: WH_FUR, lines: [{ product_id: prod28, quantity: 4 }] }))}::jsonb);`, "admin");
+  const auto = (event: string, qty: number) => `set role anon;\nselect public.api_v1_scarichi(${q(key)}, ${q(JSON.stringify({ event_id: event, product_id: prod28, quantity: qty,
+    site_code: "CONC-SITE", operator_code: "CONC-OP", occurred_at: "2026-12-16T10:00:00+01:00" }))}::jsonb)->>'status';`;
+  const runs28b = await Promise.all(Array.from({ length: 6 }, (_, i) => psql(auto(`CONC-${randomUUID()}`, 2), null, i * 10)));
+  const st28b = runs28b.map((r) => r.out);
+  const erpOps = Number(await ok(`select count(*) from stock_operations o join stock_movements m on m.operation_id = o.id
+      where o.origin = 'erp' and m.product_id = '${prod28}' and m.from_warehouse_id = '${WH_FUR}' and o.erp->>'operator_code' = 'CONC-OP';`));
+  check("esattamente 2 registrati dal furgone, 4 rifiutati con 422, furgone a 0 e mai negativo, origine ERP sulle operazioni",
+    prod28 !== "" && st28b.filter((x) => x === "201").length === 2 && st28b.filter((x) => x === "422").length === 4 && (await stockFur()) === 0
+      && erpOps === 2 && (await negatives()) === 0, `${st28b.join(",")} · furgone ${await stockFur()} · operazioni ERP ${erpOps}`);
+
   console.log("\n29. Guardia 0028 su PostgreSQL 16");
   const direct = await psql(`insert into stock_movements (organization_id, product_id, quantity, type, to_warehouse_id, source_type, operation_key)
     values ('${ORG}', '${prod}', 1, 'carico_iniziale', '${WH_CENTRAL}', 'manuale', 'guardia-pg16-${randomUUID()}');`);

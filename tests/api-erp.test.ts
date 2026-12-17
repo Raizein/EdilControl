@@ -6,6 +6,7 @@ import {
   bearerKey,
   defaultDeps,
   handleArticoli,
+  handleDisponibilita,
   handleGiacenze,
   handleMagazzini,
   handleMovimenti,
@@ -15,6 +16,7 @@ import {
 } from "@/features/erp-api/server";
 import { openApiSpec } from "@/features/erp-api/openapi";
 import { isErpApiPath, isPublicPath } from "@/lib/auth/paths";
+import { operationOriginFromRow } from "@/repositories/supabase/mappers";
 
 /**
  * API per l'ERP (0027) — route handler con un database finto.
@@ -179,9 +181,47 @@ describe("sicurezza del codice", () => {
 
 describe("OpenAPI", () => {
   it("descrive tutti gli endpoint e nessun campo riservato", () => {
-    expect(Object.keys(openApiSpec.paths).sort()).toEqual(["/articoli", "/cantieri", "/giacenze", "/magazzini", "/movimenti", "/scarichi"]);
+    expect(Object.keys(openApiSpec.paths).sort()).toEqual(["/articoli", "/cantieri", "/disponibilita", "/giacenze", "/magazzini", "/movimenti", "/scarichi"]);
     const txt = JSON.stringify(openApiSpec.components.schemas);
     expect(txt).not.toMatch(/unit_cost|price|iban|budget|contract_value|supplier|hourly_cost|"client"|phone|email/);
-    expect(openApiSpec.components.schemas.Scarico.required).toEqual(["event_id", "product_id", "quantity", "site_code", "operator_code", "warehouse", "occurred_at"]);
+    expect(openApiSpec.components.schemas.Scarico.required).toEqual(["event_id", "product_id", "quantity", "site_code", "operator_code", "occurred_at"]);
+    expect(openApiSpec.components.schemas.Scarico.properties.warehouse.enum).toEqual(["auto", "furgone", "commessa"]);
+    expect(JSON.stringify(openApiSpec.components.schemas.Origine)).not.toMatch(/"ip"|key_id|address/);
+  });
+});
+
+describe("GET /disponibilita (0029)", () => {
+  it("site_code e operator_code obbligatori e validati prima del database; inoltrati normalizzati con la chiave", async () => {
+    const { deps, calls } = fakeDeps();
+    const r = await handleDisponibilita(get("/disponibilita?site_code=comm-1&operator_code=%20op-1%20"), deps);
+    expect(r.status).toBe(200);
+    expect(calls).toEqual([{ fn: "api_v1_disponibilita", args: { p_key: KEY, p_site_code: "COMM-1", p_operator_code: "OP-1" } }]);
+    for (const q of ["", "?site_code=C1", "?operator_code=O1", "?site_code=con%20spazio&operator_code=O1", `?site_code=${"A".repeat(31)}&operator_code=O1`]) {
+      const { deps: d, calls: c } = fakeDeps();
+      const res = await handleDisponibilita(get(`/disponibilita${q}`), d);
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.code).toBe("parametro_non_valido");
+      expect(c).toHaveLength(0);
+    }
+  });
+  it("401 e 404 del database passano invariati, con no-store", async () => {
+    for (const [status, code] of [[401, "chiave_non_valida"], [404, "non_trovato"]] as const) {
+      const { deps } = fakeDeps({ status, body: { error: { code, message: "m" } } });
+      const r = await handleDisponibilita(get("/disponibilita?site_code=C1&operator_code=O1"), deps);
+      expect(r.status).toBe(status);
+      expect(r.headers.get("cache-control")).toContain("no-store");
+    }
+  });
+});
+
+describe("origine ERP dell'operazione (0029)", () => {
+  it("mappa i dati salvati; senza origine o con dati non validi è «app»", () => {
+    const erp = { source: "erp", key_id: "k", key_name: "ERP aziendale", event_id: "LAV-1", operator_code: "OP-1", operator_name: "Mario Prova",
+      site_code: "COMM-1", occurred_at: "2026-12-16T09:30:00+00:00", received_at: "2026-12-16T09:31:00+00:00" };
+    expect(operationOriginFromRow({ origin: "erp", erp })).toEqual({ origin: "erp", erp: { keyName: "ERP aziendale", eventId: "LAV-1", operatorCode: "OP-1",
+      operatorName: "Mario Prova", siteCode: "COMM-1", occurredAt: erp.occurred_at, receivedAt: erp.received_at } });
+    expect(operationOriginFromRow({ origin: "app", erp: null })).toEqual({ origin: "app", erp: null });
+    expect(operationOriginFromRow({})).toEqual({ origin: "app", erp: null });
+    expect(operationOriginFromRow({ origin: "erp", erp: "x" })).toEqual({ origin: "app", erp: null });
   });
 });

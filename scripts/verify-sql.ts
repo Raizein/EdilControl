@@ -567,10 +567,11 @@ const WH_FURGONE = "de000000-0005-4000-8000-000000000003";
 const EMP_ANDREA = "de000000-0002-4000-8000-000000000002";
 const EMP_GIUSEPPE = "de000000-0002-4000-8000-000000000003";
 /** Funzioni di `public` eseguibili da anon ammesse (oggi nessuna). */
-// 0027: le sole funzioni per anon sono le api_v1_* (la chiave API si verifica dentro ciascuna).
+// 0027/0029: le sole funzioni per anon sono le api_v1_* (la chiave API si verifica dentro ciascuna).
 const ANON_FUNCTION_WHITELIST: string[] = [
   "api_v1_articoli(text,uuid,integer)", "api_v1_cantieri(text,uuid,integer)", "api_v1_giacenze(text,timestamp with time zone,bigint)",
   "api_v1_magazzini(text)", "api_v1_movimenti(text,bigint,integer)", "api_v1_scarichi(text,jsonb)",
+  "api_v1_disponibilita(text,text,text)",
 ];
 
 async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey }: LedgerCtx) {

@@ -39,6 +39,7 @@ import type {
   StockCount,
   StockLevel,
   StockMovement,
+  StockOperation,
   WorkEntry,
   WorkEntryReview,
   WorkEntryReviewAction,
@@ -149,7 +150,7 @@ export const COLUMNS: Record<ReadTable, string> = {
   products: "id, sku, name, category, category_id, subcategory_id, description, unit, min_stock, supplier_id, location, active, created_at, updated_at",
   product_locations: "id, product_id, warehouse_id, location_id",
   stock_operations:
-    "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at, count_id, adjustment_reason",
+    "id, number, kind, from_warehouse_id, to_warehouse_id, site_id, supplier_id, employee_id, plate_snapshot, note, reason, document_ref, user_id, operation_key, occurred_at, created_at, count_id, adjustment_reason, origin, erp",
   stock_counts: "id, number, warehouse_id, employee_id, user_id, count_key, lines, occurred_at, created_at",
   stock_movements:
     "id, seq, product_id, quantity, type, occurred_at, user_id, from_warehouse_id, to_warehouse_id, site_id, supplier_id, reason, document_ref, source_type, source_id, operation_key, operation_id, employee_id, created_at",
@@ -771,6 +772,7 @@ export function fromRows(rows: ReadRows, ctx: FromRowsContext): DemoDatabase {
       siteId: o.site_id, supplierId: o.supplier_id, employeeId: o.employee_id, plateSnapshot: o.plate_snapshot, note: o.note, reason: o.reason, documentRef: o.document_ref,
       userId: ref(o.user_id), operationKey: o.operation_key, occurredAt: o.occurred_at, createdAt: o.created_at,
       countId: o.count_id ?? null, adjustmentReason: (o.adjustment_reason ?? null) as DemoDatabase["stockOperations"][number]["adjustmentReason"],
+      ...operationOriginFromRow(o),
     })),
     stockCounts: rows.stock_counts.map(stockCountFromRow),
     materialRequests,
@@ -858,4 +860,19 @@ export function workEntriesFromRows(entries: WorkEntryRow[], events: WorkEventRo
       reportId: w.report_id, reviews, operationKey: "", eventSeq: w.event_seq, createdAt: w.created_at, updatedAt: w.updated_at,
     };
   });
+}
+
+/** Origine dell'operazione (0029): «erp» con i dati salvati dall'API, altrimenti app. */
+export function operationOriginFromRow(o: Row): Pick<StockOperation, "origin" | "erp"> {
+  const e = o.erp as Record<string, unknown> | null | undefined;
+  if (o.origin !== "erp" || !e || typeof e !== "object") return { origin: "app", erp: null };
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return {
+    origin: "erp",
+    erp: {
+      keyName: typeof e.key_name === "string" ? e.key_name : null, eventId: str(e.event_id), operatorCode: str(e.operator_code),
+      operatorName: typeof e.operator_name === "string" ? e.operator_name : null, siteCode: str(e.site_code),
+      occurredAt: str(e.occurred_at), receivedAt: str(e.received_at),
+    },
+  };
 }

@@ -109,6 +109,14 @@ export function isoParam(url: URL, name: string): Param {
   return ISO.test(v) && !Number.isNaN(Date.parse(v)) ? { ok: true, value: v } : bad(name, "data ISO 8601 attesa (es. 2026-12-16T10:30:00Z)");
 }
 
+const CODE = /^[A-Za-z0-9._-]{1,30}$/;
+/** Codice ERP obbligatorio (site_code, operator_code): stesso formato verificato dal database. */
+export function codeParam(url: URL, name: string): Param {
+  const v = (url.searchParams.get(name) ?? "").trim();
+  if (v === "") return bad(name, "obbligatorio");
+  return CODE.test(v) ? { ok: true, value: v.toUpperCase() } : bad(name, "1-30 caratteri tra lettere, cifre, punto, trattino e trattino basso");
+}
+
 type Handler = (request: Request, deps?: ErpApiDeps) => Promise<Response>;
 
 /** GET con parametri di query validati prima di toccare il database. */
@@ -129,6 +137,7 @@ export const handleArticoli = getHandler("api_v1_articoli", (u) => ({ p_after: u
 export const handleMagazzini = getHandler("api_v1_magazzini", () => ({}));
 export const handleCantieri = getHandler("api_v1_cantieri", (u) => ({ p_after: uuidParam(u, "after"), p_limit: intParam(u, "limit", 1, 500) }));
 export const handleGiacenze = getHandler("api_v1_giacenze", (u) => ({ p_updated_since: isoParam(u, "updated_since"), p_after_seq: intParam(u, "after_seq", 0, Number.MAX_SAFE_INTEGER) }));
+export const handleDisponibilita = getHandler("api_v1_disponibilita", (u) => ({ p_site_code: codeParam(u, "site_code"), p_operator_code: codeParam(u, "operator_code") }));
 export const handleMovimenti = getHandler("api_v1_movimenti", (u) => ({ p_after: intParam(u, "after", 0, Number.MAX_SAFE_INTEGER), p_limit: intParam(u, "limit", 1, 500) }));
 
 /** POST /scarichi: JSON, al più MAX_BODY_BYTES; il contenuto lo valida il database. */
