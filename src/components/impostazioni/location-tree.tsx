@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { MoreActions } from "@/components/shared/more-actions";
 import { Mono } from "@/components/shared/misc";
 import { NameDialog } from "@/components/impostazioni/name-dialog";
+import { ChevronToggle, TreeControls, useTreeOpen } from "@/components/impostazioni/tree-collapse";
 import {
   LOCATION_SEPARATOR,
   MAX_LOCATION_DEPTH,
@@ -54,16 +55,27 @@ export function LocationTree({ warehouse, offline }: { warehouse: Warehouse; off
   const db = useDb();
   const { runAsync } = useActions();
   const tree = useMemo(() => locationTree(db, warehouse.id), [db, warehouse.id]);
+  const expandableIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (n: LocationTreeNode) => {
+      if (n.children.length > 0) ids.push(n.location.id);
+      n.children.forEach(walk);
+    };
+    tree.forEach(walk);
+    return ids;
+  }, [tree]);
+  const openState = useTreeOpen(expandableIds);
 
   return (
     <>
+      {tree.length > 0 && <TreeControls onOpenAll={openState.openAll} onCloseAll={openState.closeAll} />}
       {tree.length === 0 ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna ubicazione in {warehouse.name}.</p>
       ) : (
         <ul className="divide-y">
           {tree.map((n) => (
             <li key={n.location.id} className="px-4 py-3">
-              <Branch node={n} parent={null} warehouse={warehouse} offline={offline} />
+              <Branch node={n} parent={null} warehouse={warehouse} offline={offline} openState={openState} />
             </li>
           ))}
         </ul>
@@ -84,15 +96,18 @@ export function LocationTree({ warehouse, offline }: { warehouse: Warehouse; off
   );
 }
 
-function Branch({ node, parent, warehouse, offline }: { node: LocationTreeNode; parent: WarehouseLocation | null; warehouse: Warehouse; offline: boolean }) {
+type OpenState = ReturnType<typeof useTreeOpen>;
+
+function Branch({ node, parent, warehouse, offline, openState }: { node: LocationTreeNode; parent: WarehouseLocation | null; warehouse: Warehouse; offline: boolean; openState: OpenState }) {
+  const open = openState.isOpen(node.location.id);
   return (
     <div className="min-w-0">
-      <NodeRow node={node} parent={parent} warehouse={warehouse} offline={offline} />
-      {node.children.length > 0 && (
+      <NodeRow node={node} parent={parent} warehouse={warehouse} offline={offline} open={open} onToggle={() => openState.toggle(node.location.id)} />
+      {node.children.length > 0 && open && (
         <ul className="mt-2 min-w-0 space-y-2 border-l-2 pl-2.5 sm:pl-3">
           {node.children.map((c) => (
             <li key={c.location.id} className="min-w-0">
-              <Branch node={c} parent={node.location} warehouse={warehouse} offline={offline} />
+              <Branch node={c} parent={node.location} warehouse={warehouse} offline={offline} openState={openState} />
             </li>
           ))}
         </ul>
@@ -101,7 +116,7 @@ function Branch({ node, parent, warehouse, offline }: { node: LocationTreeNode; 
   );
 }
 
-function NodeRow({ node, parent, warehouse, offline }: { node: LocationTreeNode; parent: WarehouseLocation | null; warehouse: Warehouse; offline: boolean }) {
+function NodeRow({ node, parent, warehouse, offline, open, onToggle }: { node: LocationTreeNode; parent: WarehouseLocation | null; warehouse: Warehouse; offline: boolean; open: boolean; onToggle: () => void }) {
   const db = useDb();
   const { runAsync } = useActions();
   const l = node.location;
@@ -112,6 +127,7 @@ function NodeRow({ node, parent, warehouse, offline }: { node: LocationTreeNode;
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", !l.active && "text-muted-foreground")}>
       <div className="flex min-w-0 items-start gap-2">
+        <ChevronToggle expandable={node.children.length > 0} open={open} onToggle={onToggle} name={l.name} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <p className={cn("min-w-0 break-words", node.depth === 1 ? "font-medium" : "text-sm")}>{l.name}</p>
