@@ -15,6 +15,7 @@ import { Field } from "@/components/shared/form-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { AccessDenied, Mono } from "@/components/shared/misc";
 import { closeWarehouse, createWarehouse, renameWarehouse } from "@/features/inventory/warehouses";
+import { ChevronToggle, TreeControls, useTreeOpen } from "@/components/impostazioni/tree-collapse";
 import { LocationTree } from "@/components/impostazioni/location-tree";
 import { NameDialog } from "@/components/impostazioni/name-dialog";
 import { activeSubcategories, createProductCategory, findCategory, renameProductCategory, setProductCategoryActive } from "@/features/inventory/categories";
@@ -363,21 +364,24 @@ function Tree({
   const order = (a: TreeNode, b: TreeNode) => Number(b.active) - Number(a.active) || byName(a, b);
   const roots = nodes.filter((n) => !n.parentId).sort(order);
   const kids = (id: ID) => nodes.filter((n) => n.parentId === id).sort(order);
+  const expandableIds = roots.filter((r) => kids(r.id).length > 0).map((r) => r.id);
+  const openState = useTreeOpen(expandableIds);
 
   return (
     <>
+      {roots.length > 0 && <TreeControls onOpenAll={openState.openAll} onCloseAll={openState.closeAll} />}
       {roots.length === 0 ? (
         <p className="px-4 py-3 text-sm text-muted-foreground">{labels.empty}</p>
       ) : (
         <ul className="divide-y">
           {roots.map((root) => (
             <li key={root.id} className="px-4 py-3">
-              <NodeRow node={root} parent={null} offline={offline} labels={labels} childrenOf={childrenOf} onCreate={onCreate} onRename={onRename} onSetActive={onSetActive} />
-              {kids(root.id).length > 0 && (
+              <NodeRow node={root} parent={null} offline={offline} labels={labels} childrenOf={childrenOf} onCreate={onCreate} onRename={onRename} onSetActive={onSetActive} expandable={kids(root.id).length > 0} open={openState.isOpen(root.id)} onToggle={() => openState.toggle(root.id)} />
+              {kids(root.id).length > 0 && openState.isOpen(root.id) && (
                 <ul className="mt-2 space-y-2 border-l-2 pl-3">
                   {kids(root.id).map((child) => (
                     <li key={child.id}>
-                      <NodeRow node={child} parent={root} offline={offline} labels={labels} childrenOf={childrenOf} onCreate={onCreate} onRename={onRename} onSetActive={onSetActive} />
+                      <NodeRow node={child} parent={root} offline={offline} labels={labels} childrenOf={childrenOf} onCreate={onCreate} onRename={onRename} onSetActive={onSetActive} expandable={false} open={false} onToggle={() => {}} />
                     </li>
                   ))}
                 </ul>
@@ -411,7 +415,13 @@ function NodeRow({
   onCreate,
   onRename,
   onSetActive,
+  expandable,
+  open,
+  onToggle,
 }: {
+  expandable: boolean;
+  open: boolean;
+  onToggle: () => void;
   node: TreeNode;
   parent: TreeNode | null;
   offline: boolean;
@@ -427,6 +437,7 @@ function NodeRow({
   return (
     <div className={cn("flex flex-col gap-2", !node.active && "text-muted-foreground")}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <ChevronToggle expandable={expandable} open={open} onToggle={onToggle} name={node.name} />
         <p className={cn("min-w-0 break-words", parent ? "text-sm" : "font-medium")}>{node.name}</p>
         {!node.active && <StatusBadge label="Disattivata" tone="neutral" />}
       </div>
