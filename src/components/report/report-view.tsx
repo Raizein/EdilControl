@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
-import { KpiStrip, KpiStripItem } from "@/components/shared/kpi-strip";
-import { ALL, FilterBar, FilterSelect } from "@/components/shared/filters";
+import { KpiCard, KpiCards } from "@/components/shared/kpi-cards";
+import { ALL, FilterSelect } from "@/components/shared/filters";
 import { AccessDenied } from "@/components/shared/misc";
 import { ChartSkeleton, RankedBars } from "@/components/charts/chart-kit";
 import { PeriodSelect, periodLabel } from "./period-select";
@@ -233,30 +233,34 @@ export function ReportView() {
   const drafts = data.statusCount.get("bozza") ?? 0;
   const rejected = data.statusCount.get("respinto") ?? 0;
 
+  const STATUS_COLOR: Record<ReportStatus, string> = { bozza: "#64748b", inviato: "#1d4ed8", da_revisionare: "#c2570c", approvato: "#0f766e", respinto: "#b91c1c" };
+  const triggerCls = "md:h-11 sm:min-w-40";
+
   return (
-    <>
+    <div className="vista-pagina">
       <PageHeader
         title="Report e statistiche"
-        description="Analisi calcolate da rapportini, movimenti di magazzino e spese registrate."
-        actions={<ExportMenu items={exportItems} scope={`${scopeText} · separatore «;»`} planned={["Report in PDF"]} />}
+        description="Analisi calcolata da rapportini, movimenti di magazzino e spese registrate."
+        actions={
+          <>
+            <PeriodSelect value={period} onChange={setPeriod} className={triggerCls} />
+            <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" className={triggerCls} />
+            <ExportMenu primary items={exportItems} scope={`${scopeText} · separatore «;»`} planned={["Report in PDF"]} />
+          </>
+        }
       />
 
-      <FilterBar summary="Ore e manodopera: solo rapportini inviati, in revisione o approvati">
-        <PeriodSelect value={period} onChange={setPeriod} />
-        <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel="Tutti i cantieri" />
-      </FilterBar>
-
-      <KpiStrip cols={4} label={`Indicatori · ${scopeText}`}>
-        <KpiStripItem label="Ore lavorate" value={`${formatNumber(data.totalHours, 1)} h`} hint={`Da ${plural(data.counted.length, "rapportino", "rapportini")}`} />
-        <KpiStripItem label="Rapportini" value={data.reports.length} hint={`${drafts} in bozza · ${rejected} ${rejected === 1 ? "respinto" : "respinti"}`} />
-        <KpiStripItem label="Consumi materiali" value={formatCurrency(data.consumption, { compact: true })} hint="Scarichi netti ai cantieri" />
-        <KpiStripItem label="Costi registrati" value={formatCurrency(data.registered, { compact: true })} hint="Materiali + spese documentate" />
-      </KpiStrip>
+      <KpiCards label={`Indicatori · ${scopeText}`}>
+        <KpiCard line="green" label="Ore lavorate" value={`${formatNumber(data.totalHours, 1)} h`} hint={`Da ${plural(data.counted.length, "rapportino", "rapportini")}`} />
+        <KpiCard line="blue" label="Rapportini" value={data.reports.length} hint={`${drafts} in bozza · ${rejected} ${rejected === 1 ? "respinto" : "respinti"}`} />
+        <KpiCard line="purple" label="Consumi materiali" value={formatCurrency(data.consumption, { compact: true })} hint="Scarichi netti ai cantieri" />
+        <KpiCard line="orange" label="Costi registrati" value={formatCurrency(data.registered, { compact: true })} hint="Materiali + spese documentate" />
+      </KpiCards>
 
       <div className="space-y-4 md:space-y-6">
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <SectionCard
-            className="xl:col-span-2"
+            className="lg:col-span-2"
             title="Andamento mensile dei costi"
             description={`Ultimi ${months} mesi · ${siteFilter ? siteName(siteFilter) : "tutti i cantieri"}`}
           >
@@ -268,22 +272,23 @@ export function ReportView() {
             />
           </SectionCard>
           <SectionCard title="Rapportini per stato" description={periodText}>
-            <RankedBars rows={statusRows} fmt="number" emptyText="Nessun rapportino nel periodo." />
+            <RankedBars rows={statusRows.map((r) => ({ ...r, color: STATUS_COLOR[r.key as ReportStatus] }))} fmt="number" emptyText="Nessun rapportino nel periodo." />
           </SectionCard>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <SectionCard title="Ore lavorate per cantiere" description={periodText}>
-            <RankedBars rows={hoursRows} fmt="hours" emptyText="Nessuna ora registrata nel periodo." />
+            <RankedBars color="#0f766e" rows={hoursRows} fmt="hours" emptyText="Nessuna ora registrata nel periodo." />
           </SectionCard>
           <SectionCard title="Consumi per categoria" description={`Valore netto · ${pLabel}`}>
-            <RankedBars rows={categoryRows} fmt="currency" />
+            <RankedBars color="#7c3aed" rows={categoryRows} fmt="currency" />
           </SectionCard>
           <SectionCard title="Consumi per cantiere" description={`Valore netto · ${pLabel}`}>
-            <RankedBars rows={siteRows} fmt="currency" />
+            <RankedBars color="#1d4ed8" rows={siteRows} fmt="currency" />
           </SectionCard>
         </div>
       </div>
-    </>
+      <p className="mt-4 text-xs text-muted-foreground">Ore e manodopera: solo rapportini inviati, in revisione o approvati.</p>
+    </div>
   );
 }

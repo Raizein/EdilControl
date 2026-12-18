@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertOctagon, ArrowRight, Bot, ChevronDown, History, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shared/page-header";
+import { KpiCard, KpiCards } from "@/components/shared/kpi-cards";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ProgressBar } from "@/components/shared/misc";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
@@ -145,7 +146,7 @@ export function AdminDashboard() {
   </HomeCard>  );
 
   return (
-    <>
+    <div className="vista-pagina">
       <PageHeader
         title={`${greeting(now)}, ${firstName(user.fullName)}`}
         description={
@@ -156,17 +157,24 @@ export function AdminDashboard() {
         }
         actions={
           <>
-            <Button asChild variant="ghost" size="sm" className="max-sm:hidden">
+            <Button asChild variant="outline" className="md:h-11">
               <Link href="/assistente"><Bot /> Assistente digitale</Link>
             </Button>
             {can("sites.create") && (
-              <Button asChild variant="outline" size="sm" className="max-sm:hidden">
+              <Button asChild className="md:h-11">
                 <Link href="/cantieri/nuovo"><Plus /> Nuovo cantiere</Link>
               </Button>
             )}
           </>
         }
       />
+
+      <KpiCards label="Indicatori principali">
+        <KpiCard line="amber" label="Da approvare" value={toApprove} hint={toApprove === 1 ? "decisione aspetta te" : "decisioni aspettano te"} />
+        <KpiCard line="red" label="Attività ferme o in ritardo" value={blocked.length + late.length} hint={`${plural(blocked.length, "bloccata", "bloccate")} · ${late.length} in ritardo`} />
+        {can("inventory.view") && <KpiCard line="orange" label="Prodotti sotto scorta" value={low.length} hint="da riordinare" />}
+        {showCosts && <KpiCard line="navy" label="Costi registrati" value={formatCurrency(kpi.registeredCosts, { compact: true })} hint="ultimi 30 giorni" />}
+      </KpiCards>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
         {/* Colonna principale: decisioni e cantieri, prima su telefono. */}
@@ -380,15 +388,15 @@ export function AdminDashboard() {
               </div>
             </HomeCard>
           )}
+
+          {/* Il calendario dei prossimi 7 giorni non è una decisione di oggi: su telefono si consulta da «Attività». */}
+          <div className="max-md:hidden">
+            <ActivityCalendar db={db} now={now} siteIds={null} layout="list" />
+          </div>
         </div>
       </div>
 
       {andamento("mt-4 lg:hidden")}
-
-      {/* Il calendario dei prossimi 7 giorni non è una decisione di oggi: su telefono si consulta da «Attività». */}
-      <div className="mt-4 max-md:hidden">
-        <ActivityCalendar db={db} now={now} siteIds={null} />
-      </div>
 
       {/* Consultazione, non decisione: chiuso per impostazione predefinita. */}
       <details className="group mt-4 rounded-lg border bg-card shadow-xs">
@@ -408,6 +416,6 @@ export function AdminDashboard() {
           ))}
         </ul>
       </details>
-    </>
+    </div>
   );
 }

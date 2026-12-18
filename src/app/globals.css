@@ -266,3 +266,18 @@
   letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
 }
+
+/*
+ * Vista «pagina rinnovata» (Home del titolare e Report): solo aspetto. Le variabili valgono dentro il
+ * contenitore, quindi menu laterale, barra in alto e le altre pagine restano com'erano.
+ */
+.vista-pagina {
+  --border: #e3e6eb;
+  --primary: #24384d;
+  --radius: 0.75rem; /* card a 12px */
+  --foreground: #0f172a;
+  --muted-foreground: #5b6779;
+}
+.vista-pagina [data-slot="button"] {
+  border-radius: 8px;
+}

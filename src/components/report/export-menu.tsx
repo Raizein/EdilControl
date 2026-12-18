@@ -18,14 +18,14 @@ export interface ExportItem {
  * Menu "Esporta" della testata: file CSV dei dati filtrati e, separate in fondo, le esportazioni
  * pianificate (disattivate, con l'etichetta "Pianificato").
  */
-export function ExportMenu({ items, scope, planned = [] }: { items: ExportItem[]; scope?: string; planned?: string[] }) {
+export function ExportMenu({ items, scope, planned = [], primary }: { items: ExportItem[]; scope?: string; planned?: string[]; primary?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline">
+        <Button variant={primary ? "default" : "outline"} className={primary ? "md:h-11" : undefined}>
           <Download aria-hidden />
           Esporta
-          <ChevronDown className="text-muted-foreground" aria-hidden />
+          <ChevronDown className={primary ? "opacity-80" : "text-muted-foreground"} aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">

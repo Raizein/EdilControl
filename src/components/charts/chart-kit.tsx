@@ -38,11 +38,14 @@ export function RankedBars({
   fmt = "currency",
   emptyText = "Nessun dato nel periodo selezionato.",
   max,
+  color = SINGLE,
 }: {
-  rows: { key: string; label: string; value: number; hint?: string }[];
+  rows: { key: string; label: string; value: number; hint?: string; color?: string }[];
   fmt?: ValueFormat;
   emptyText?: string;
   max?: number;
+  /** Colore delle barre (di base blu scuro); ogni riga può averne uno proprio. */
+  color?: string;
 }) {
   const top = Math.max(max ?? 0, ...rows.map((r) => r.value), 1);
   if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">{emptyText}</p>;
@@ -55,7 +58,7 @@ export function RankedBars({
             <span className="shrink-0 font-medium tabular text-foreground">{formatValue(r.value, fmt)}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (r.value / top) * 100)}%`, background: SINGLE }} />
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (r.value / top) * 100)}%`, background: r.color ?? color }} />
           </div>
           {r.hint && <p className="mt-0.5 text-xs text-muted-foreground">{r.hint}</p>}
         </li>
