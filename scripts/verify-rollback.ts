@@ -145,10 +145,16 @@ const CASES: Case[] = [
       values ('${ORG}', 'MOV-TEST-0029', 'consumo', 'de000000-0005-4000-8000-000000000003', 'op:test-0029', 'erp',
               '{"source": "erp", "event_id": "PROVA-0029"}'::jsonb);`,
   },
+  {
+    migration: "20261220000030",
+    rollback: "docs/rollback/0030_elimina_ubicazione_impatto.sql",
+    // Solo la funzione delete_location: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
+    data: null,
+  },
 ];
 
-/** Rollback in catena (0029 → 0028 → 0027) su tutte le migrazioni: il catalogo torna a quello della 0026. */
-const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0029_api_erp_disponibilita.sql",
+/** Rollback in catena (0030 → 0029 → 0028 → 0027) su tutte le migrazioni: il catalogo torna a quello della 0026. */
+const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0030_elimina_ubicazione_impatto.sql", "docs/rollback/0029_api_erp_disponibilita.sql",
   "docs/rollback/0028_guardia_lock_movimenti.sql", "docs/rollback/0027_api_erp.sql"] };
 
 let passed = 0;
@@ -273,7 +279,7 @@ async function main() {
         break;
       }
     }
-    check("rollback 0029, 0028 e 0027 in sequenza senza errori", err === null, err ?? "");
+    check("rollback 0030, 0029, 0028 e 0027 in sequenza senza errori", err === null, err ?? "");
     const d = diff(s0, await snapshot(db));
     check("dopo la catena il catalogo è identico a quello della 0026", d === "", d);
     await db.close();
