@@ -440,6 +440,8 @@ export function deleteLocationPayload(input: Parameters<typeof deleteLocation>[1
     confirm_branch: input.confirmBranch,
     articles: input.articles ?? null,
     target_location_id: input.articles === "move" ? orNull(input.targetId) : null,
+    expected_sublocations: input.expectedSublocations,
+    expected_articles: input.expectedArticles,
   };
 }
 

@@ -1150,6 +1150,13 @@ select count(*) from warehouse_locations where deactivated_with is not null;    
 
 Prova a mano (titolare): Impostazioni › Magazzino › crea «Scaffale 1 › Piano 2 › Posizione C»; collega un articolo con giacenza; «Elimina…» su «Piano 2» → la finestra elenca l'articolo con la giacenza e chiede conferma del ramo e la scelta per gli articoli; dopo «Sposta in…» l'eliminazione riesce e la giacenza non cambia. Rollback: si rifiuta se esistono ubicazioni oltre il secondo livello.
 
+### 0033: eliminazione con verifica dell'impatto aggiornato
+
+File: `supabase/migrations/20261220000033_elimina_ubicazione_impatto.sql` (rollback: `docs/rollback/0033_elimina_ubicazione_impatto.sql`, nessun dato nuovo: non si rifiuta). Va applicata **dopo** la 0029. Non dipende dalle migrazioni dei membri (0030–0032, altro branch): non toccano `delete_location`, quindi l'ordine tra loro non conta.
+
+- `delete_location(p jsonb)` vuole anche `expected_sublocations` e `expected_articles`, cioè quello che la finestra «Vuoi eliminare questa ubicazione?» ha mostrato (sotto-ubicazioni a ogni livello, selezionata esclusa; articoli collegati, uno per articolo). Sotto il lock dell'organizzazione il server li ricalcola: se sono diversi risponde `EC_STATO` e non modifica nulla; se mancano, `EC_DATI`.
+- Resta tutto il resto della 0023 (solo titolare, destinazione valida, un'unica transazione, audit, idempotenza). Il ramo `articles: "unlink"` (scollega gli articoli) resta nella funzione ma non è più offerto dal modale.
+
 ## 19. Migrazione 0024: fornitori, mezzi e attrezzature su database
 
 File: `supabase/migrations/20261217000024_anagrafiche_mezzi_fornitori.sql` (rollback:
