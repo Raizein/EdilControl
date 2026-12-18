@@ -145,10 +145,38 @@ const CASES: Case[] = [
       values ('${ORG}', 'MOV-TEST-0029', 'consumo', 'de000000-0005-4000-8000-000000000003', 'op:test-0029', 'erp',
               '{"source": "erp", "event_id": "PROVA-0029"}'::jsonb);`,
   },
+  {
+    migration: "20261220000030",
+    rollback: "docs/rollback/0030_membri_furgoni_squadre.sql",
+    // Un membro di un furgone: cambierebbe chi può scaricare, il rollback deve rifiutarsi.
+    data: `
+      insert into public.warehouse_members (organization_id, warehouse_id, employee_id)
+      values ('${ORG}', 'de000000-0005-4000-8000-000000000003', 'de000000-0002-4000-8000-000000000001');`,
+  },
+  {
+    migration: "20261220000033",
+    rollback: "docs/rollback/0033_elimina_ubicazione_impatto.sql",
+    // Solo la funzione delete_location: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
+    data: null,
+  },
+  {
+    migration: "20261221000031",
+    rollback: "docs/rollback/0031_perimetro_capocantiere.sql",
+    // Solo regole di lettura e due funzioni: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
+    data: null,
+  },
+  {
+    migration: "20261222000032",
+    rollback: "docs/rollback/0032_api_erp_commesse.sql",
+    // Una chiave con l'ambito «commesse:write» (dati finti): il rollback deve rifiutarsi.
+    data: `
+      insert into public.api_keys (organization_id, name, prefix, key_hash, scopes)
+      values ('${ORG}', 'Prova rollback 0032', 'rb0032aa', sha256(convert_to('ec_rb0032aa_finta', 'UTF8')), '{commesse:write}');`,
+  },
 ];
 
-/** Rollback in catena (0029 → 0028 → 0027) su tutte le migrazioni: il catalogo torna a quello della 0026. */
-const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0029_api_erp_disponibilita.sql",
+/** Rollback in catena (0032 → 0031 → 0033 → 0030 → 0029 → 0028 → 0027) su tutte le migrazioni: il catalogo torna a quello della 0026. */
+const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0032_api_erp_commesse.sql", "docs/rollback/0031_perimetro_capocantiere.sql", "docs/rollback/0033_elimina_ubicazione_impatto.sql", "docs/rollback/0030_membri_furgoni_squadre.sql", "docs/rollback/0029_api_erp_disponibilita.sql",
   "docs/rollback/0028_guardia_lock_movimenti.sql", "docs/rollback/0027_api_erp.sql"] };
 
 let passed = 0;
@@ -273,7 +301,7 @@ async function main() {
         break;
       }
     }
-    check("rollback 0029, 0028 e 0027 in sequenza senza errori", err === null, err ?? "");
+    check("rollback 0032, 0031, 0033, 0030, 0029, 0028 e 0027 in sequenza senza errori", err === null, err ?? "");
     const d = diff(s0, await snapshot(db));
     check("dopo la catena il catalogo è identico a quello della 0026", d === "", d);
     await db.close();

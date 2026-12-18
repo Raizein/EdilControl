@@ -34,6 +34,8 @@ import {
   moveLocation,
   setProductLocation,
   setWarehouseResponsible,
+  addWarehouseMember,
+  removeWarehouseMember,
 } from "@/features/inventory/warehouses";
 import { registerStockCount, type StockCountResult } from "@/features/inventory/temporary";
 import { registerStockOperation } from "@/features/inventory/operations";
@@ -359,6 +361,24 @@ const warehouseResponsible: CommandFor<typeof setWarehouseResponsible> = {
   },
 };
 
+const warehouseMemberAdd: CommandFor<typeof addWarehouseMember> = {
+  name: "warehouses.member_add",
+  reload: ["warehouses", "warehouse_members", "audit_logs"],
+  async send(w, { input }) {
+    const r = (await w.rpc("add_warehouse_member", { p_warehouse: input.id, p_employee: input.employeeId })) as { duplicate?: boolean } | null;
+    return { value: { duplicate: r?.duplicate === true }, duplicate: r?.duplicate === true };
+  },
+};
+
+const warehouseMemberRemove: CommandFor<typeof removeWarehouseMember> = {
+  name: "warehouses.member_remove",
+  reload: ["warehouses", "warehouse_members", "audit_logs"],
+  async send(w, { input }) {
+    const r = (await w.rpc("remove_warehouse_member", { p_warehouse: input.id, p_employee: input.employeeId })) as { duplicate?: boolean } | null;
+    return { value: { duplicate: r?.duplicate === true }, duplicate: r?.duplicate === true };
+  },
+};
+
 const productLocationSet: CommandFor<typeof setProductLocation> = {
   name: "locations.product",
   reload: ["product_locations"],
@@ -420,6 +440,8 @@ export function deleteLocationPayload(input: Parameters<typeof deleteLocation>[1
     confirm_branch: input.confirmBranch,
     articles: input.articles ?? null,
     target_location_id: input.articles === "move" ? orNull(input.targetId) : null,
+    expected_sublocations: input.expectedSublocations,
+    expected_articles: input.expectedArticles,
   };
 }
 
@@ -1272,6 +1294,8 @@ export const REMOTE_COMMANDS: ReadonlyMap<AnyAction, AnyCommand> = new Map<AnyAc
   [createWarehouse, warehouseCreate],
   [closeWarehouse, warehouseClose],
   [setWarehouseResponsible, warehouseResponsible],
+  [addWarehouseMember, warehouseMemberAdd],
+  [removeWarehouseMember, warehouseMemberRemove],
   [registerStockCount, stockCount],
   [setProductLocation, productLocationSet],
   [createProductCategory, categoryCreate],

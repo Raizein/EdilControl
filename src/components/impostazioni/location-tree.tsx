@@ -1,20 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Pencil, Plus, Power, PowerOff, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Pencil, Plus, Power, PowerOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { RadioCard, RadioGroup } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { InlineNote } from "@/components/shared/inline-note";
 import { Field } from "@/components/shared/form-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { MoreActions } from "@/components/shared/more-actions";
-import { Mono } from "@/components/shared/misc";
 import { NameDialog } from "@/components/impostazioni/name-dialog";
+import { DeleteLocationDialog } from "@/components/impostazioni/delete-location-dialog";
 import { ChevronToggle, TreeControls, useTreeOpen } from "@/components/impostazioni/tree-collapse";
 import {
   LOCATION_SEPARATOR,
@@ -30,9 +28,6 @@ import {
 import {
   activeSublocations,
   createLocation,
-  deleteLocation,
-  linkedArticlesText,
-  locationDeletePreview,
   moveLocation,
   reactivationPlan,
   renameLocation,
@@ -40,11 +35,13 @@ import {
 } from "@/features/inventory/warehouses";
 import { useActions, useDb } from "@/store/hooks";
 import { uuid } from "@/lib/utils/id";
-import { formatQty } from "@/lib/utils/format";
 import type { Warehouse, WarehouseLocation } from "@/types/domain";
 import { cn } from "@/lib/utils";
 
 const TOP = "__top__";
+/** Dopo un'eliminazione la riga non c'è più: il focus passa all'elenco, così la tastiera non si perde. */
+const TREE_ID = "albero-ubicazioni";
+const focusTree = () => requestAnimationFrame(() => document.getElementById(TREE_ID)?.focus());
 
 /**
  * Albero delle ubicazioni di un magazzino (0023): fino a 6 livelli, con percorso completo. Per ogni voce:
@@ -69,17 +66,19 @@ export function LocationTree({ warehouse, offline }: { warehouse: Warehouse; off
   return (
     <>
       {tree.length > 0 && <TreeControls onOpenAll={openState.openAll} onCloseAll={openState.closeAll} />}
-      {tree.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna ubicazione in {warehouse.name}.</p>
-      ) : (
-        <ul className="divide-y">
-          {tree.map((n) => (
-            <li key={n.location.id} className="px-4 py-3">
-              <Branch node={n} parent={null} warehouse={warehouse} offline={offline} openState={openState} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <div id={TREE_ID} tabIndex={-1} role="group" aria-label={`Ubicazioni di ${warehouse.name}`} className="outline-none">
+        {tree.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">Nessuna ubicazione in {warehouse.name}.</p>
+        ) : (
+          <ul className="divide-y">
+            {tree.map((n) => (
+              <li key={n.location.id} className="px-4 py-3">
+                <Branch node={n} parent={null} warehouse={warehouse} offline={offline} openState={openState} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <div className="border-t px-4 py-3">
         <NameDialog
           trigger={<Button size="sm" variant="outline" disabled={offline}><Plus /> Nuova ubicazione</Button>}
@@ -172,7 +171,7 @@ function NodeRow({ node, parent, warehouse, offline, open, onToggle }: { node: L
             <ReactivateDialog location={l} offline={offline || blockedByParent} />
           )}
           <DropdownMenuSeparator />
-          <DeleteDialog node={node} warehouse={warehouse} offline={offline} />
+          <DeleteLocationDialog node={node} warehouse={warehouse} offline={offline} onDeleted={focusTree} />
         </MoreActions>
       </div>
       {canAddLevel && (
@@ -328,148 +327,6 @@ function MoveDialog({ node, warehouse, offline }: { node: LocationTreeNode; ware
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Annulla</Button>
           <Button onClick={() => void submit()} disabled={busy || offline || parentId === undefined || same}>{busy ? "Sposto…" : "Sposta"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/**
- * Elimina (0023). Riepilogo prima della conferma: ubicazioni del ramo, articoli collegati (con giacenza indicata,
- * solo informativa: giacenza e movimenti non registrano l'ubicazione) e scelta obbligatoria per gli articoli.
- */
-function DeleteDialog({ node, warehouse, offline }: { node: LocationTreeNode; warehouse: Warehouse; offline: boolean }) {
-  const db = useDb();
-  const { runAsync } = useActions();
-  const l = node.location;
-  const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<"move" | "unlink" | "">("");
-  const [target, setTarget] = useState("");
-  const [confirmBranch, setConfirmBranch] = useState(false);
-  const [key, setKey] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const preview = open ? locationDeletePreview(db, l.id) : null;
-  const branch = new Set(locationBranch(db, l.id).map((b) => b.location.id));
-  const targets = open ? locationOptions(db, warehouse.id, branch) : [];
-  const n = preview?.articles.length ?? 0;
-  const needsChoice = n > 0;
-  const ready = Boolean(preview) && (!preview!.sublocations || confirmBranch) && (!needsChoice || choice === "unlink" || (choice === "move" && Boolean(target)));
-  const targetPath = target ? locationNodePath(db, target) : null;
-
-  const submit = async () => {
-    setBusy(true);
-    try {
-      const res = await runAsync(
-        deleteLocation,
-        { id: l.id, operationKey: key, confirmBranch, articles: needsChoice ? (choice || null) : null, targetId: choice === "move" ? target : null },
-        { success: (v) => `Eliminata «${v.path}»${v.deleted > 1 ? ` con ${v.deleted - 1} sotto-ubicazioni` : ""}` },
-      );
-      if (res.ok) setOpen(false);
-      else setError(res.error);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) {
-          setChoice("");
-          setTarget("");
-          setConfirmBranch(false);
-          setError(null);
-          setKey(`ubicazione:elimina:${uuid()}`);
-        }
-        setOpen(o);
-      }}
-    >
-      <DialogTrigger asChild>
-        <DropdownMenuItem variant="destructive" disabled={offline} onSelect={(e) => e.preventDefault()}><Trash2 aria-hidden /> Elimina…</DropdownMenuItem>
-      </DialogTrigger>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="break-words">Eliminare «{node.path}»?</DialogTitle>
-          <DialogDescription>
-            L&apos;ubicazione sparisce dall&apos;elenco di {warehouse.name}. Movimenti e giacenze non cambiano (non registrano l&apos;ubicazione); il registro delle operazioni conserva percorso e articoli collegati.
-          </DialogDescription>
-        </DialogHeader>
-        {error && <InlineNote tone="danger" alert title="Non eliminata">{error}</InlineNote>}
-        {preview && (
-          <div className="grid min-w-0 gap-4 text-sm">
-            <InlineNote tone="warning" title="Riepilogo">
-              <ul className="list-disc space-y-0.5 pl-4">
-                <li>
-                  {preview.locations === 1 ? "1 ubicazione eliminata" : `${preview.locations} ubicazioni eliminate (lei e ${preview.sublocations} sotto-ubicazioni)`}
-                </li>
-                <li>
-                  {n === 0 ? "Nessun articolo collegato" : `${n} ${n === 1 ? "articolo collegato" : "articoli collegati"}${preview.articlesWithStock ? `, di cui ${preview.articlesWithStock} con giacenza in ${warehouse.name}` : ""}`}
-                </li>
-              </ul>
-            </InlineNote>
-
-            {preview.sublocations > 0 && (
-              <div className="min-w-0 space-y-2">
-                <p className="font-medium">Sotto-ubicazioni del ramo</p>
-                <ul className="max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5">
-                  {preview.sublocationPaths.slice(0, 10).map((p) => <li key={p} className="break-words">{p}</li>)}
-                  {preview.sublocationPaths.length > 10 && <li>e altre {preview.sublocationPaths.length - 10}</li>}
-                </ul>
-                <label className="flex min-h-11 items-start gap-2.5 md:min-h-0">
-                  <Checkbox checked={confirmBranch} onCheckedChange={(v) => setConfirmBranch(v === true)} className="mt-0.5" />
-                  <span>Elimina l&apos;intero ramo: {preview.locations} ubicazioni{n ? ` e ${n} articoli da spostare o scollegare` : ""}.</span>
-                </label>
-              </div>
-            )}
-
-            {n > 0 && (
-              <div className="min-w-0 space-y-2">
-                <p className="font-medium">Articoli collegati</p>
-                <ul className="max-h-48 space-y-1 overflow-y-auto">
-                  {preview.articles.slice(0, 10).map((a) => (
-                    <li key={a.productId} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <Mono className="text-xs">{a.sku}</Mono>
-                      <span className="min-w-0 break-words">{a.name}</span>
-                      {a.stock !== 0 && <StatusBadge label={`Giacenza ${formatQty(a.stock, a.unit)}`} tone="warning" dot={false} />}
-                      {preview.sublocations > 0 && <span className="w-full break-words text-xs text-muted-foreground">{a.path}</span>}
-                    </li>
-                  ))}
-                  {n > 10 && <li className="text-muted-foreground">e altri {n - 10}</li>}
-                </ul>
-                <RadioGroup value={choice} onValueChange={(v) => setChoice(v as "move" | "unlink")} aria-label="Cosa fare degli articoli collegati">
-                  <RadioCard value="move">Sposta questi articoli in…</RadioCard>
-                  <RadioCard value="unlink">Scollega gli articoli (restano senza ubicazione in {warehouse.name})</RadioCard>
-                </RadioGroup>
-                {choice === "move" && (
-                  <Field label="Ubicazione di destinazione" htmlFor="del-target" required>
-                    <Select value={target} onValueChange={setTarget}>
-                      <SelectTrigger id="del-target" className="w-full"><SelectValue placeholder="Scegli l'ubicazione" /></SelectTrigger>
-                      <SelectContent>
-                        {targets.map((o) => <SelectItem key={o.id} value={o.id}>{o.path}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                )}
-                <p className="text-xs text-muted-foreground">{linkedArticlesText(preview.articles).length > 0 && `Nel registro restano: ${linkedArticlesText(preview.articles)}.`}</p>
-              </div>
-            )}
-
-            {ready && (
-              <p className="break-words font-medium">
-                Verranno eliminate {preview.locations} ubicazioni
-                {n === 0 ? "." : choice === "move" ? `; ${n} articoli passano in «${targetPath}».` : `; ${n} articoli restano senza ubicazione.`}
-              </p>
-            )}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Annulla</Button>
-          <Button variant="destructive" onClick={() => void submit()} disabled={busy || offline || !ready}>
-            {busy ? "Elimino…" : preview && preview.locations > 1 ? `Elimina il ramo (${preview.locations})` : "Elimina"}
-          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

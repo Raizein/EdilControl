@@ -1,4 +1,4 @@
-import type { DemoDatabase, DemoUser, ID, StockOperationKind, Warehouse } from "@/types/domain";
+import type { DemoDatabase, DemoUser, ID, ReturnDestination, StockOperationKind, Warehouse } from "@/types/domain";
 import { roundQty } from "@/lib/domain/core";
 import { canUseTemporaryWarehouse, isPermanentWarehouse, stockFromIndex, type StockIndex } from "@/lib/domain/inventory";
 import { can, stockOperationPermission } from "@/lib/permissions";
@@ -79,6 +79,17 @@ export function allowedOperationKinds(user: Pick<DemoUser, "role">): StockOperat
   return (Object.keys(STOCK_OPERATION_KIND) as StockOperationKind[]).filter((k) => can(user.role, stockOperationPermission(k)));
 }
 
+/**
+ * Destinazione di reso o rientro vista come magazzino, con SOLO id, nome e tipo: nessun indirizzo, responsabile,
+ * giacenza o contenuto. Non entra mai in `db.warehouses`.
+ */
+export function destinationStub(d: ReturnDestination): Warehouse {
+  return {
+    id: d.id, name: d.name, code: "", address: "", isMain: d.kind === "principale", kind: d.kind, active: true, closedAt: null,
+    createdAt: "", responsibleEmployeeId: null, plate: null, siteId: null, equipmentId: null,
+  };
+}
+
 export interface OperationWarehouseOptions {
   /** Magazzini di origine ammessi; `null` se il tipo non ha origine. */
   from: Warehouse[] | null;
@@ -95,11 +106,14 @@ export function operationWarehouseOptions(db: DemoDatabase, user: DemoUser, kind
   const open = db.warehouses.filter((w) => w.active);
   const permanent = open.filter(isPermanentWarehouse).sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.name.localeCompare(b.name, "it"));
   const temporary = open.filter((w) => !isPermanentWarehouse(w) && canUseTemporaryWarehouse(db, user, w)).sort((a, b) => a.name.localeCompare(b.name, "it"));
+  // 0031: chi non è titolare non vede i magazzini fissi; per rendere sceglie tra `returnDestinations` (solo nomi).
+  const returnTargets = user.role === "admin" || !db.returnDestinations ? permanent : db.returnDestinations.map(destinationStub);
   switch (kind) {
     case "carico":
     case "acquisto":
-    case "reso_cantiere":
       return { from: null, to: permanent };
+    case "reso_cantiere":
+      return { from: null, to: returnTargets };
     case "reso_fornitore":
       return { from: permanent, to: null };
     case "trasferimento":
@@ -107,7 +121,7 @@ export function operationWarehouseOptions(db: DemoDatabase, user: DemoUser, kind
     case "affidamento":
       return { from: permanent, to: temporary };
     case "rientro":
-      return { from: temporary, to: permanent };
+      return { from: temporary, to: returnTargets };
     case "consumo":
       return { from: temporary, to: null };
     case "rettifica":

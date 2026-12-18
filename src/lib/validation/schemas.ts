@@ -213,8 +213,12 @@ export const deleteLocationSchema = z.object({
   id: req("Ubicazione"),
   operationKey: req("Chiave dell'operazione").min(8, "Chiave dell'operazione non valida").max(200, "Chiave dell'operazione non valida"),
   confirmBranch: z.boolean(),
+  /** STANDBY: «unlink» (scollega gli articoli) non è più nel modale, ma azione, RPC e test restano. */
   articles: z.enum(["move", "unlink"]).nullable(),
   targetId: optionalId,
+  /** Impatto mostrato all'utente: se nel frattempo è cambiato (altre sotto-ubicazioni o articoli) si rifiuta. */
+  expectedSublocations: z.number().int().min(0),
+  expectedArticles: z.number().int().min(0),
 });
 export type DeleteLocationInput = z.input<typeof deleteLocationSchema>;
 

@@ -49,6 +49,10 @@ SQL Editor → New query → incolla il **contenuto intero** del file → Run. S
 | 27 | `20261219000027_api_erp.sql` |
 | 28 | `20261219000028_guardia_lock_movimenti.sql` |
 | 29 | `20261219000029_api_erp_disponibilita.sql` |
+| 30 | `20261220000030_membri_furgoni_squadre.sql` |
+| 33 | `20261220000033_elimina_ubicazione_impatto.sql` |
+| 31 | `20261221000031_perimetro_capocantiere.sql` |
+| 32 | `20261222000032_api_erp_commesse.sql` |
 
 Non esistono altri file da incollare. Un test (`tests/documentazione-avvio.test.ts`) controlla che questa tabella coincida con la cartella `supabase/migrations/`: se aggiungi una migrazione, aggiorna anche questa pagina.
 

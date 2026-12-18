@@ -552,7 +552,7 @@ export class AppStore {
       return materialSourcesOf(db, report ? reportScope(user, { ...report, siteId }) : work ? workScope(user, siteId) : consumptionScope(user, siteId));
     }
     const rows = (await this.remote.writer().rpc("report_material_sources", { p_site: siteId, p_report: report && saved ? report.id : null })) as
-      | { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string | null; responsible_employee_id: string | null; responsible_name: string | null; product_id: string; available: number | string }[]
+      | { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string | null; responsible_employee_id: string | null; responsible_name: string | null; product_id: string; available: number | string; is_member?: boolean | null }[]
       | null;
     return (rows ?? []).map((r) => ({
       warehouseId: r.warehouse_id,
@@ -561,6 +561,7 @@ export class AppStore {
       plate: r.plate,
       responsibleEmployeeId: r.responsible_employee_id,
       responsibleName: r.responsible_name,
+      isMember: r.is_member === true,
       productId: r.product_id,
       available: Number(r.available),
     }));

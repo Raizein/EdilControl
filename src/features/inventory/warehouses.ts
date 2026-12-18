@@ -1,4 +1,4 @@
-import type { DemoDatabase, ID, Product, ProductLocation, Warehouse, WarehouseLocation, WarehouseRename } from "@/types/domain";
+import type { DemoDatabase, DemoUser, ID, Product, ProductLocation, Warehouse, WarehouseLocation, WarehouseRename } from "@/types/domain";
 import {
   deleteLocationSchema,
   locationSchema,
@@ -19,9 +19,10 @@ import {
 import { type Action, DomainError, addAudit, assertCan, findOrThrow, guard, iso, ok, replaceById } from "@/lib/domain/core";
 import { isPermanentWarehouse, stockIndexOf } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
+import { visibleSiteIds } from "@/lib/permissions";
 import { WAREHOUSE_KIND } from "@/config/labels";
 import { availabilityOf, knownEmployee } from "@/lib/domain/people";
-import { MAX_LOCATION_DEPTH, locationBranch, locationChain, locationDepth, locationHeight, locationNodePath } from "@/features/inventory/locations";
+import { LOCATION_SEPARATOR, MAX_LOCATION_DEPTH, locationBranch, locationChildren, locationChain, locationDepth, locationHeight, locationNodePath } from "@/features/inventory/locations";
 
 /**
  * Anagrafica dei magazzini e delle ubicazioni (solo titolare, permesso `warehouses.manage`).
@@ -152,6 +153,56 @@ export const setWarehouseResponsible: Action<{ id: ID; employeeId: ID | null }> 
       summary: `Responsabile di ${w.name}: ${nameOf(w.responsibleEmployeeId)} → ${nameOf(employeeId)}`,
     });
     return ok(next, undefined);
+  });
+
+/**
+ * Chi gestisce i membri di un furgone o di una squadra (0030, come `_can_manage_members`): il titolare su tutti;
+ * il capocantiere solo su furgoni e squadre che stanno su un suo cantiere. Mai magazzini fissi o di cantiere.
+ */
+export function canManageWarehouseMembers(db: DemoDatabase, user: { role: DemoUser["role"]; employeeId: ID | null }, w: Warehouse): boolean {
+  if (user.role === "admin") return true;
+  if (user.role !== "capocantiere" || (w.kind !== "furgone" && w.kind !== "squadra") || !w.siteId) return false;
+  const sites = visibleSiteIds(db, user as DemoUser);
+  return sites === null || sites.has(w.siteId);
+}
+
+function assertMembersEditable(db: DemoDatabase, user: DemoUser, w: Warehouse) {
+  if (!canManageWarehouseMembers(db, user, w)) {
+    throw new DomainError(`Non puoi gestire i membri di ${w.name}: solo furgoni e squadre dei tuoi cantieri.`);
+  }
+}
+
+/** Aggiunge un membro a un furgone o a una squadra. Chi è già membro: nessuna modifica (`duplicate`). */
+export const addWarehouseMember: Action<{ id: ID; employeeId: ID }, { duplicate: boolean }> = (db, { id, employeeId }, ctx) =>
+  guard(() => {
+    const w = findOrThrow(db.warehouses, id, "Magazzino non trovato.");
+    assertMembersEditable(db, ctx.user, w);
+    if (w.kind !== "furgone" && w.kind !== "squadra") throw new DomainError(`${w.name} non è un furgone né una squadra: i membri si indicano solo lì.`);
+    if (!w.active) throw new DomainError(`${w.name} è chiuso: non puoi modificarlo.`);
+    const person = knownEmployee(db, employeeId);
+    if (!person?.employee) throw new DomainError("Persona non trovata: scegli dall'elenco.");
+    if (availabilityOf(person.employee) === "non_attivo") throw new DomainError(`${person.name} non è attivo: non può far parte di ${w.name}.`);
+    if (w.responsibleEmployeeId === employeeId) throw new DomainError(`${person.name} è già il responsabile di ${w.name}.`);
+    const members = w.memberEmployeeIds ?? [];
+    if (members.includes(employeeId)) return ok(db, { duplicate: true as boolean });
+    let next: DemoDatabase = { ...db, warehouses: replaceById(db.warehouses, { ...w, memberEmployeeIds: [...members, employeeId].sort() }) };
+    next = addAudit(next, ctx, { action: "magazzino.membro_aggiunto", entityType: "warehouse", entityId: w.id, summary: `${person.name} aggiunto a ${w.name}` });
+    return ok(next, { duplicate: false });
+  });
+
+/** Toglie un membro. Chi non è membro: nessuna modifica (`duplicate`). */
+export const removeWarehouseMember: Action<{ id: ID; employeeId: ID }, { duplicate: boolean }> = (db, { id, employeeId }, ctx) =>
+  guard(() => {
+    const w = findOrThrow(db.warehouses, id, "Magazzino non trovato.");
+    assertMembersEditable(db, ctx.user, w);
+    const members = w.memberEmployeeIds ?? [];
+    if (!members.includes(employeeId)) return ok(db, { duplicate: true as boolean });
+    const rest = members.filter((m) => m !== employeeId);
+    const { memberEmployeeIds: _drop, ...base } = w;
+    void _drop;
+    let next: DemoDatabase = { ...db, warehouses: replaceById(db.warehouses, rest.length ? { ...base, memberEmployeeIds: rest } : base) };
+    next = addAudit(next, ctx, { action: "magazzino.membro_rimosso", entityType: "warehouse", entityId: w.id, summary: `${knownEmployee(db, employeeId)?.name ?? "Persona"} tolto da ${w.name}` });
+    return ok(next, { duplicate: false });
   });
 
 /**
@@ -323,14 +374,31 @@ export interface LinkedArticle {
   stock: number;
 }
 
+/** Sotto-ubicazione (a qualsiasi livello) del ramo da eliminare. `rel` = livello sotto la selezionata (1 = figlia diretta); l'elenco è in ordine di gerarchia (ogni voce segue la sua ubicazione superiore). */
+export interface LocationDescendant {
+  id: ID;
+  parentId: ID | null;
+  name: string;
+  path: string;
+  rel: number;
+}
+
 /** Riepilogo per la conferma di eliminazione (stesse informazioni di `location_delete_preview`). */
 export interface LocationDeletePreview {
+  /** Percorso senza il magazzino («Area esterna B › B2»). */
   path: string;
+  /** Percorso con il magazzino come primo elemento. */
+  fullPath: string[];
   warehouseName: string;
+  /** Livello della selezionata (1 = primo livello sotto il magazzino). */
+  level: number;
   /** Ubicazioni eliminate (lei compresa). */
   locations: number;
+  /** N: tutte le discendenti, a ogni livello; la selezionata non è mai contata. */
   sublocations: number;
   sublocationPaths: string[];
+  descendants: LocationDescendant[];
+  /** Articoli collegati alla selezionata e alle discendenti, senza doppi conteggi (uno per articolo). */
   articles: LinkedArticle[];
   articlesWithStock: number;
 }
@@ -341,22 +409,39 @@ export function locationDeletePreview(db: DemoDatabase, id: ID): LocationDeleteP
   const branch = locationBranch(db, id);
   const ids = new Set(branch.map((b) => b.location.id));
   const index = stockIndexOf(db);
+  const seen = new Set<ID>();
   const articles = db.productLocations
-    .filter((pl) => ids.has(pl.locationId))
+    .filter((pl) => ids.has(pl.locationId) && pl.warehouseId === location.warehouseId)
     .map((pl): LinkedArticle | null => {
+      if (seen.has(pl.productId)) return null;
       const p = db.products.find((x) => x.id === pl.productId);
       if (!p) return null;
+      seen.add(p.id);
       return { productId: p.id, sku: p.sku, name: p.name, unit: p.unit, path: locationNodePath(db, pl.locationId) ?? "", stock: index.get(p.id)?.get(location.warehouseId) ?? 0 };
     })
     .filter((x): x is LinkedArticle => x !== null)
     .sort((a, b) => a.sku.localeCompare(b.sku, "it"));
   const subs = branch.filter((b) => b.rel > 0);
+  const path = locationNodePath(db, id) ?? location.name;
+  const relOf = new Map(subs.map((b) => [b.location.id, b.rel]));
+  const descendants: LocationDescendant[] = [];
+  const walk = (parentId: ID) => {
+    for (const c of locationChildren(db, parentId)) {
+      if (!relOf.has(c.id)) continue;
+      descendants.push({ id: c.id, parentId: c.parentId, name: c.name, path: locationNodePath(db, c.id) ?? c.name, rel: relOf.get(c.id)! });
+      walk(c.id);
+    }
+  };
+  walk(id);
   return {
-    path: locationNodePath(db, id) ?? location.name,
+    path,
+    fullPath: [w?.name ?? "", ...path.split(LOCATION_SEPARATOR)].filter(Boolean),
     warehouseName: w?.name ?? "",
+    level: locationDepth(db, id),
     locations: branch.length,
     sublocations: subs.length,
-    sublocationPaths: subs.map((b) => locationNodePath(db, b.location.id) ?? b.location.name),
+    sublocationPaths: descendants.map((d) => d.path),
+    descendants,
     articles,
     articlesWithStock: articles.filter((a) => a.stock !== 0).length,
   };
@@ -386,6 +471,10 @@ export const deleteLocation: Action<DeleteLocationInput, DeleteLocationResult> =
     const v = parseInput(deleteLocationSchema, input);
     const { location, warehouse } = editableLocation(db, v.id);
     const preview = locationDeletePreview(db, location.id);
+    // Impatto aggiornato: quello che l'utente ha visto deve essere ancora vero (come fa la RPC, 0033).
+    if (preview.sublocations !== v.expectedSublocations || preview.articles.length !== v.expectedArticles) {
+      throw new DomainError("L'ubicazione è cambiata da quando hai aperto la finestra (sotto-ubicazioni o articoli): chiudi e riapri per rivedere l'impatto.");
+    }
     if (preview.sublocations > 0 && !v.confirmBranch) {
       throw new DomainError(`«${preview.path}» ha ${preview.sublocations} sotto-ubicazioni: conferma l'eliminazione dell'intero ramo.`);
     }
@@ -405,6 +494,8 @@ export const deleteLocation: Action<DeleteLocationInput, DeleteLocationResult> =
         const to = target.id;
         productLocations = db.productLocations.map((pl) => (ids.has(pl.locationId) ? { ...pl, locationId: to } : pl));
       } else {
+        // STANDBY: «Scollega gli articoli» non è più nel modale (src/components/impostazioni/delete-location-dialog.tsx),
+        // ma la funzione resta: la RPC `delete_location` ha lo stesso ramo `articles = 'unlink'`.
         productLocations = db.productLocations.filter((pl) => !ids.has(pl.locationId));
       }
     }

@@ -19,7 +19,7 @@ import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog
 import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { IssueResolveDialog } from "./issue-resolve-dialog";
 import { SiteTimeline } from "./site-timeline";
-import { useDb, usePermission } from "@/store/hooks";
+import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import {
   ACTIVITY_STATUS,
   DOCUMENT_CATEGORY,
@@ -32,7 +32,7 @@ import {
   REPORT_STATUS,
 } from "@/config/labels";
 import { COUNTED_REPORT_STATUSES, isSiteLate, reportHours, siteCosts } from "@/lib/domain/metrics";
-import { siteMaterialSummary } from "@/lib/domain/inventory";
+import { siteMaterialSummary, siteStockSummary } from "@/lib/domain/inventory";
 import { buildSiteTimeline } from "@/features/sites/timeline";
 import { employeeName, userName } from "@/lib/domain/core";
 import { daysBetween, daysUntil, isPastDate } from "@/lib/utils/dates";
@@ -511,7 +511,14 @@ export function MaterialsPanel({ site }: { site: Site }) {
   const can = usePermission();
   const showMoney = can("costs.view");
   const canOpenProduct = can("inventory.view");
+  const user = useCurrentUser();
   const summary = siteMaterialSummary(db, site.id).sort((a, b) => b.value - a.value);
+  // Materiale presente ora nei magazzini del cantiere (non solo quello già scaricato).
+  const present = siteStockSummary(db, user, site.id).flatMap((r) => {
+    const p = db.products.find((x) => x.id === r.productId);
+    return p ? [{ r, p }] : [];
+  }).sort((a, b) => a.p.name.localeCompare(b.p.name, "it"));
+  const whName = (id: string) => db.warehouses.find((w) => w.id === id)?.name ?? "Magazzino";
   const movements = db.movements
     .filter((m) => m.siteId === site.id)
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -532,6 +539,30 @@ export function MaterialsPanel({ site }: { site: Site }) {
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <SectionCard
+        className="min-w-0 xl:col-span-3"
+        title="Presenti nel cantiere"
+        description="Giacenza attuale nel magazzino del cantiere e nei furgoni e squadre assegnati"
+        contentClassName="p-0"
+      >
+        {present.length === 0 ? (
+          <EmptyState compact title="Nessun materiale presente nel cantiere" />
+        ) : (
+          <ul className="divide-y" aria-label="Materiale presente nel cantiere">
+            {present.map(({ r, p }) => (
+              <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3 md:px-5">
+                <div className="min-w-0">
+                  <p className="text-sm">{productName(p)}</p>
+                  <p className="text-xs break-words text-muted-foreground">
+                    <Mono className="text-xs">{p.sku}</Mono> · {r.parts.map((x) => `${whName(x.warehouseId)} ${formatQty(x.quantity, p.unit)}`).join(" · ")}
+                  </p>
+                </div>
+                <span className="shrink-0 text-sm font-medium whitespace-nowrap tabular">{formatQty(r.total, p.unit)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
       <SectionCard
         className="min-w-0 xl:col-span-2"
         title="Riepilogo materiali del cantiere"
