@@ -215,13 +215,13 @@ export async function apiErpChecks({ db, one, as, fails, check }: DdtCtx) {
       ...(txt.match(/"[a-z_]*(cost|price|prezzo|iban|budget|contract|vat|hourly|supplier|salary)[a-z_]*":/g) ?? [])];
     return [all.every((r) => r.status === 200) && hit.length === 0, hit.join(",")];
   });
-  await safe("articoli: campi attesi (sku, nome, unità, categoria, scorta minima) e paginazione con next_cursor", async () => {
+  await safe("articoli: campi attesi (sku, nome, unità, categoria; niente scorta minima) e paginazione con next_cursor", async () => {
     const p1 = await api("api_v1_articoli", [readKey, null, 3]);
     const data = p1.body.data as Record<string, unknown>[];
     const p2 = await api("api_v1_articoli", [readKey, p1.body.next_cursor, 3]);
     const keys = Object.keys(data[0]).sort().join(",");
     const d2 = p2.body.data as Record<string, unknown>[];
-    return [data.length === 3 && keys === "active,category,id,min_stock,name,sku,subcategory,unit,updated_at" && d2.length > 0
+    return [data.length === 3 && keys === "active,category,id,name,sku,subcategory,unit,updated_at" && data.every((r) => !("min_stock" in r)) && d2.length > 0
       && String(d2[0].id) > String(data[2].id), keys];
   });
   await safe("magazzini e cantieri: l'altra azienda non si vede (isolamento per chiave)", async () => {
@@ -454,6 +454,119 @@ export async function apiErpChecks({ db, one, as, fails, check }: DdtCtx) {
       && (await ledger()) === l0 && (await n("select count(*)::int n from api_scarichi")) === sc0;
     return [ok, JSON.stringify([r1, diff.status]).slice(0, 400)];
   });
+  // --- 0032: commesse in bozza dall'ERP ----------------------------------------------------------
+  console.log("\nAPI ERP: commesse in bozza (0032)");
+  await resetCounters();
+  const commKey = await createKey("ERP commesse (test)", ["commesse:write"]);
+  const commKey2 = await createKey("ERP commesse bis (test)", ["commesse:write"]);
+  const commessa = (key: string, p: Record<string, unknown>) => api("api_v1_commesse", [key, JSON.stringify(p)]);
+  const sites = () => n("select count(*)::int n from sites where organization_id = $1", [ORG]);
+  const cbase = (over: Record<string, unknown> = {}) => ({ event_id: `COMM-${randomUUID()}`, site_code: `C-${randomUUID().slice(0, 8)}`,
+    name: "Commessa di prova", client: "Cliente di prova", address: "Via Prova 1", city: "Città di prova", ...over });
+  await safe("ambito commesse:write: create_api_key lo accetta; ambito sconosciuto rifiutato", async () => {
+    await as("admin");
+    const bad = await fails("select public.create_api_key($1::jsonb)", [JSON.stringify({ operation_key: randomUUID(), name: "x", scopes: ["commesse:read"], key: newApiKey() })]);
+    await su();
+    const sc = (await one<{ s: string[] }>("select scopes s from api_keys where prefix = $1", [commKey.slice(3, 11)]))!.s;
+    return [/EC_DATI/.test(bad ?? "") && JSON.stringify(sc) === '["commesse:write"]', `${bad} ${JSON.stringify(sc)}`];
+  });
+  await safe("ambito sbagliato: chiavi read e write non creano commesse; la chiave commesse non legge e non scarica", async () => {
+    const s0 = await sites();
+    const rs = [await commessa(readKey, cbase()), await commessa(writeKey, cbase()),
+      await api("api_v1_articoli", [commKey, null, 10]), await api("api_v1_disponibilita", [commKey, "COMM-VILLA", "OP-001"]),
+      await scarico(commKey, base({ quantity: 1 }))];
+    return [rs.every((r) => r.status === 403 && r.body.error?.code === "ambito_non_concesso") && (await sites()) === s0, rs.map((r) => r.status).join(",")];
+  });
+  let cFirst: Resp | null = null;
+  const cEv = cbase({ occurred_at: "2026-12-16T09:00:00+01:00" });
+  await safe("201: commessa in pianificazione, avanzamento 0, niente budget, importo, capocantiere o personale; codice interno dal server", async () => {
+    const s0 = await sites();
+    cFirst = await commessa(commKey, cEv);
+    await su();
+    const row = (await one<{ code: string; erp_code: string; status: string; progress: number; budget: string; contract_value: string | null; foreman_id: string | null;
+      name: string; client: string; address: string; city: string; workers: number; erp: Record<string, string> }>(
+      `select s.code, s.erp_code, s.status, s.progress, s.budget::text, s.contract_value::text, s.foreman_id::text, s.name, s.client, s.address, s.city, s.erp,
+              (select count(*)::int from employees e where e.site_id = s.id) workers from sites s where s.id = $1`, [cFirst.body.site_id]))!;
+    const ok = cFirst.status === 201 && (await sites()) === s0 + 1 && row.status === "pianificazione" && row.progress === 0 && Number(row.budget) === 0
+      && row.contract_value === null && row.foreman_id === null && row.workers === 0 && /^ERP-\d{4}-\d{3,}$/.test(row.code)
+      && row.erp_code === String(cEv.site_code).toUpperCase() && row.name === cEv.name && row.client === cEv.client && row.city === cEv.city
+      && cFirst.body.code === row.code && cFirst.body.status === "pianificazione";
+    return [ok, JSON.stringify([cFirst.body, row]).slice(0, 400)];
+  });
+  await safe("origine ERP salvata sulla commessa (chiave, event_id, date) e audit; nella risposta senza key_id", async () => {
+    await su();
+    const e = (await one<{ erp: Record<string, string> }>("select erp from sites where id = $1", [cFirst!.body.site_id]))!.erp;
+    const o = cFirst!.body.origin as Record<string, string>;
+    const audit = await n("select count(*)::int n from audit_logs where action = 'api.commessa_bozza' and entity_id = $1", [cFirst!.body.site_id]);
+    const ok = e.source === "erp" && e.key_name === "ERP commesse (test)" && e.event_id === cEv.event_id && !!e.received_at
+      && new Date(e.occurred_at).getTime() === new Date("2026-12-16T09:00:00+01:00").getTime() && !!e.key_id && !("key_id" in o)
+      && o.key_name === e.key_name && o.received_at === e.received_at && audit === 1;
+    return [ok, JSON.stringify([e, o, audit])];
+  });
+  await safe("stesso event_id e contenuto → 200 con la risposta salvata e duplicate:true (anche da un'altra chiave dell'azienda)", async () => {
+    const s0 = await sites();
+    const r1 = await commessa(commKey, cEv);
+    const r2 = await commessa(commKey2, cEv);
+    const strip = (b: Record<string, unknown>) => JSON.stringify({ ...b, duplicate: null });
+    return [r1.status === 200 && r2.status === 200 && r1.body.duplicate === true && strip(r1.body) === strip(cFirst!.body)
+      && strip(r2.body) === strip(cFirst!.body) && (await sites()) === s0, JSON.stringify(r1.body).slice(0, 200)];
+  });
+  await safe("stesso event_id con contenuto diverso → 409 event_id_in_conflitto, nulla cambia", async () => {
+    const s0 = await sites();
+    const r = await commessa(commKey, { ...cEv, name: "Altro nome" });
+    return [r.status === 409 && r.body.error?.code === "event_id_in_conflitto" && (await sites()) === s0, JSON.stringify(r)];
+  });
+  await safe("erp_code già usato (anche da una commessa creata dall'app) → 409 commessa_esistente; la commessa esistente non cambia", async () => {
+    await su();
+    const before = (await one<{ t: string }>("select row_to_json(s)::text t from sites s where id = $1", [SITE_VILLA]))!.t;
+    const s0 = await sites();
+    const r1 = await commessa(commKey, cbase({ site_code: "comm-villa", name: "Tentativo di sovrascrittura" }));
+    const r2 = await commessa(commKey, cbase({ site_code: cEv.site_code }));
+    await su();
+    const after = (await one<{ t: string }>("select row_to_json(s)::text t from sites s where id = $1", [SITE_VILLA]))!.t;
+    return [r1.status === 409 && r1.body.error?.code === "commessa_esistente" && r2.status === 409 && before === after && (await sites()) === s0,
+      `${JSON.stringify(r1.body)} ${r2.status}`];
+  });
+  await safe("campi non ammessi (budget, valore, capocantiere, squadra, stato, avanzamento, date, code) → 422, nessuna commessa", async () => {
+    const s0 = await sites();
+    const extra: Record<string, unknown>[] = [{ budget: 1000 }, { contract_value: 5000 }, { foreman_id: EMP_GIUSEPPE }, { worker_ids: [EMP_GIUSEPPE] },
+      { status: "attivo" }, { progress: 50 }, { start_date: "2026-12-01" }, { expected_end_date: "2027-01-01" }, { code: "X-1" }, { notes: "x" }];
+    const rs = [];
+    for (const x of extra) rs.push(await commessa(commKey, cbase(x)));
+    const ok = rs.every((r) => r.status === 422 && r.body.error?.code === "dati_non_validi" && /campi non ammessi/.test(r.body.error?.message ?? ""));
+    return [ok && (await sites()) === s0, rs.map((r) => `${r.status}`).join(",")];
+  });
+  await safe("422: nome mancante, site_code non valido, tipi errati, event_id non valido, data futura", async () => {
+    const s0 = await sites();
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    const rs = [await commessa(commKey, cbase({ name: "" })), await commessa(commKey, cbase({ site_code: "con spazio" })), await commessa(commKey, cbase({ client: 12 })),
+      await commessa(commKey, cbase({ event_id: "con spazio" })), await commessa(commKey, cbase({ occurred_at: future })), await commessa(commKey, cbase({ name: "x".repeat(121) }))];
+    return [rs.every((r) => r.status === 422) && (await sites()) === s0, rs.map((r) => r.status).join(",")];
+  });
+  await safe("interruttore spento → 403 scritture_disabilitate, nessuna commessa", async () => {
+    await adminCall("set_api_writes", { enabled: false });
+    const s0 = await sites();
+    const r = await commessa(commKey, cbase());
+    await adminCall("set_api_writes", { enabled: true });
+    return [r.status === 403 && r.body.error?.code === "scritture_disabilitate" && (await sites()) === s0, JSON.stringify(r)];
+  });
+  await safe("origine ERP immutabile; commessa ERP non cancellabile; api_commesse immutabile e non leggibile da anon/authenticated", async () => {
+    await su();
+    const u = await fails("update sites set erp = null where id = $1", [cFirst!.body.site_id]);
+    const d = await fails("delete from sites where id = $1", [cFirst!.body.site_id]);
+    const cu = await fails("update api_commesse set name = 'x'");
+    const cd = await fails("delete from api_commesse");
+    const priv = await n(`select count(*)::int n from (values ('anon'), ('authenticated')) r(r) where has_table_privilege(r, 'public.api_commesse', 'select')`);
+    return [/EC_PERMESSO/.test(u ?? "") && /EC_PERMESSO/.test(d ?? "") && cu !== null && cd !== null && priv === 0, `${u} | ${d} | ${cu} | ${priv}`];
+  });
+  await safe("il titolare modifica la commessa dall'app (es. la rende attiva): origine ERP invariata", async () => {
+    await as("admin");
+    const e = await fails("select public.update_site_status($1, 'attivo', 0)", [cFirst!.body.site_id]);
+    await su();
+    const row = (await one<{ status: string; erp: Record<string, string> }>("select status, erp from sites where id = $1", [cFirst!.body.site_id]))!;
+    return [e === null && row.status === "attivo" && row.erp.event_id === cEv.event_id, `${e} ${row.status}`];
+  });
+
   await safe("404: articolo, site_code, operator_code sconosciuti; articolo di un'altra azienda", async () => {
     const l0 = await ledger();
     const fk = (globalThis as Record<string, unknown>).__edilForeignKey as string;

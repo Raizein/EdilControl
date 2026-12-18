@@ -131,7 +131,8 @@ export function ForemanHome() {
     ...db.movements.filter((m) => m.siteId === site.id).map((m) => m.productId),
     ...siteRequests.filter((r) => r.status !== "annullata").flatMap((r) => r.items.map((i) => i.productId)),
   ]);
-  const lowForSite = can("inventory.view") ? lowStockProducts(db, index).filter((x) => siteProducts.has(x.product.id)) : [];
+  // 0031: i prodotti sotto scorta sono solo del titolare.
+  const lowForSite = can("inventory.low_stock") ? lowStockProducts(db, index).filter((x) => siteProducts.has(x.product.id)) : [];
   const productOf = (id: string) => db.products.find((p) => p.id === id);
   const showMaterials = can("requests.view") || can("requests.create") || can("inventory.view");
 

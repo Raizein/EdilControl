@@ -612,7 +612,9 @@ function answerToday(ctx: Ctx): AssistantAnswer {
 
 function answerWarehouse(ctx: Ctx): AssistantAnswer {
   const index = buildStockIndex(ctx.db.movements);
-  const low = lowStockProducts(ctx.db, index);
+  // 0031: niente scorta minima per chi non è titolare (né numero, né elenco).
+  const showLow = ctx.can("inventory.low_stock");
+  const low = showLow ? lowStockProducts(ctx.db, index) : [];
   const active = ctx.db.products.filter((p) => p.active).length;
   const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString();
   // Solo i movimenti visibili all'utente: per il capocantiere non contano quelli dei cantieri che non segue.
@@ -621,7 +623,7 @@ function answerWarehouse(ctx: Ctx): AssistantAnswer {
     "magazzino",
     "answer",
     "Situazione del magazzino",
-    `${plural(active, "prodotto attivo", "prodotti attivi")} in ${plural(ctx.db.warehouses.length, "magazzino", "magazzini")}; ${low.length ? `${plural(low.length, "è sotto", "sono sotto")} la scorta minima` : "nessuno è sotto la scorta minima"}. Le giacenze sono calcolate dai movimenti registrati e non vengono modificate.`,
+    `${plural(active, "prodotto attivo", "prodotti attivi")} in ${plural(ctx.db.warehouses.length, "magazzino", "magazzini")}${showLow ? `; ${low.length ? `${plural(low.length, "è sotto", "sono sotto")} la scorta minima` : "nessuno è sotto la scorta minima"}` : ""}. Le giacenze sono calcolate dai movimenti registrati e non vengono modificate.`,
   );
   a.kpis = [
     // Valore economico solo con `costs.view`, come nella pagina Magazzino.
@@ -629,7 +631,7 @@ function answerWarehouse(ctx: Ctx): AssistantAnswer {
       ? { label: "Valore a costo", value: formatCurrency(inventoryValue(ctx.db, index), { compact: true }) }
       : { label: "Magazzini", value: String(ctx.db.warehouses.length) },
     { label: "Prodotti attivi", value: String(active) },
-    { label: "Sotto scorta", value: String(low.length), tone: low.length ? "warning" : undefined },
+    ...(showLow ? [{ label: "Sotto scorta", value: String(low.length), tone: low.length ? ("warning" as const) : undefined }] : []),
     { label: "Movimenti ultimi 7 giorni", value: String(recent) },
   ];
   a.links = [
@@ -678,8 +680,9 @@ const INTENTS: IntentDef[] = [
   },
   {
     id: "sotto_scorta",
-    question: { admin: "Quali prodotti sono sotto la scorta minima?", capocantiere: "Quali prodotti sono sotto la scorta minima?", operaio: "" },
-    allowed: (ctx) => ctx.can("inventory.view"),
+    question: { admin: "Quali prodotti sono sotto la scorta minima?", capocantiere: "", operaio: "" },
+    // 0031: solo il titolare vede i prodotti sotto scorta.
+    allowed: (ctx) => ctx.can("inventory.low_stock"),
     match: (t) => has(t, /sotto (la )?scorta|scorta minima|sottoscorta|esauriment|riordin|scorte basse|scarseggi/),
     answer: answerLowStock,
   },

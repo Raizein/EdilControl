@@ -58,6 +58,8 @@ export function RequestDetail({ id }: { id: string }) {
   const order = request.purchaseOrderId ? db.purchaseOrders.find((o) => o.id === request.purchaseOrderId) : null;
   const open = request.status === "in_attesa" || REQUEST_AWAITING_DELIVERY.includes(request.status);
   const late = open && isPastDate(request.neededBy, now);
+  // Giacenza solo per chi approva (titolare): il capocantiere vede soltanto i propri magazzini, non il confronto con il totale.
+  const showStock = can("requests.approve");
   const canApprove = can("requests.approve") && request.status === "in_attesa";
   const canDeliver = can("requests.deliver") && REQUEST_AWAITING_DELIVERY.includes(request.status);
   const canOrder = can("orders.manage") && !request.purchaseOrderId && ["approvata", "parzialmente_consegnata"].includes(request.status);
@@ -233,7 +235,7 @@ export function RequestDetail({ id }: { id: string }) {
                       {closures.length > 0 && <th scope="col" className={cn(TH, "text-right")}>Chiusi</th>}
                       <th scope="col" className={cn(TH, "text-right")}>Da consegnare</th>
                       <th scope="col" className={TH}>Avanzamento</th>
-                      <th scope="col" className={cn(TH, "text-right")}>In magazzino</th>
+                      {showStock && <th scope="col" className={cn(TH, "text-right")}>In magazzino</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -275,9 +277,11 @@ export function RequestDetail({ id }: { id: string }) {
                           <td className={TD}>
                             <ProgressBar value={pct} tone={pct >= 100 ? "success" : "navy"} className="w-20" label={`Consegnato ${p?.name ?? ""}`.trim()} />
                           </td>
-                          <td className={cn(TD, "text-right whitespace-nowrap tabular", !(open && residual > stock) && "text-muted-foreground")}>
-                            {open && residual > stock ? <StockShortage>{fmt(stock)}</StockShortage> : fmt(stock)}
-                          </td>
+                          {showStock && (
+                            <td className={cn(TD, "text-right whitespace-nowrap tabular", !(open && residual > stock) && "text-muted-foreground")}>
+                              {open && residual > stock ? <StockShortage>{fmt(stock)}</StockShortage> : fmt(stock)}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -333,10 +337,12 @@ export function RequestDetail({ id }: { id: string }) {
                             <dd className="tabular">{fmt(it.quantityClosed ?? 0)}</dd>
                           </div>
                         )}
-                        <div className="flex justify-between gap-2">
-                          <dt className="text-muted-foreground">In magazzino</dt>
-                          <dd className="tabular">{open && residual > stock ? <StockShortage>{fmt(stock)}</StockShortage> : fmt(stock)}</dd>
-                        </div>
+                        {showStock && (
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-muted-foreground">In magazzino</dt>
+                            <dd className="tabular">{open && residual > stock ? <StockShortage>{fmt(stock)}</StockShortage> : fmt(stock)}</dd>
+                          </div>
+                        )}
                       </dl>
                     </li>
                   );

@@ -87,6 +87,25 @@ export const openApiSpec = {
         },
       },
     },
+    "/commesse": {
+      post: {
+        summary: "Commessa in bozza (ambito commesse:write, idempotente per event_id)",
+        description: "Crea una commessa in stato `pianificazione`, avanzamento 0, senza budget, importo, capocantiere o personale: la rende attiva il titolare dall'app. Campi ammessi: `event_id`, `site_code`, `name`, `client`, `address`, `city` e `occurred_at` (facoltativo, solo come dato dell'origine); qualunque altro campo → 422. Codice interno generato dal server. Stesso `event_id` e contenuto → 200 con la risposta salvata (`duplicate: true`); contenuto diverso → 409 `event_id_in_conflitto`; `site_code` già usato → 409 `commessa_esistente` (nessuna commessa viene modificata). Serve l'interruttore delle scritture dell'azienda.",
+        requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Commessa" } } } },
+        responses: {
+          "201": { description: "Creata", content: { "application/json": { schema: { $ref: "#/components/schemas/EsitoCommessa" } } } },
+          "200": { description: "Già creata con gli stessi dati (duplicate: true)", content: { "application/json": { schema: { $ref: "#/components/schemas/EsitoCommessa" } } } },
+          "401": error("chiave_non_valida"),
+          "403": error("ambito_non_concesso | scritture_disabilitate"),
+          "409": error("event_id_in_conflitto | commessa_esistente"),
+          "413": error("corpo_troppo_grande"),
+          "415": error("tipo_non_supportato"),
+          "422": error("dati_non_validi (anche per campi non ammessi)"),
+          "429": error("limite_superato"),
+          "503": error("servizio_non_disponibile"),
+        },
+      },
+    },
   },
   components: {
     securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "ec_<prefisso>_<segreto>" } },
@@ -97,7 +116,7 @@ export const openApiSpec = {
       },
       Articolo: {
         type: "object",
-        properties: { id: { type: "string", format: "uuid" }, sku: { type: "string" }, name: { type: "string" }, unit: { type: "string" }, category: { type: "string" }, subcategory: { type: ["string", "null"] }, min_stock: { type: "number" }, active: { type: "boolean" }, updated_at: { type: "string", format: "date-time" } },
+        properties: { id: { type: "string", format: "uuid" }, sku: { type: "string" }, name: { type: "string" }, unit: { type: "string" }, category: { type: "string" }, subcategory: { type: ["string", "null"] }, active: { type: "boolean" }, updated_at: { type: "string", format: "date-time" } },
       },
       ArticoliPage: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Articolo" } }, next_cursor: { type: ["string", "null"] } } },
       Magazzino: {
@@ -143,6 +162,26 @@ export const openApiSpec = {
         properties: {
           source: { type: "string", enum: ["erp"] }, key_name: { type: ["string", "null"] }, event_id: { type: "string" }, operator_code: { type: "string" },
           operator_name: { type: ["string", "null"] }, site_code: { type: "string" }, occurred_at: { type: "string", format: "date-time" }, received_at: { type: "string", format: "date-time" },
+        },
+      },
+      Commessa: {
+        type: "object",
+        additionalProperties: false,
+        required: ["event_id", "site_code", "name"],
+        properties: {
+          event_id: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,100}$" },
+          site_code: { type: "string", pattern: "^[A-Za-z0-9._-]{1,30}$", description: "Codice commessa ERP (diventa erp_code)" },
+          name: { type: "string", maxLength: 120 }, client: { type: "string", maxLength: 200 }, address: { type: "string", maxLength: 200 },
+          city: { type: "string", maxLength: 100 }, occurred_at: { type: "string", format: "date-time", description: "Facoltativo: data dell'evento nell'ERP" },
+        },
+      },
+      EsitoCommessa: {
+        type: "object",
+        properties: {
+          event_id: { type: "string" }, duplicate: { type: "boolean" }, site_id: { type: "string" }, code: { type: "string", description: "Codice interno generato" },
+          site_code: { type: "string" }, name: { type: "string" },
+          status: { type: "string", enum: ["pianificazione"] }, progress: { type: "integer", enum: [0] },
+          origin: { type: "object", properties: { source: { type: "string" }, key_name: { type: ["string", "null"] }, event_id: { type: "string" }, site_code: { type: "string" }, occurred_at: { type: ["string", "null"] }, received_at: { type: "string" } } },
         },
       },
       MovimentiPage: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Movimento" } }, next_cursor: { type: "integer" }, has_more: { type: "boolean" } } },
