@@ -33,6 +33,9 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
   const db = useDb();
   const editing = requestId ? db.materialRequests.find((r) => r.id === requestId) ?? null : null;
   const can = usePermission();
+  // Il titolare vede la giacenza totale; il capocantiere solo quella dei propri magazzini (il resto non gli arriva dal database).
+  const ownStockOnly = !can("requests.approve");
+  const stockWord = ownStockOnly ? "nei tuoi magazzini" : "in magazzino";
   const visible = useVisibleSiteIds();
   const router = useRouter();
   const params = useSearchParams();
@@ -73,7 +76,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
 
   const productOptions = db.products
     .filter((p) => p.active)
-    .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · in magazzino ${formatQty(stockFromIndex(index, p.id), p.unit)}`, keywords: [p.sku] }));
+    .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${stockWord} ${formatQty(stockFromIndex(index, p.id), p.unit)}`, keywords: [p.sku] }));
 
   const onSubmit = handleSubmit((values) => {
     if (editing) {
@@ -161,7 +164,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
                     <Input placeholder="Nota (facoltativa, es. lavorazione)" aria-label="Nota" maxLength={200} {...register(`items.${i}.note`)} />
                   </div>
                   {product && (
-                    <p className="text-xs text-muted-foreground">Giacenza totale attuale: {formatQty(stockFromIndex(index, product.id), product.unit)}</p>
+                    <p className="text-xs text-muted-foreground">{ownStockOnly ? "Nei tuoi magazzini" : "Giacenza totale attuale"}: {formatQty(stockFromIndex(index, product.id), product.unit)}</p>
                   )}
                 </li>
               );

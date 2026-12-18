@@ -137,7 +137,8 @@ describe("Payload delle scritture verso Supabase", () => {
     // 0024: + fornitori e mezzi (crea, modifica, attivo), solo online.
     // 0025: + dati dell'azienda e DDT (ricevimento con DDT, DDT del fornitore, allegato, bozza, emissione, reso, annullamento,
     //       nota di credito), solo online.
-    expect(REMOTE_COMMANDS.size).toBe(60);
+    // 0030: + aggiungi e togli membro di furgone o squadra, solo online.
+    expect(REMOTE_COMMANDS.size).toBe(62);
     for (const a of [createProduct, updateProduct, registerManualMovement, registerConsumption, saveReportDraft, submitReport] as Action<never, unknown>[]) {
       expect(remoteCommandFor(a)).not.toBeNull();
     }

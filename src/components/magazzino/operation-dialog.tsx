@@ -137,7 +137,7 @@ export function OperationDialog({
   const whName = (id: ID | null) =>
     id?.startsWith(SITE_PREFIX)
       ? `Magazzino ${db.sites.find((s) => `${SITE_PREFIX}${s.id}` === id)?.name ?? "di cantiere"} (nuovo)`
-      : (db.warehouses.find((w) => w.id === id)?.name ?? "—");
+      : (db.warehouses.find((w) => w.id === id)?.name ?? db.returnDestinations?.find((d) => d.id === id)?.name ?? "—");
   // A chi è affidato: il responsabile del magazzino di destinazione (o il capocantiere per un nuovo magazzino di cantiere).
   const assignee =
     header.kind === "affidamento"
@@ -448,7 +448,9 @@ export function OperationDialog({
                 const p = productOf(l.productId);
                 if (!p) return null;
                 const a = availability?.get(l.key);
-                const entryWh = header.kind === "rettifica" ? (header.adjustment === "aumento" ? header.fromWarehouseId : null) : toList && !toSiteId ? header.toWarehouseId : null;
+                const entryWhRaw = header.kind === "rettifica" ? (header.adjustment === "aumento" ? header.fromWarehouseId : null) : toList && !toSiteId ? header.toWarehouseId : null;
+                // 0031: nessuna giacenza per una destinazione non visibile (capocantiere che rende al principale).
+                const entryWh = entryWhRaw && db.warehouses.some((w) => w.id === entryWhRaw) ? entryWhRaw : null;
                 return (
                   <li key={l.key} className="flex flex-col gap-0.5 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
                     <span className="min-w-0 truncate font-medium">{p.name}</span>

@@ -409,16 +409,19 @@ describe("Magazzini e ubicazioni", () => {
       expect(visible(USER.giuseppe, aff)).toBe(true);
       expect(visible(USER.luca, aff)).toBe(false);
     });
-    it("movimenti interni tra magazzini fissi: li vede il capocantiere, non l'operaio", () => {
+    it("movimenti interni tra magazzini fissi: solo il titolare (0031: non il capocantiere né l'operaio)", () => {
       const tr = opId(h.op("trasferimento", { fromWarehouseId: WH.central, toWarehouseId: WH.bergamo, lines: [{ productId: cement, quantity: 1 }] }));
-      expect(visible(USER.luca, tr)).toBe(true);
+      expect(visible(USER.admin, tr)).toBe(true);
+      expect(visible(USER.luca, tr)).toBe(false);
       expect(visible(USER.giuseppe, tr)).toBe(false);
     });
     it("magazzino temporaneo di un cantiere non suo: escluso anche se il movimento non ha cantiere", () => {
       const squadraCondominio = h.warehouse({ kind: "squadra", code: "SQ-CON", siteId: SITE.condominio, responsibleEmployeeId: EMP.paolo });
       const aff = opId(h.op("affidamento", { fromWarehouseId: WH.central, toWarehouseId: squadraCondominio, lines: [{ productId: cement, quantity: 1 }] }));
       expect(visible(USER.luca, aff)).toBe(false);
-      expect(visible(USER.andrea, aff)).toBe(true);
+      // 0031: parte dal principale, quindi nemmeno il capocantiere di quel cantiere lo vede; il responsabile sì.
+      expect(visible(USER.andrea, aff)).toBe(false);
+      expect(visible(USER.admin, aff)).toBe(true);
     });
   });
 });

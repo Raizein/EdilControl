@@ -32,7 +32,9 @@ export function WarehouseOverview() {
   const visible = useVisibleSiteIds();
   const view = useMovementView();
   const index = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
-  const low = useMemo(() => lowStockProducts(db, index), [db, index]);
+  // 0031: prodotti sotto scorta solo per il titolare.
+  const showLow = can("inventory.low_stock");
+  const low = useMemo(() => (showLow ? lowStockProducts(db, index) : []), [db, index, showLow]);
   const committed = useMemo(() => committedToSites(db, visible), [db, visible]);
   // Le quantità in arrivo dagli ordini sono un dato degli acquisti: solo per chi gestisce gli ordini.
   const incoming = useMemo(() => (can("orders.manage") ? incomingFromOrders(db) : null), [db, can]);
@@ -78,16 +80,18 @@ export function WarehouseOverview() {
         />
       </div>
 
-      <KpiStrip cols={showMoney ? 5 : 4} label="Riepilogo magazzino" className="mb-0 md:mb-0">
+      <KpiStrip cols={showMoney ? (showLow ? 5 : 4) : showLow ? 4 : 3} label="Riepilogo magazzino" className="mb-0 md:mb-0">
         <KpiStripItem label="Articoli attivi" value={activeProducts.length} hint={`In ${db.warehouses.length} ${db.warehouses.length === 1 ? "magazzino" : "magazzini"}`} href="/magazzino?tab=giacenze" />
-        <KpiStripItem
-          label="Sotto scorta"
-          value={low.length}
-          tone={low.length ? "warning" : undefined}
-          hint={low.length ? "Da riordinare" : "Tutte le scorte sopra il minimo"}
-          href="/magazzino?tab=giacenze&scorta=bassa"
-          emphasis={low.length > 0}
-        />
+        {showLow && (
+          <KpiStripItem
+            label="Sotto scorta"
+            value={low.length}
+            tone={low.length ? "warning" : undefined}
+            hint={low.length ? "Da riordinare" : "Tutte le scorte sopra il minimo"}
+            href="/magazzino?tab=giacenze&scorta=bassa"
+            emphasis={low.length > 0}
+          />
+        )}
         {can("requests.view") ? (
           <KpiStripItem
             label="Da consegnare"
@@ -104,6 +108,7 @@ export function WarehouseOverview() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
+{showLow && (
           <SectionCard
             id="da-riordinare"
             title={`Da riordinare (${low.length})`}
@@ -148,6 +153,7 @@ export function WarehouseOverview() {
               </ul>
             )}
           </SectionCard>
+          )}
 
           <SectionCard title="Ultimi movimenti" viewAll={{ href: "/magazzino?tab=movimenti", label: "Tutti i movimenti" }} contentClassName="p-0">
             {recent.length === 0 ? (
