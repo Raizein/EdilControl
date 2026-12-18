@@ -28,7 +28,7 @@ function eventLook(a: Activity, kind: CalendarEvent["kind"]) {
  * Calendario attività dei prossimi 7 giorni: inizi e scadenze delle lavorazioni non completate.
  * Su smartphone diventa un elenco per giorno; da tablet in su una settimana in colonne.
  */
-export function ActivityCalendar({ db, now, siteIds, days = 7 }: { db: DemoDatabase; now: Date; siteIds: Set<ID> | null; days?: number }) {
+export function ActivityCalendar({ db, now, siteIds, days = 7, layout = "week" }: { db: DemoDatabase; now: Date; siteIds: Set<ID> | null; days?: number; /** `list`: solo i giorni con eventi, in colonna stretta. */ layout?: "week" | "list" }) {
   const dates = Array.from({ length: days }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     return { date: d, iso: toISODate(d) };
@@ -43,6 +43,45 @@ export function ActivityCalendar({ db, now, siteIds, days = 7 }: { db: DemoDatab
   });
   const total = byDay.reduce((s, d) => s + d.events.length, 0);
   const siteName = (id: ID) => db.sites.find((s) => s.id === id)?.name ?? "";
+
+  if (layout === "list") {
+    return (
+      <SectionCard
+        title="Calendario attività"
+        description={total ? `${total} tra inizi e scadenze nei prossimi ${days} giorni` : `Nessun inizio o scadenza nei prossimi ${days} giorni`}
+        contentClassName="p-0"
+      >
+        <ol className="divide-y">
+          {byDay.filter((d) => d.events.length > 0).map(({ date, iso, events }) => (
+            <li key={iso} className="flex gap-3 px-4 py-3 md:px-5">
+              <p className="w-9 shrink-0 text-center text-muted-foreground-strong">
+                <span className="block text-xs capitalize">{formatDate(date, "EEE")}</span>
+                <span className="tabular block text-xl leading-6 font-semibold text-navy">{formatDate(date, "d")}</span>
+              </p>
+              <ul className="min-w-0 flex-1 space-y-2">
+                {events.map(({ activity: a, kind }) => {
+                  const look = eventLook(a, kind);
+                  return (
+                    <li key={`${a.id}-${kind}`}>
+                      <Link href={`/attivita?cantiere=${a.siteId}`} className={cn("block rounded-sm border-l-[3px] pl-3 text-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring", look.border)}>
+                        <span className="block font-medium break-words text-foreground">{a.title}</span>
+                        <span className="block text-xs break-words text-muted-foreground">
+                          <span className={cn("font-medium", look.iconClass)}>{look.label}</span> · {siteName(a.siteId)}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+        <Link href="/scadenze" className="flex min-h-11 items-center border-t px-4 text-[0.8125rem] font-medium text-navy outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring md:px-5">
+          Scadenze documenti →
+        </Link>
+      </SectionCard>
+    );
+  }
 
   return (
     <SectionCard
