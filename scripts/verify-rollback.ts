@@ -158,10 +158,18 @@ const CASES: Case[] = [
     // Solo regole di lettura e due funzioni: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
     data: null,
   },
+  {
+    migration: "20261222000032",
+    rollback: "docs/rollback/0032_api_erp_commesse.sql",
+    // Una chiave con l'ambito «commesse:write» (dati finti): il rollback deve rifiutarsi.
+    data: `
+      insert into public.api_keys (organization_id, name, prefix, key_hash, scopes)
+      values ('${ORG}', 'Prova rollback 0032', 'rb0032aa', sha256(convert_to('ec_rb0032aa_finta', 'UTF8')), '{commesse:write}');`,
+  },
 ];
 
 /** Rollback in catena (0031 → 0030 → 0029 → 0028 → 0027) su tutte le migrazioni: il catalogo torna a quello della 0026. */
-const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0031_perimetro_capocantiere.sql", "docs/rollback/0030_membri_furgoni_squadre.sql", "docs/rollback/0029_api_erp_disponibilita.sql",
+const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0032_api_erp_commesse.sql", "docs/rollback/0031_perimetro_capocantiere.sql", "docs/rollback/0030_membri_furgoni_squadre.sql", "docs/rollback/0029_api_erp_disponibilita.sql",
   "docs/rollback/0028_guardia_lock_movimenti.sql", "docs/rollback/0027_api_erp.sql"] };
 
 let passed = 0;

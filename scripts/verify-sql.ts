@@ -575,7 +575,7 @@ const EMP_GIUSEPPE = "de000000-0002-4000-8000-000000000003";
 const ANON_FUNCTION_WHITELIST: string[] = [
   "api_v1_articoli(text,uuid,integer)", "api_v1_cantieri(text,uuid,integer)", "api_v1_giacenze(text,timestamp with time zone,bigint)",
   "api_v1_magazzini(text)", "api_v1_movimenti(text,bigint,integer)", "api_v1_scarichi(text,jsonb)",
-  "api_v1_disponibilita(text,text,text)",
+  "api_v1_disponibilita(text,text,text)", "api_v1_commesse(text,jsonb)",
 ];
 
 async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey }: LedgerCtx) {

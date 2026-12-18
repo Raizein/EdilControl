@@ -170,6 +170,76 @@ export type Database = {
           },
         ];
       };
+      api_commesse: {
+        Row: {
+          id: string;
+          organization_id: string;
+          event_id: string;
+          site_code: string;
+          name: string;
+          client: string;
+          address: string;
+          city: string;
+          occurred_at: string | null;
+          site_id: string;
+          key_id: string | null;
+          response: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          event_id: string;
+          site_code: string;
+          name: string;
+          client: string;
+          address: string;
+          city: string;
+          occurred_at?: string | null;
+          site_id: string;
+          key_id?: string | null;
+          response: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          event_id?: string;
+          site_code?: string;
+          name?: string;
+          client?: string;
+          address?: string;
+          city?: string;
+          occurred_at?: string | null;
+          site_id?: string;
+          key_id?: string | null;
+          response?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "api_commesse_key_id_fkey";
+            columns: ["key_id"];
+            isOneToOne: false;
+            referencedRelation: "api_keys";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_commesse_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_commesse_site_id_fkey";
+            columns: ["site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       api_keys: {
         Row: {
           id: string;
@@ -3710,6 +3780,7 @@ export type Database = {
           updated_at: string;
           deleted_at: string | null;
           erp_code: string | null;
+          erp: Json | null;
         };
         Insert: {
           id?: string;
@@ -3732,6 +3803,7 @@ export type Database = {
           updated_at?: string;
           deleted_at?: string | null;
           erp_code?: string | null;
+          erp?: Json | null;
         };
         Update: {
           id?: string;
@@ -3754,6 +3826,7 @@ export type Database = {
           updated_at?: string;
           deleted_at?: string | null;
           erp_code?: string | null;
+          erp?: Json | null;
         };
         Relationships: [
           {

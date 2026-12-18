@@ -6,6 +6,7 @@ import {
   bearerKey,
   defaultDeps,
   handleArticoli,
+  handleCommesse,
   handleDisponibilita,
   handleGiacenze,
   handleMagazzini,
@@ -181,8 +182,9 @@ describe("sicurezza del codice", () => {
 
 describe("OpenAPI", () => {
   it("descrive tutti gli endpoint e nessun campo riservato", () => {
-    expect(Object.keys(openApiSpec.paths).sort()).toEqual(["/articoli", "/cantieri", "/disponibilita", "/giacenze", "/magazzini", "/movimenti", "/scarichi"]);
-    const txt = JSON.stringify(openApiSpec.components.schemas);
+    expect(Object.keys(openApiSpec.paths).sort()).toEqual(["/articoli", "/cantieri", "/commesse", "/disponibilita", "/giacenze", "/magazzini", "/movimenti", "/scarichi"]);
+    // Commessa è lo schema di INGRESSO di POST /commesse (cliente inviato dall'ERP): nessuna risposta lo restituisce.
+    const txt = JSON.stringify(Object.fromEntries(Object.entries(openApiSpec.components.schemas).filter(([k]) => k !== "Commessa")));
     expect(txt).not.toMatch(/unit_cost|price|iban|budget|contract_value|min_stock|supplier|hourly_cost|"client"|phone|email/);
     expect(openApiSpec.components.schemas.Scarico.required).toEqual(["event_id", "product_id", "quantity", "site_code", "operator_code", "occurred_at"]);
     expect(openApiSpec.components.schemas.Scarico.properties.warehouse.enum).toEqual(["auto", "furgone", "commessa"]);
@@ -223,5 +225,44 @@ describe("origine ERP dell'operazione (0029)", () => {
     expect(operationOriginFromRow({ origin: "app", erp: null })).toEqual({ origin: "app", erp: null });
     expect(operationOriginFromRow({})).toEqual({ origin: "app", erp: null });
     expect(operationOriginFromRow({ origin: "erp", erp: "x" })).toEqual({ origin: "app", erp: null });
+  });
+});
+
+describe("POST /commesse (0032)", () => {
+  const req = (body: string, headers: Record<string, string> = {}) =>
+    new Request(`${BASE}/commesse`, { method: "POST", body, headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json", ...headers } });
+  const valid = { event_id: "COMM-1", site_code: "C-1", name: "Commessa di prova", client: "Cliente di prova", address: "Via Prova 1", city: "Città di prova" };
+
+  it("inoltra l'oggetto e la chiave intera a api_v1_commesse (i campi ammessi li controlla il database)", async () => {
+    const { deps, calls } = fakeDeps({ status: 201, body: { site_id: "s", status: "pianificazione", duplicate: false } });
+    const r = await handleCommesse(req(JSON.stringify(valid)), deps);
+    expect(r.status).toBe(201);
+    expect(calls).toEqual([{ fn: "api_v1_commesse", args: { p_key: KEY, p: valid } }]);
+  });
+  it("409 e 403 del database passano invariati", async () => {
+    for (const [status, code] of [[409, "commessa_esistente"], [409, "event_id_in_conflitto"], [403, "ambito_non_concesso"]] as const) {
+      const { deps } = fakeDeps({ status, body: { error: { code, message: "m" } } });
+      const r = await handleCommesse(req(JSON.stringify(valid)), deps);
+      expect(r.status).toBe(status);
+      expect((await r.json()).error.code).toBe(code);
+    }
+  });
+  it("Content-Type non JSON → 415; corpo oltre il limite → 413; JSON non valido, array o null → 422; nessuna chiamata", async () => {
+    const cases: [Request, number][] = [
+      [req(JSON.stringify(valid), { "content-type": "text/plain" }), 415],
+      [req(JSON.stringify({ ...valid, name: "x".repeat(MAX_BODY_BYTES) })), 413],
+      [req("{non json"), 422], [req("[]"), 422], [req("null"), 422],
+    ];
+    for (const [request, status] of cases) {
+      const { deps, calls } = fakeDeps();
+      expect((await handleCommesse(request, deps)).status).toBe(status);
+      expect(calls).toHaveLength(0);
+    }
+  });
+  it("OpenAPI: solo i campi ammessi, nessun campo riservato", () => {
+    const c = openApiSpec.components.schemas.Commessa;
+    expect(Object.keys(c.properties).sort()).toEqual(["address", "city", "client", "event_id", "name", "occurred_at", "site_code"]);
+    expect(c.additionalProperties).toBe(false);
+    expect(JSON.stringify(c)).not.toMatch(/budget|contract|foreman|worker|status|progress|start_date/);
   });
 });
