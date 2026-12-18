@@ -4225,6 +4225,8 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
   const loc = async (wh: string, parent: string | null, name: string) => { await as("admin"); return val<string>("select public.create_location($1, $2, $3) as v", [wh, parent, name]); };
   const del = (p: Record<string, unknown>) => fails("select public.delete_location($1::jsonb)", [JSON.stringify(p)]);
   const delOk = async (p: Record<string, unknown>) => val<Record<string, unknown>>("select public.delete_location($1::jsonb) as v", [JSON.stringify(p)]);
+  /** Impatto mostrato nella finestra di conferma (0033): sotto-ubicazioni e articoli collegati attesi. */
+  const impatto = (subs: number, arts: number) => ({ expected_sublocations: subs, expected_articles: arts });
   const move = (p: Record<string, unknown>) => fails("select public.move_location($1::jsonb)", [JSON.stringify(p)]);
   const pathOf = async (id: string) => { await su(); return val<string>("select public._location_path($1) as v", [id]); };
   const exists = async (id: string) => { await su(); return val<boolean>("select exists (select 1 from warehouse_locations where id = $1) as v", [id]); };
@@ -4315,12 +4317,12 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
   });
   await safe("ramo con sotto-ubicazioni senza conferma: rifiutato (EC_DATI), nulla eliminato", async () => {
     await as("admin");
-    const e = await del({ operation_key: "ver23:ramo:senza-conferma", location_id: p2, articles: "unlink" });
+    const e = await del({ operation_key: "ver23:ramo:senza-conferma", location_id: p2, articles: "unlink", ...impatto(2, linked) });
     return [code(e) === "EC_DATI" && /2 sotto-ubicazioni/.test(e ?? "") && (await exists(p2)) && (await exists(p4)), e ?? ""];
   });
   await safe("articoli collegati senza scelta: rifiutato con l'elenco (codice e nome, primi 10 e «e altri N»)", async () => {
     await as("admin");
-    const e = await del({ operation_key: "ver23:articoli:senza-scelta", location_id: p2, confirm_branch: true });
+    const e = await del({ operation_key: "ver23:articoli:senza-scelta", location_id: p2, confirm_branch: true, ...impatto(2, linked) });
     const first = skus[0];
     const others = linked - 10;
     return [code(e) === "EC_DATI" && e!.includes(`${linked} articoli collegati`) && e!.includes(first.sku) && e!.includes(`e altri ${others}`) && (await exists(p2)), e ?? ""];
@@ -4328,9 +4330,37 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
   await safe("destinazione non valida: nel ramo da eliminare o in un altro magazzino → EC_DATI", async () => {
     const other = await loc(WH_DEPOSITO, null, "VER23 Altrove");
     await as("admin");
-    const inBranch = await del({ operation_key: "ver23:dest:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: pc });
-    const otherWh = await del({ operation_key: "ver23:dest:altro", location_id: p2, confirm_branch: true, articles: "move", target_location_id: other });
+    const inBranch = await del({ operation_key: "ver23:dest:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: pc, ...impatto(2, linked) });
+    const otherWh = await del({ operation_key: "ver23:dest:altro", location_id: p2, confirm_branch: true, articles: "move", target_location_id: other, ...impatto(2, linked) });
     return [code(inBranch) === "EC_DATI" && code(otherWh) === "EC_DATI", `${inBranch} | ${otherWh}`];
+  });
+
+  // --- 0033: impatto aggiornato e tutto-o-niente ---------------------------------------------
+  const snap = async () => {
+    await su();
+    return JSON.stringify((await db.query("select (select count(*) from warehouse_locations)::int l, (select md5(coalesce(string_agg(product_id::text || location_id::text, ',' order by product_id), '')) from product_locations) p")).rows[0]);
+  };
+  await safe("impatto mancante: EC_DATI; impatto cambiato (sotto-ubicazioni o articoli diversi): EC_STATO e nessuna modifica", async () => {
+    await as("admin");
+    const before = await snap();
+    await as("admin");
+    const base = { location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest };
+    const missing = await del({ operation_key: "ver30:manca", ...base });
+    const subs = await del({ operation_key: "ver30:subs", ...base, ...impatto(1, linked) });
+    const arts = await del({ operation_key: "ver30:arts", ...base, ...impatto(2, linked - 1) });
+    const after = await snap();
+    return [code(missing) === "EC_DATI" && code(subs) === "EC_STATO" && code(arts) === "EC_STATO" && before === after && (await exists(p2)),
+      `${missing} | ${subs} | ${arts}`];
+  });
+  await safe("tutto o niente: destinazione disattivata → rifiutato, ubicazioni e articoli invariati", async () => {
+    const off = await loc(WH_CENTRAL, null, "VER30 Spenta");
+    await as("admin");
+    await val<boolean>("select public.set_location_active($1, false) as v", [off]);
+    const before = await snap();
+    await as("admin");
+    const e = await del({ operation_key: "ver30:destinazione-spenta", location_id: p2, confirm_branch: true, articles: "move", target_location_id: off, ...impatto(2, linked) });
+    const after = await snap();
+    return [code(e) === "EC_STATO" && before === after && (await exists(p2)) && (await exists(p4)), `${e}`];
   });
 
   // Eliminazione consentita anche con giacenza, dopo «Sposta in…»: storico e giacenza invariati.
@@ -4338,7 +4368,7 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
   let res: Record<string, unknown> = {};
   await safe("con giacenza: eliminazione del ramo consentita dopo «Sposta in…»; articoli nella destinazione; registro invariato", async () => {
     await as("admin");
-    res = await delOk({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest });
+    res = await delOk({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest, ...impatto(2, linked) });
     await su();
     const moved = Number(await val<number>("select count(*)::int as v from product_locations where location_id = $1", [dest]));
     const gone = !(await exists(p2)) && !(await exists(pc)) && !(await exists(p4));
@@ -4358,8 +4388,8 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
   });
   await safe("idempotenza: stessa chiave e stesso contenuto = stesso risultato (duplicate), contenuto diverso = EC_CHIAVE", async () => {
     await as("admin");
-    const again = await delOk({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest });
-    const other = await del({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "unlink" });
+    const again = await delOk({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "move", target_location_id: dest, ...impatto(2, linked) });
+    const other = await del({ operation_key: "ver23:elimina:ramo", location_id: p2, confirm_branch: true, articles: "unlink", ...impatto(2, linked) });
     await su();
     const n = Number(await val<number>("select count(*)::int as v from audit_logs where action = 'ubicazione.eliminata' and entity_id = $1", [p2]));
     return [again.duplicate === true && again.deleted === 3 && code(other) === "EC_CHIAVE" && n === 1, `${JSON.stringify(again)} | ${other} | audit ${n}`];
@@ -4369,7 +4399,7 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
     await su();
     await db.query("update product_locations set location_id = $1 where product_id = $2 and warehouse_id = $3", [single, cem, WH_CENTRAL]);
     await as("admin");
-    const r = await delOk({ operation_key: "ver23:elimina:scollega", location_id: single, articles: "unlink" });
+    const r = await delOk({ operation_key: "ver23:elimina:scollega", location_id: single, articles: "unlink", ...impatto(0, 1) });
     await su();
     const left = Number(await val<number>("select count(*)::int as v from product_locations where product_id = $1 and warehouse_id = $2", [cem, WH_CENTRAL]));
     return [r.deleted === 1 && r.articles === 1 && left === 0 && !(await exists(single)), JSON.stringify(r)];
@@ -4379,7 +4409,7 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
     const r2 = await loc(WH_CENTRAL, r1, "Vuoto 1");
     await loc(WH_CENTRAL, r2, "Vuoto 1.1");
     await as("admin");
-    const r = await delOk({ operation_key: "ver23:elimina:vuoto", location_id: r1, confirm_branch: true });
+    const r = await delOk({ operation_key: "ver23:elimina:vuoto", location_id: r1, confirm_branch: true, ...impatto(2, 0) });
     return [r.deleted === 3 && r.articles === 0 && !(await exists(r1)), JSON.stringify(r)];
   });
   await safe("chiave mancante o troppo corta: EC_CHIAVE", async () => {

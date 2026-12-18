@@ -127,7 +127,7 @@ describe("Eliminazione (0023)", () => {
   it("solo il titolare: capocantiere e operaio rifiutati", () => {
     const { db, dest } = withTree();
     for (const u of [foreman, worker]) {
-      expect(fails(db, deleteLocation, { id: dest, operationKey: key(), confirmBranch: false, articles: null, targetId: null }, u)).toBeTruthy();
+      expect(fails(db, deleteLocation, { id: dest, operationKey: key(), confirmBranch: false, articles: null, targetId: null , expectedSublocations: 0, expectedArticles: 0 }, u)).toBeTruthy();
       expect(fails(db, moveLocation, { id: dest, operationKey: key(), parentId: null }, u)).toBeTruthy();
     }
   });
@@ -136,8 +136,8 @@ describe("Eliminazione (0023)", () => {
     const { db, p2 } = withTree();
     const pv = locationDeletePreview(db, p2);
     expect(pv).toMatchObject({ path: "Scaffale 1 › Piano 2", locations: 3, sublocations: 2, articles: [] });
-    expect(fails(db, deleteLocation, { id: p2, operationKey: key(), confirmBranch: false, articles: null, targetId: null })).toMatch(/ha 2 sotto-ubicazioni: conferma/);
-    const ok = must(db, deleteLocation, { id: p2, operationKey: key(), confirmBranch: true, articles: null, targetId: null });
+    expect(fails(db, deleteLocation, { id: p2, operationKey: key(), confirmBranch: false, articles: null, targetId: null , expectedSublocations: 2, expectedArticles: 0 })).toMatch(/ha 2 sotto-ubicazioni: conferma/);
+    const ok = must(db, deleteLocation, { id: p2, operationKey: key(), confirmBranch: true, articles: null, targetId: null , expectedSublocations: 2, expectedArticles: 0 });
     expect(ok.value).toMatchObject({ deleted: 3, articles: 0 });
     expect(ok.db.locations.some((l) => l.name === "Cassetto 4")).toBe(false);
     expect(ok.db.auditLogs[0]).toMatchObject({ action: "ubicazione.eliminata" });
@@ -151,7 +151,7 @@ describe("Eliminazione (0023)", () => {
     products.forEach((p, i) => { d = must(d, setProductLocation, { productId: p.id, warehouseId: main.id, locationId: i % 2 ? pc : c4 }).db; });
     const pv = locationDeletePreview(d, pc);
     expect(pv.articles).toHaveLength(12);
-    const msg = fails(d, deleteLocation, { id: pc, operationKey: key(), confirmBranch: true, articles: null, targetId: null });
+    const msg = fails(d, deleteLocation, { id: pc, operationKey: key(), confirmBranch: true, articles: null, targetId: null , expectedSublocations: 1, expectedArticles: 12 });
     expect(msg).toMatch(/Ci sono 12 articoli collegati/);
     expect(msg).toContain(`${pv.articles[0].sku} ${pv.articles[0].name}`);
     expect(msg).toMatch(/e altri 2\. Scegli «Sposta questi articoli in…» o «Scollega gli articoli»/);
@@ -165,7 +165,7 @@ describe("Eliminazione (0023)", () => {
     const pv = locationDeletePreview(d, pc);
     expect(pv.articlesWithStock).toBe(1);
     expect(pv.articles[0].stock).toBeGreaterThan(0);
-    const r = must(d, deleteLocation, { id: pc, operationKey: key(), confirmBranch: true, articles: "move", targetId: dest });
+    const r = must(d, deleteLocation, { id: pc, operationKey: key(), confirmBranch: true, articles: "move", targetId: dest , expectedSublocations: 1, expectedArticles: 1 });
     expect(r.value).toMatchObject({ deleted: 2, articles: 1 });
     expect(r.db.productLocations.find((x) => x.productId === p.id && x.warehouseId === main.id)?.locationId).toBe(dest);
     expect(r.db.movements).toBe(d.movements);
@@ -176,7 +176,7 @@ describe("Eliminazione (0023)", () => {
     const { db, dest } = withTree();
     const p = stockedProduct(db);
     const d = must(db, setProductLocation, { productId: p.id, warehouseId: main.id, locationId: dest }).db;
-    const r = must(d, deleteLocation, { id: dest, operationKey: key(), confirmBranch: false, articles: "unlink", targetId: null });
+    const r = must(d, deleteLocation, { id: dest, operationKey: key(), confirmBranch: false, articles: "unlink", targetId: null , expectedSublocations: 0, expectedArticles: 1 });
     expect(r.db.productLocations.some((x) => x.productId === p.id && x.warehouseId === main.id)).toBe(false);
     expect(locationPath(r.db, p.id, main.id)).toBeNull();
   });
@@ -185,16 +185,16 @@ describe("Eliminazione (0023)", () => {
     const { db, p2, c4, far } = withTree();
     const p = db.products[0];
     const d = must(db, setProductLocation, { productId: p.id, warehouseId: main.id, locationId: c4 }).db;
-    const del = (targetId: ID | null) => fails(d, deleteLocation, { id: p2, operationKey: key(), confirmBranch: true, articles: "move", targetId });
+    const del = (targetId: ID | null) => fails(d, deleteLocation, { id: p2, operationKey: key(), confirmBranch: true, articles: "move", targetId, expectedSublocations: 2, expectedArticles: 1 });
     expect(del(c4)).toMatch(/fa parte del ramo/);
     expect(del(far)).toMatch(/altro magazzino/);
     expect(del(null)).toMatch(/Indica l'ubicazione/);
   });
 
   it("payload della RPC delete_location e comando nella lista bianca (online)", () => {
-    expect(deleteLocationPayload({ id: "l", operationKey: "k-12345678", confirmBranch: true, articles: "move", targetId: "t" }))
-      .toEqual({ operation_key: "k-12345678", location_id: "l", confirm_branch: true, articles: "move", target_location_id: "t" });
-    expect(deleteLocationPayload({ id: "l", operationKey: "k-12345678", confirmBranch: false, articles: "unlink", targetId: "t" }).target_location_id).toBeNull();
+    expect(deleteLocationPayload({ id: "l", operationKey: "k-12345678", confirmBranch: true, articles: "move", targetId: "t", expectedSublocations: 2, expectedArticles: 3 }))
+      .toEqual({ operation_key: "k-12345678", location_id: "l", confirm_branch: true, articles: "move", target_location_id: "t", expected_sublocations: 2, expected_articles: 3 });
+    expect(deleteLocationPayload({ id: "l", operationKey: "k-12345678", confirmBranch: false, articles: "unlink", targetId: "t", expectedSublocations: 0, expectedArticles: 0 }).target_location_id).toBeNull();
     expect(remoteCommandFor(deleteLocation)?.name).toBe("locations.delete");
     expect(remoteCommandFor(moveLocation)?.name).toBe("locations.move");
     expect(remoteCommandFor(deleteLocation)?.queue).toBeUndefined();
