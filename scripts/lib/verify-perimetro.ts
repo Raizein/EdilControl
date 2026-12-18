@@ -121,6 +121,32 @@ export async function perimetroChecks({ db, one, as, fails, check }: DdtCtx) {
     return [l === 0 && g === 0, `${l} ${g}`];
   });
 
+  // --- 4b. Richiesta materiali: tutti gli articoli, nessuna giacenza dei magazzini fissi ------------
+  await safe("richiesta materiali: il capocantiere la crea con un articolo che ha giacenza solo nei magazzini fissi", async () => {
+    await as("admin");
+    const p = await one<{ id: string }>(
+      `select x.product_id id from public.stock_levels() x where x.warehouse_id = $1 and x.quantity > 0 order by x.product_id limit 1`, [WH_CENTRAL]);
+    await as("luca");
+    const visible = await n("select count(*)::int n from products where active and id = $1", [p!.id]);
+    const levels = await n("select count(*)::int n from public.stock_levels() where product_id = $1 and warehouse_id = any($2)", [p!.id, fixed]);
+    const req = await one<{ id: string }>(
+      `insert into material_requests (organization_id, site_id, requester_id, needed_by)
+       values ($1, $2, (select id from profiles where user_id = auth.uid()), current_date + 3) returning id`, [ORG, SITE_VILLA]);
+    await db.query(`insert into material_request_items (request_id, organization_id, product_id, quantity_requested) values ($1, $2, $3, 2)`, [req!.id, ORG, p!.id]);
+    const items = await n("select count(*)::int n from material_request_items where request_id = $1", [req!.id]);
+    await su();
+    return [visible === 1 && levels === 0 && items === 1, `articolo ${visible} · giacenze fisse ${levels} · righe ${items}`];
+  });
+  await safe("richiesta materiali: il capocantiere legge tutti gli articoli attivi, ma stock_levels non ha righe dei magazzini fissi", async () => {
+    await as("admin");
+    const all = await n("select count(*)::int n from products where active");
+    await as("luca");
+    const mine = await n("select count(*)::int n from products where active");
+    const fx = await n("select count(*)::int n from public.stock_levels() where warehouse_id = any($1)", [fixed]);
+    await su();
+    return [mine === all && all > 0 && fx === 0, `${mine}/${all} · ${fx}`];
+  });
+
   // --- 5. Titolare e operaio invariati --------------------------------------------------------
   await safe("titolare: vede ancora principale, depositi, i loro movimenti e le giacenze", async () => {
     await as("admin");

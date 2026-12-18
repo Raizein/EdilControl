@@ -4,12 +4,13 @@ import type { Action, ActionContext } from "@/lib/domain/core";
 import { createDemoDatabase } from "@/lib/seed/demo-seed";
 import { registerStockOperation } from "@/features/inventory/operations";
 import { operationWarehouseOptions } from "@/features/inventory/operation-lines";
-import { isPermanentWarehouse, lowStockProducts, scopeDatabaseForUser, siteMaterialSummary } from "@/lib/domain/inventory";
+import { isPermanentWarehouse, lowStockProducts, scopeDatabaseForUser, siteMaterialSummary, siteStockSummary, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
+import { createRequest } from "@/features/procurement/requests";
 import { can } from "@/lib/permissions";
 import { productFromRow } from "@/repositories/supabase/mappers";
 import { answerIntent, allowedIntents } from "@/features/assistant/engine";
 import type { StockOperationInput } from "@/lib/validation/schemas";
-import { SITE, USER, WH } from "@/lib/seed/ids";
+import { EMP, SITE, USER, WH } from "@/lib/seed/ids";
 
 /**
  * Perimetro del capocantiere (0031): in demo le stesse regole del database. Il capocantiere non vede principale e
@@ -138,5 +139,77 @@ describe("lettura da Supabase: scorta minima", () => {
   it("senza product_min_stock (non titolare) la scorta minima vale 0; con il valore del titolare la usa", () => {
     expect(productFromRow(row, null).minStock).toBe(0);
     expect(productFromRow(row, null, 12).minStock).toBe(12);
+  });
+});
+
+describe("pagina cantiere e richiesta materiali del capocantiere", () => {
+  const WH_SITE = "pc-wh-cantiere";
+  const WH_FUR_MEMBER = "pc-wh-fur-membro";
+  const WH_FUR_OTHER = "pc-wh-fur-altro";
+
+  /** Magazzino di commessa su Villa + due furgoni su Villa (Luca membro di uno, non dell'altro) con giacenze. */
+  function withSiteStock() {
+    const h = harness();
+    const base = h.db.warehouses.find((w) => w.id === WH.furgone)!;
+    const mk = (id: string, kind: "cantiere" | "furgone", over: Partial<typeof base>) => ({ ...base, id, name: id, code: id, kind, siteId: SITE.villa, plate: null, equipmentId: null, responsibleEmployeeId: EMP.giuseppe, memberEmployeeIds: [], ...over });
+    const [p1, p2, p3] = h.db.products.filter((p) => p.active);
+    const lvl = (warehouseId: string, productId: string, quantity: number) => ({ productId, warehouseId, quantity });
+    const db: DemoDatabase = {
+      ...h.db,
+      warehouses: [
+        ...h.db.warehouses,
+        mk(WH_SITE, "cantiere", {}),
+        mk(WH_FUR_MEMBER, "furgone", { memberEmployeeIds: [EMP.luca] }),
+        mk(WH_FUR_OTHER, "furgone", {}),
+      ],
+      stockLevels: [
+        lvl(WH.central, p1.id, 100), lvl(WH.central, p3.id, 50), lvl(WH.bergamo, p1.id, 7),
+        lvl(WH_SITE, p1.id, 4), lvl(WH_FUR_MEMBER, p1.id, 2), lvl(WH_FUR_MEMBER, p2.id, 3), lvl(WH_FUR_OTHER, p3.id, 9),
+      ],
+    };
+    return { h, db, p1, p2, p3 };
+  }
+
+  it("pagina cantiere: il capocantiere vede ciò che è presente nel magazzino di commessa e nei furgoni di cui è membro", () => {
+    const { h, db, p1, p2, p3 } = withSiteStock();
+    const luca = h.user(USER.luca);
+    const rows = siteStockSummary(scopeDatabaseForUser(db, luca), luca, SITE.villa);
+    const byProduct = new Map(rows.map((r) => [r.productId, r]));
+    // Prodotto non scaricato prima: compare comunque, perché presente nel cantiere.
+    expect(byProduct.get(p1.id)!.total).toBe(6);
+    expect(byProduct.get(p1.id)!.parts.map((x) => x.warehouseId).sort()).toEqual([WH_FUR_MEMBER, WH_SITE].sort());
+    expect(byProduct.get(p2.id)!.total).toBe(3);
+    // Furgone di un altro, principale e deposito: mai.
+    expect(byProduct.has(p3.id)).toBe(false);
+    expect(rows.some((r) => r.parts.some((x) => x.warehouseId === WH.central || x.warehouseId === WH.bergamo))).toBe(false);
+  });
+
+  it("pagina cantiere: il titolare vede tutti i magazzini del cantiere, mai il principale", () => {
+    const { h, db, p3 } = withSiteStock();
+    const admin = h.user(USER.admin);
+    const rows = siteStockSummary(db, admin, SITE.villa);
+    expect(rows.find((r) => r.productId === p3.id)!.total).toBe(9);
+    expect(rows.some((r) => r.parts.some((x) => x.warehouseId === WH.central))).toBe(false);
+  });
+
+  it("richiesta: il capocantiere ha tutti gli articoli attivi ma nessuna giacenza di principale e depositi", () => {
+    const { h, db } = withSiteStock();
+    const v = scopeDatabaseForUser(db, h.user(USER.luca));
+    expect(v.products.filter((p) => p.active).length).toBe(db.products.filter((p) => p.active).length);
+    const index = stockIndexOf(v);
+    // p1 ha 100 al principale e 7 al deposito: al capocantiere restano solo le sue 6 unità.
+    const p1 = db.products.filter((p) => p.active)[0];
+    expect(stockFromIndex(index, p1.id)).toBe(6);
+    expect(v.stockLevels!.some((l) => l.warehouseId === WH.central || l.warehouseId === WH.bergamo)).toBe(false);
+  });
+
+  it("richiesta: il capocantiere la crea", () => {
+    const { h } = withSiteStock();
+    const p = h.db.products.find((x) => x.active)!;
+    const res = h.run(createRequest, {
+      siteId: SITE.villa, neededBy: "2026-12-30", priority: "media", notes: "", items: [{ productId: p.id, quantityRequested: 5, note: "" }],
+    }, USER.luca);
+    expect(res.ok).toBe(true);
+    expect(h.db.materialRequests.some((r) => r.siteId === SITE.villa && r.requesterId === USER.luca)).toBe(true);
   });
 });

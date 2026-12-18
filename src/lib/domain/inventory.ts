@@ -450,6 +450,39 @@ export function siteMaterialSummary(db: DemoDatabase, siteId: ID) {
 }
 
 /**
+ * Materiale presente oggi nel cantiere (giacenza dei magazzini del cantiere, non solo ciò che è stato scaricato):
+ * il magazzino di commessa e i furgoni/squadre legati al cantiere. Il titolare li vede tutti; il capocantiere solo il
+ * magazzino di commessa e i furgoni/squadre di cui è responsabile o membro. Mai il principale né i depositi.
+ */
+export function siteStockWarehouses(db: DemoDatabase, user: Pick<DemoUser, "role" | "employeeId">, siteId: ID): Warehouse[] {
+  return db.warehouses.filter((w) => {
+    if (w.siteId !== siteId || isPermanentWarehouse(w) || !w.active) return false;
+    if (user.role === "admin" || w.kind === "cantiere") return true;
+    return !!user.employeeId && (w.responsibleEmployeeId === user.employeeId || (w.memberEmployeeIds ?? []).includes(user.employeeId));
+  });
+}
+
+export interface SiteStockRow {
+  productId: ID;
+  total: number;
+  /** Quantità per magazzino (solo quelle diverse da zero). */
+  parts: { warehouseId: ID; quantity: number }[];
+}
+
+export function siteStockSummary(db: DemoDatabase, user: Pick<DemoUser, "role" | "employeeId">, siteId: ID): SiteStockRow[] {
+  const whs = siteStockWarehouses(db, user, siteId);
+  if (whs.length === 0) return [];
+  const index = stockIndexOf(db);
+  const rows: SiteStockRow[] = [];
+  for (const p of db.products) {
+    const parts = whs.map((w) => ({ warehouseId: w.id, quantity: stockFromIndex(index, p.id, w.id) })).filter((x) => x.quantity > 0);
+    if (parts.length === 0) continue;
+    rows.push({ productId: p.id, total: roundQty(parts.reduce((s, x) => s + x.quantity, 0)), parts });
+  }
+  return rows;
+}
+
+/**
  * Regola del reso da cantiere: non può rientrare più materiale di quello uscito verso il cantiere
  * (scarichi − resi già registrati). Restituisce il messaggio d'errore, oppure `null` se il reso è ammesso.
  */
