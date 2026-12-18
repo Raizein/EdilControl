@@ -1,5 +1,5 @@
 -- =============================================================================
--- Rollback della 0030 (eliminazione ubicazione con verifica dell'impatto aggiornato)
+-- Rollback della 0033 (eliminazione ubicazione con verifica dell'impatto aggiornato)
 -- =============================================================================
 -- Da eseguire a mano SOLO se serve tornare alla 0023. Non è una migrazione.
 -- Nessun dato nuovo: cambia solo la funzione delete_location, che torna come nella 0023

@@ -1,5 +1,5 @@
 -- =============================================================================
--- EDILCONTROL – 0030: eliminazione ubicazione con verifica dell'impatto aggiornato
+-- EDILCONTROL – 0033: eliminazione ubicazione con verifica dell'impatto aggiornato
 -- =============================================================================
 -- * delete_location: il client indica `expected_sublocations` e `expected_articles` (quelli mostrati nella finestra
 --   di conferma, obbligatori). Sotto il lock dell'organizzazione il server ricalcola ramo e articoli collegati

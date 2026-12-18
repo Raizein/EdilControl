@@ -1,7 +1,7 @@
 /**
  * Modale «Elimina ubicazione»: conteggi (N = tutte le discendenti, selezionata esclusa), testi singolare/plurale,
  * etichetta del pulsante, destinazioni valide, impatto cambiato e tutto-o-niente. Le stesse regole le verifica
- * il server in db:verify (migrazione 0030).
+ * il server in db:verify (migrazione 0033).
  */
 import { describe, expect, it } from "vitest";
 import { createDemoDatabase } from "@/lib/seed/demo-seed";

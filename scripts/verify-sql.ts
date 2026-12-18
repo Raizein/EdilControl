@@ -4220,7 +4220,7 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
   const loc = async (wh: string, parent: string | null, name: string) => { await as("admin"); return val<string>("select public.create_location($1, $2, $3) as v", [wh, parent, name]); };
   const del = (p: Record<string, unknown>) => fails("select public.delete_location($1::jsonb)", [JSON.stringify(p)]);
   const delOk = async (p: Record<string, unknown>) => val<Record<string, unknown>>("select public.delete_location($1::jsonb) as v", [JSON.stringify(p)]);
-  /** Impatto mostrato nella finestra di conferma (0030): sotto-ubicazioni e articoli collegati attesi. */
+  /** Impatto mostrato nella finestra di conferma (0033): sotto-ubicazioni e articoli collegati attesi. */
   const impatto = (subs: number, arts: number) => ({ expected_sublocations: subs, expected_articles: arts });
   const move = (p: Record<string, unknown>) => fails("select public.move_location($1::jsonb)", [JSON.stringify(p)]);
   const pathOf = async (id: string) => { await su(); return val<string>("select public._location_path($1) as v", [id]); };
@@ -4330,7 +4330,7 @@ async function ubicazioniLivelliChecks({ db, one, as, fails }: Pick<Ctx, "db" | 
     return [code(inBranch) === "EC_DATI" && code(otherWh) === "EC_DATI", `${inBranch} | ${otherWh}`];
   });
 
-  // --- 0030: impatto aggiornato e tutto-o-niente ---------------------------------------------
+  // --- 0033: impatto aggiornato e tutto-o-niente ---------------------------------------------
   const snap = async () => {
     await su();
     return JSON.stringify((await db.query("select (select count(*) from warehouse_locations)::int l, (select md5(coalesce(string_agg(product_id::text || location_id::text, ',' order by product_id), '')) from product_locations) p")).rows[0]);

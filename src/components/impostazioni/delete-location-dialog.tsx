@@ -43,7 +43,7 @@ const newKey = () => `ubicazione:elimina:${uuid()}`;
  *
  * STANDBY: «Scollega gli articoli» non è più offerto qui; resta `articles: "unlink"` in `deleteLocation`
  * (src/features/inventory/warehouses.ts), nello schema, nel payload (src/store/remote-commands.ts) e nella RPC
- * `delete_location` (supabase/migrations/…0023 e …0030).
+ * `delete_location` (supabase/migrations/…0023 e …0033).
  */
 export function DeleteLocationDialog({
   node,

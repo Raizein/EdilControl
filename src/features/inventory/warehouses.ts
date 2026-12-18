@@ -420,7 +420,7 @@ export const deleteLocation: Action<DeleteLocationInput, DeleteLocationResult> =
     const v = parseInput(deleteLocationSchema, input);
     const { location, warehouse } = editableLocation(db, v.id);
     const preview = locationDeletePreview(db, location.id);
-    // Impatto aggiornato: quello che l'utente ha visto deve essere ancora vero (come fa la RPC, 0030).
+    // Impatto aggiornato: quello che l'utente ha visto deve essere ancora vero (come fa la RPC, 0033).
     if (preview.sublocations !== v.expectedSublocations || preview.articles.length !== v.expectedArticles) {
       throw new DomainError("L'ubicazione è cambiata da quando hai aperto la finestra (sotto-ubicazioni o articoli): chiudi e riapri per rivedere l'impatto.");
     }
