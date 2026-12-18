@@ -51,8 +51,6 @@ const RPC_FUNCTIONS = [
   "regularize_report_return",
   "assign_and_consume",
   "product_costs",
-  "product_min_stock",
-  "return_destinations",
   "movement_costs",
   "employee_costs",
   "site_financials",

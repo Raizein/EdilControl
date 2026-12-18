@@ -170,76 +170,6 @@ export type Database = {
           },
         ];
       };
-      api_commesse: {
-        Row: {
-          id: string;
-          organization_id: string;
-          event_id: string;
-          site_code: string;
-          name: string;
-          client: string;
-          address: string;
-          city: string;
-          occurred_at: string | null;
-          site_id: string;
-          key_id: string | null;
-          response: Json;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          event_id: string;
-          site_code: string;
-          name: string;
-          client: string;
-          address: string;
-          city: string;
-          occurred_at?: string | null;
-          site_id: string;
-          key_id?: string | null;
-          response: Json;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          event_id?: string;
-          site_code?: string;
-          name?: string;
-          client?: string;
-          address?: string;
-          city?: string;
-          occurred_at?: string | null;
-          site_id?: string;
-          key_id?: string | null;
-          response?: Json;
-          created_at?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "api_commesse_key_id_fkey";
-            columns: ["key_id"];
-            isOneToOne: false;
-            referencedRelation: "api_keys";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "api_commesse_organization_id_fkey";
-            columns: ["organization_id"];
-            isOneToOne: false;
-            referencedRelation: "organizations";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "api_commesse_site_id_fkey";
-            columns: ["site_id"];
-            isOneToOne: false;
-            referencedRelation: "sites";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
       api_keys: {
         Row: {
           id: string;
@@ -3780,7 +3710,6 @@ export type Database = {
           updated_at: string;
           deleted_at: string | null;
           erp_code: string | null;
-          erp: Json | null;
         };
         Insert: {
           id?: string;
@@ -3803,7 +3732,6 @@ export type Database = {
           updated_at?: string;
           deleted_at?: string | null;
           erp_code?: string | null;
-          erp?: Json | null;
         };
         Update: {
           id?: string;
@@ -3826,7 +3754,6 @@ export type Database = {
           updated_at?: string;
           deleted_at?: string | null;
           erp_code?: string | null;
-          erp?: Json | null;
         };
         Relationships: [
           {
@@ -4359,62 +4286,6 @@ export type Database = {
           },
         ];
       };
-      warehouse_members: {
-        Row: {
-          id: string;
-          organization_id: string;
-          warehouse_id: string;
-          employee_id: string;
-          added_at: string;
-          added_by: string | null;
-        };
-        Insert: {
-          id?: string;
-          organization_id: string;
-          warehouse_id: string;
-          employee_id: string;
-          added_at?: string;
-          added_by?: string | null;
-        };
-        Update: {
-          id?: string;
-          organization_id?: string;
-          warehouse_id?: string;
-          employee_id?: string;
-          added_at?: string;
-          added_by?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "warehouse_members_added_by_fkey";
-            columns: ["added_by"];
-            isOneToOne: false;
-            referencedRelation: "profiles";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "warehouse_members_employee_id_same_org";
-            columns: ["organization_id", "employee_id"];
-            isOneToOne: false;
-            referencedRelation: "employees";
-            referencedColumns: ["organization_id", "id"];
-          },
-          {
-            foreignKeyName: "warehouse_members_organization_id_fkey";
-            columns: ["organization_id"];
-            isOneToOne: false;
-            referencedRelation: "organizations";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "warehouse_members_warehouse_id_same_org";
-            columns: ["organization_id", "warehouse_id"];
-            isOneToOne: false;
-            referencedRelation: "warehouses";
-            referencedColumns: ["organization_id", "id"];
-          },
-        ];
-      };
       warehouse_renames: {
         Row: {
           id: string;
@@ -4917,10 +4788,6 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: { product_id: string; unit_cost: number }[];
       };
-      product_min_stock: {
-        Args: Record<PropertyKey, never>;
-        Returns: { product_id: string; min_stock: number }[];
-      };
       receive_purchase_order: {
         Args: { p_order: string; p_warehouse: string; p_ddt: string; p_lines: Json; p_note: string; p_operation_key: string };
         Returns: number;
@@ -4983,11 +4850,7 @@ export type Database = {
       };
       report_material_sources: {
         Args: { p_site: string; p_report?: string };
-        Returns: { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string; responsible_employee_id: string; responsible_name: string; product_id: string; available: number; is_member: boolean }[];
-      };
-      return_destinations: {
-        Args: Record<PropertyKey, never>;
-        Returns: { id: string; name: string; kind: string }[];
+        Returns: { warehouse_id: string; warehouse_name: string; warehouse_kind: string; plate: string; responsible_employee_id: string; responsible_name: string; product_id: string; available: number }[];
       };
       return_to_supplier: {
         Args: { p: Json };

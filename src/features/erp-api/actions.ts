@@ -15,7 +15,7 @@ import { generateApiKey } from "./keys";
  */
 const input = z.object({
   name: z.string().trim().min(1, "Scrivi un nome (es. «ERP aziendale»)").max(80, "Al massimo 80 caratteri"),
-  scopes: z.array(z.enum(["read", "write", "commesse:write"])).min(1, "Scegli almeno un ambito"),
+  scopes: z.array(z.enum(["read", "write"])).min(1, "Scegli almeno un ambito"),
   expiresAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
 });
 

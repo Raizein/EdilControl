@@ -73,15 +73,7 @@ export function canConsumeFrom(db: Pick<DemoDatabase, "employees" | "sites" | "u
     return me?.siteId === scope.siteId || db.sites.some((s) => s.id === scope.siteId && s.foremanId === scope.callerEmployeeId);
   }
   if (scope.role === "admin") return true;
-  // Responsabile OPPURE un membro tra le persone autorizzate (0030).
-  const people = authorizedPeople(db, scope);
-  if (w.responsibleEmployeeId && people.has(w.responsibleEmployeeId)) return true;
-  return (w.memberEmployeeIds ?? []).some((id) => people.has(id));
-}
-
-/** Vero se la persona è membro (non responsabile) del furgone o della squadra (0030). */
-export function isWarehouseMember(w: Pick<Warehouse, "memberEmployeeIds">, employeeId: ID | null | undefined): boolean {
-  return !!employeeId && (w.memberEmployeeIds ?? []).includes(employeeId);
+  return !!w.responsibleEmployeeId && authorizedPeople(db, scope).has(w.responsibleEmployeeId);
 }
 
 /**
@@ -114,8 +106,6 @@ export interface MaterialSource {
   responsibleName: string | null;
   productId: ID;
   available: number;
-  /** Vero se il magazzino è ammesso perché chi compila ne è membro, non responsabile (0030). */
-  isMember: boolean;
 }
 
 /** Magazzini ammessi e giacenze disponibili per un cantiere nel contesto (demo: calcolate dai movimenti). */
@@ -139,7 +129,6 @@ export function materialSources(db: DemoDatabase, scope: ConsumeScope): Material
         responsibleName: responsible?.name ?? null,
         productId,
         available,
-        isMember: (w.kind === "furgone" || w.kind === "squadra") && w.responsibleEmployeeId !== scope.callerEmployeeId && isWarehouseMember(w, scope.callerEmployeeId),
       });
     }
   }
@@ -185,7 +174,7 @@ export const sourceKey = (warehouseId: ID, productId: ID) => `${warehouseId}:${p
  * > 0 in un magazzino ammesso. `units` dà l'etichetta dell'unità (es. «pz») per articolo; senza unità resta il numero.
  */
 export function sourceOptions(
-  sources: readonly (Omit<MaterialSource, "isMember"> & { isMember?: boolean })[],
+  sources: readonly MaterialSource[],
   products: readonly { id: ID; active: boolean }[],
   unitOf: (productId: ID, qty: number) => string = (_id, q) => String(q),
 ): SourceOption[] {
@@ -200,9 +189,7 @@ export function sourceOptions(
       detail:
         s.warehouseKind === "cantiere"
           ? `nel magazzino del cantiere: ${unitOf(s.productId, s.available)}`
-          : s.isMember
-            ? `nel ${s.warehouseKind === "squadra" ? "magazzino della tua squadra" : "furgone di cui fai parte"}: ${unitOf(s.productId, s.available)} (${sourcePlace(s)})`
-            : `affidato a te: ${unitOf(s.productId, s.available)} (${sourcePlace(s)})`,
+          : `affidato a te: ${unitOf(s.productId, s.available)} (${sourcePlace(s)})`,
     }));
 }
 

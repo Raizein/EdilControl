@@ -191,9 +191,7 @@ describe("Assistente digitale (sola lettura)", () => {
     const expected = lowStockProducts(h.db);
     expect(kpi(low, "Sotto scorta")).toBe(String(expected.length));
     expect(low.items.map((i) => i.id)).toEqual(expected.map((x) => x.product.id).slice(0, low.items.length));
-    // 0031: il capocantiere non riceve il numero dei prodotti sotto scorta; il titolare sì.
-    expect(kpi(ware, "Sotto scorta")).toBeUndefined();
-    expect(kpi(h.ask(USER.admin, "Qual è la situazione del magazzino?"), "Sotto scorta")).toBe(String(expected.length));
+    expect(kpi(ware, "Sotto scorta")).toBe(String(expected.length));
     expect(JSON.stringify(h.db.movements)).toBe(before);
     expect(h.db.products.map((x) => getStock(h.db, x.id))).toEqual(stockBefore);
   });

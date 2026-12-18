@@ -36,7 +36,6 @@ const src = (o: Partial<MaterialSource>): MaterialSource => ({
   responsibleName: "Persona di prova",
   productId: "p1",
   available: 4,
-  isMember: false,
   ...o,
 });
 

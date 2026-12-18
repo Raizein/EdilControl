@@ -692,28 +692,6 @@ async function ddtOperazioniScenarios(hold: (sql: string, ms?: number) => string
     prod28 !== "" && st28b.filter((x) => x === "201").length === 2 && st28b.filter((x) => x === "422").length === 4 && (await stockFur()) === 0
       && erpOps === 2 && (await negatives()) === 0, `${st28b.join(",")} · furgone ${await stockFur()} · operazioni ERP ${erpOps}`);
 
-  console.log("\n28c. API ERP (0032): commesse in bozza, 8 invii paralleli con lo stesso event_id e 6 con lo stesso site_code");
-  const ckey = `ec_conc0032_${randomBytes(32).toString("base64url")}`;
-  await ok(`insert into api_keys (organization_id, name, prefix, key_hash, scopes)
-            values ('${ORG}', 'Concorrenza commesse (test)', 'conc0032', sha256(convert_to(${q(ckey)}, 'UTF8')), '{commesse:write}');`);
-  const commessa = (event: string, code: string) => `set role anon;\nselect public.api_v1_commesse(${q(ckey)}, ${q(JSON.stringify({ event_id: event,
-    site_code: code, name: "Commessa concorrenza (prova)", client: "Cliente di prova", address: "Via Prova 1", city: "Città di prova" }))}::jsonb)->>'status';`;
-  const code28c = `CONC32-${randomBytes(4).toString("hex").toUpperCase()}`;
-  const ev28c = `CONC32-${randomUUID()}`;
-  const runs28c = await Promise.all(Array.from({ length: 8 }, (_, i) => psql(commessa(ev28c, code28c), null, i * 10)));
-  const st28c = runs28c.map((r) => r.out).sort();
-  const n28c = Number(await ok(`select count(*) from sites where organization_id = '${ORG}' and erp_code = '${code28c}';`));
-  check("stesso event_id: un solo 201, gli altri 200, una sola commessa", st28c.filter((x) => x === "201").length === 1
-    && st28c.filter((x) => x === "200").length === 7 && n28c === 1, `${st28c.join(",")} · commesse ${n28c}`);
-  const code28d = `CONC32-${randomBytes(4).toString("hex").toUpperCase()}`;
-  const runs28d = await Promise.all(Array.from({ length: 6 }, (_, i) => psql(commessa(`CONC32-${randomUUID()}`, code28d), null, i * 10)));
-  const st28d = runs28d.map((r) => r.out).sort();
-  const n28d = Number(await ok(`select count(*) from sites where organization_id = '${ORG}' and erp_code = '${code28d}';`));
-  const codes = Number(await ok(`select count(*) - count(distinct code) from sites where organization_id = '${ORG}';`));
-  check("stesso site_code con event_id diversi: un solo 201, gli altri 409, una sola commessa, codici interni unici",
-    st28d.filter((x) => x === "201").length === 1 && st28d.filter((x) => x === "409").length === 5 && n28d === 1 && codes === 0,
-    `${st28d.join(",")} · commesse ${n28d}`);
-
   console.log("\n29. Guardia 0028 su PostgreSQL 16");
   const direct = await psql(`insert into stock_movements (organization_id, product_id, quantity, type, to_warehouse_id, source_type, operation_key)
     values ('${ORG}', '${prod}', 1, 'carico_iniziale', '${WH_CENTRAL}', 'manuale', 'guardia-pg16-${randomUUID()}');`);

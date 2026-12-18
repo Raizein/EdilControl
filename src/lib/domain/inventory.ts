@@ -11,7 +11,6 @@ import type {
   PurchaseOrder,
   PurchaseOrderItem,
   RequestStatus,
-  ReturnDestination,
   StockMovement,
   Warehouse,
 } from "@/types/domain";
@@ -450,39 +449,6 @@ export function siteMaterialSummary(db: DemoDatabase, siteId: ID) {
 }
 
 /**
- * Materiale presente oggi nel cantiere (giacenza dei magazzini del cantiere, non solo ciò che è stato scaricato):
- * il magazzino di commessa e i furgoni/squadre legati al cantiere. Il titolare li vede tutti; il capocantiere solo il
- * magazzino di commessa e i furgoni/squadre di cui è responsabile o membro. Mai il principale né i depositi.
- */
-export function siteStockWarehouses(db: DemoDatabase, user: Pick<DemoUser, "role" | "employeeId">, siteId: ID): Warehouse[] {
-  return db.warehouses.filter((w) => {
-    if (w.siteId !== siteId || isPermanentWarehouse(w) || !w.active) return false;
-    if (user.role === "admin" || w.kind === "cantiere") return true;
-    return !!user.employeeId && (w.responsibleEmployeeId === user.employeeId || (w.memberEmployeeIds ?? []).includes(user.employeeId));
-  });
-}
-
-export interface SiteStockRow {
-  productId: ID;
-  total: number;
-  /** Quantità per magazzino (solo quelle diverse da zero). */
-  parts: { warehouseId: ID; quantity: number }[];
-}
-
-export function siteStockSummary(db: DemoDatabase, user: Pick<DemoUser, "role" | "employeeId">, siteId: ID): SiteStockRow[] {
-  const whs = siteStockWarehouses(db, user, siteId);
-  if (whs.length === 0) return [];
-  const index = stockIndexOf(db);
-  const rows: SiteStockRow[] = [];
-  for (const p of db.products) {
-    const parts = whs.map((w) => ({ warehouseId: w.id, quantity: stockFromIndex(index, p.id, w.id) })).filter((x) => x.quantity > 0);
-    if (parts.length === 0) continue;
-    rows.push({ productId: p.id, total: roundQty(parts.reduce((s, x) => s + x.quantity, 0)), parts });
-  }
-  return rows;
-}
-
-/**
  * Regola del reso da cantiere: non può rientrare più materiale di quello uscito verso il cantiere
  * (scarichi − resi già registrati). Restituisce il messaggio d'errore, oppure `null` se il reso è ammesso.
  */
@@ -675,14 +641,13 @@ export interface MovementScope {
 }
 
 /**
- * Un utente può usare un magazzino temporaneo se ne è il responsabile o un membro (0030) oppure se il magazzino serve un cantiere
+ * Un utente può usare un magazzino temporaneo se ne è il responsabile oppure se il magazzino serve un cantiere
  * che l'utente vede (capocantiere: i suoi cantieri; operaio: il suo cantiere). Il titolare li usa tutti.
  * Stessa regola di `can_access_warehouse` (SQL).
  */
 export function canUseTemporaryWarehouse(db: DemoDatabase, user: DemoUser, w: Warehouse): boolean {
   if (user.role === "admin") return true;
   if (user.employeeId && w.responsibleEmployeeId === user.employeeId) return true;
-  if (user.employeeId && (w.memberEmployeeIds ?? []).includes(user.employeeId)) return true;
   if (!w.siteId) return false;
   const visible = visibleSiteIds(db, user);
   return visible === null || visible.has(w.siteId);
@@ -704,13 +669,6 @@ export function movementScope(db: DemoDatabase, user: DemoUser): MovementScope {
     all,
     canSee: (m) => {
       if (all) return true;
-      // 0031: il capocantiere non vede ciò che tocca un magazzino fisso (principale o deposito).
-      if (user.role === "capocantiere") {
-        for (const id of [m.fromWarehouseId, m.toWarehouseId]) {
-          const w = id ? byId.get(id) : undefined;
-          if (w && isPermanentWarehouse(w)) return false;
-        }
-      }
       if (m.siteId && visible !== null && !visible.has(m.siteId)) return false;
       let touchesTemporary = false;
       for (const id of [m.fromWarehouseId, m.toWarehouseId]) {
@@ -722,51 +680,6 @@ export function movementScope(db: DemoDatabase, user: DemoUser): MovementScope {
       }
       return m.siteId ? true : internal || touchesTemporary;
     },
-  };
-}
-
-/**
- * Magazzino visibile all'utente, come `can_access_warehouse` (SQL, 0031): il titolare tutti; capocantiere e operaio
- * mai i magazzini fissi (principale, deposito), solo i temporanei che possono usare.
- */
-export function canSeeWarehouse(db: DemoDatabase, user: DemoUser, w: Warehouse): boolean {
-  if (user.role === "admin") return true;
-  if (isPermanentWarehouse(w)) return false;
-  return canUseTemporaryWarehouse(db, user, w);
-}
-
-/** Destinazioni di reso e rientro con solo id, nome e tipo (`return_destinations()`, 0031). */
-export function returnDestinationsOf(db: Pick<DemoDatabase, "warehouses">): ReturnDestination[] {
-  return db.warehouses
-    .filter((w) => w.active && isPermanentWarehouse(w))
-    .sort((a, b) => Number(b.kind === "principale") - Number(a.kind === "principale") || a.name.localeCompare(b.name, "it"))
-    .map((w) => ({ id: w.id, name: w.name, kind: w.kind }));
-}
-
-/**
- * Dati che il capocantiere vede, come li filtrerebbe il database (RLS, 0031). Serve alla demo locale, dove il
- * database contiene tutto: magazzini fissi, loro giacenze, ubicazioni, conte e movimenti spariscono; la scorta minima
- * è azzerata e gli avvisi di scorta bassa non ci sono. Per i resi resta solo l'elenco `returnDestinations`.
- * Titolare e operaio: dati invariati. Le azioni continuano a lavorare sul database completo dello store.
- */
-export function scopeDatabaseForUser(db: DemoDatabase, user: DemoUser | null | undefined): DemoDatabase {
-  if (!user || user.role !== "capocantiere") return db;
-  const seen = new Set(db.warehouses.filter((w) => canSeeWarehouse(db, user, w)).map((w) => w.id));
-  const scope = movementScope(db, user);
-  const okWh = (id: ID) => seen.has(id);
-  return {
-    ...db,
-    warehouses: db.warehouses.filter((w) => seen.has(w.id)),
-    warehouseRenames: db.warehouseRenames.filter((r) => okWh(r.warehouseId)),
-    locations: db.locations.filter((l) => okWh(l.warehouseId)),
-    productLocations: db.productLocations.filter((l) => okWh(l.warehouseId)),
-    stockCounts: db.stockCounts.filter((c) => okWh(c.warehouseId)),
-    movements: db.movements.filter(scope.canSee),
-    stockOperations: db.stockOperations.filter(scope.canSee),
-    stockLevels: db.stockLevels?.filter((l) => okWh(l.warehouseId)),
-    products: db.products.map((p) => (p.minStock === 0 ? p : { ...p, minStock: 0 })),
-    notifications: db.notifications.filter((n) => n.type !== "scorta_bassa"),
-    returnDestinations: db.returnDestinations ?? returnDestinationsOf(db),
   };
 }
 

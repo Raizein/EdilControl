@@ -211,7 +211,7 @@ describe("articoli della commessa", () => {
 
 describe("comandi verso Supabase", () => {
   it("le quattro azioni sono nella lista bianca, solo online", () => {
-    expect(REMOTE_COMMANDS.size).toBe(62);
+    expect(REMOTE_COMMANDS.size).toBe(60);
     for (const a of [saveOperationDdt, issueOperationDdt, registerOperationClientDdt, registerOperationWithDdt] as Action<never, unknown>[]) {
       const c = remoteCommandFor(a)!;
       expect(c).toBeTruthy();

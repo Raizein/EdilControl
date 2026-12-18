@@ -88,11 +88,11 @@ export function WorkerHome() {
     .sort((a, b) => Number(b.status === "da_correggere") - Number(a.status === "da_correggere") || b.createdAt.localeCompare(a.createdAt));
   const toFix = entries.filter((w) => w.status === "da_correggere");
   const titleOf = (id: string) => db.activities.find((x) => x.id === id)?.title ?? "Lavoro";
-  // Materiale affidato a lui: furgoni, squadre o magazzini di cantiere di cui è responsabile o membro (0030).
+  // Materiale affidato a lui: furgoni, squadre o magazzini di cantiere di cui è responsabile.
   const stockIndex = useMemo(() => stockIndexOf({ movements: db.movements, stockLevels: db.stockLevels }), [db.movements, db.stockLevels]);
   const myStores = user.employeeId
     ? db.warehouses
-        .filter((w) => w.active && w.kind !== "principale" && w.kind !== "deposito" && (w.responsibleEmployeeId === user.employeeId || (w.memberEmployeeIds ?? []).includes(user.employeeId!)))
+        .filter((w) => w.active && w.kind !== "principale" && w.kind !== "deposito" && w.responsibleEmployeeId === user.employeeId)
         .map((w) => ({ w, articles: residualLines(db, stockIndex, w.id).length }))
     : [];
 

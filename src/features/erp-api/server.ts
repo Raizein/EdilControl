@@ -141,32 +141,25 @@ export const handleDisponibilita = getHandler("api_v1_disponibilita", (u) => ({ 
 export const handleMovimenti = getHandler("api_v1_movimenti", (u) => ({ p_after: intParam(u, "after", 0, Number.MAX_SAFE_INTEGER), p_limit: intParam(u, "limit", 1, 500) }));
 
 /** POST /scarichi: JSON, al più MAX_BODY_BYTES; il contenuto lo valida il database. */
-/** POST con un oggetto JSON (Content-Type, dimensione e forma controllati prima del database). */
-function postHandler(fn: string, what: string): Handler {
-  return async (request, deps = defaultDeps()) => {
-    const type = request.headers.get("content-type") ?? "";
-    if (!/^application\/json\b/i.test(type)) {
-      return json(415, errorBody("tipo_non_supportato", "Content-Type: application/json"));
-    }
-    const declared = Number(request.headers.get("content-length") ?? "0");
-    if (declared > MAX_BODY_BYTES) return json(413, errorBody("corpo_troppo_grande", `al massimo ${MAX_BODY_BYTES} byte`));
-    const text = await request.text();
-    if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-      return json(413, errorBody("corpo_troppo_grande", `al massimo ${MAX_BODY_BYTES} byte`));
-    }
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return json(422, errorBody("dati_non_validi", "JSON non valido"));
-    }
-    if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      return json(422, errorBody("dati_non_validi", `atteso un oggetto JSON con ${what}`));
-    }
-    return callApi(fn, { p_key: bearerKey(request), p: body }, deps);
-  };
-}
-
-export const handleScarichi = postHandler("api_v1_scarichi", "un solo scarico");
-/** POST /commesse (0032): commessa in bozza; i campi ammessi li controlla il database. */
-export const handleCommesse = postHandler("api_v1_commesse", "una sola commessa");
+export const handleScarichi: Handler = async (request, deps = defaultDeps()) => {
+  const type = request.headers.get("content-type") ?? "";
+  if (!/^application\/json\b/i.test(type)) {
+    return json(415, errorBody("tipo_non_supportato", "Content-Type: application/json"));
+  }
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY_BYTES) return json(413, errorBody("corpo_troppo_grande", `al massimo ${MAX_BODY_BYTES} byte`));
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+    return json(413, errorBody("corpo_troppo_grande", `al massimo ${MAX_BODY_BYTES} byte`));
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json(422, errorBody("dati_non_validi", "JSON non valido"));
+  }
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return json(422, errorBody("dati_non_validi", "atteso un oggetto JSON con un solo scarico"));
+  }
+  return callApi("api_v1_scarichi", { p_key: bearerKey(request), p: body }, deps);
+};

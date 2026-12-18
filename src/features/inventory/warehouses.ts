@@ -1,4 +1,4 @@
-import type { DemoDatabase, DemoUser, ID, Product, ProductLocation, Warehouse, WarehouseLocation, WarehouseRename } from "@/types/domain";
+import type { DemoDatabase, ID, Product, ProductLocation, Warehouse, WarehouseLocation, WarehouseRename } from "@/types/domain";
 import {
   deleteLocationSchema,
   locationSchema,
@@ -19,7 +19,6 @@ import {
 import { type Action, DomainError, addAudit, assertCan, findOrThrow, guard, iso, ok, replaceById } from "@/lib/domain/core";
 import { isPermanentWarehouse, stockIndexOf } from "@/lib/domain/inventory";
 import { parseInput } from "@/lib/domain/parse";
-import { visibleSiteIds } from "@/lib/permissions";
 import { WAREHOUSE_KIND } from "@/config/labels";
 import { availabilityOf, knownEmployee } from "@/lib/domain/people";
 import { MAX_LOCATION_DEPTH, locationBranch, locationChain, locationDepth, locationHeight, locationNodePath } from "@/features/inventory/locations";
@@ -153,56 +152,6 @@ export const setWarehouseResponsible: Action<{ id: ID; employeeId: ID | null }> 
       summary: `Responsabile di ${w.name}: ${nameOf(w.responsibleEmployeeId)} → ${nameOf(employeeId)}`,
     });
     return ok(next, undefined);
-  });
-
-/**
- * Chi gestisce i membri di un furgone o di una squadra (0030, come `_can_manage_members`): il titolare su tutti;
- * il capocantiere solo su furgoni e squadre che stanno su un suo cantiere. Mai magazzini fissi o di cantiere.
- */
-export function canManageWarehouseMembers(db: DemoDatabase, user: { role: DemoUser["role"]; employeeId: ID | null }, w: Warehouse): boolean {
-  if (user.role === "admin") return true;
-  if (user.role !== "capocantiere" || (w.kind !== "furgone" && w.kind !== "squadra") || !w.siteId) return false;
-  const sites = visibleSiteIds(db, user as DemoUser);
-  return sites === null || sites.has(w.siteId);
-}
-
-function assertMembersEditable(db: DemoDatabase, user: DemoUser, w: Warehouse) {
-  if (!canManageWarehouseMembers(db, user, w)) {
-    throw new DomainError(`Non puoi gestire i membri di ${w.name}: solo furgoni e squadre dei tuoi cantieri.`);
-  }
-}
-
-/** Aggiunge un membro a un furgone o a una squadra. Chi è già membro: nessuna modifica (`duplicate`). */
-export const addWarehouseMember: Action<{ id: ID; employeeId: ID }, { duplicate: boolean }> = (db, { id, employeeId }, ctx) =>
-  guard(() => {
-    const w = findOrThrow(db.warehouses, id, "Magazzino non trovato.");
-    assertMembersEditable(db, ctx.user, w);
-    if (w.kind !== "furgone" && w.kind !== "squadra") throw new DomainError(`${w.name} non è un furgone né una squadra: i membri si indicano solo lì.`);
-    if (!w.active) throw new DomainError(`${w.name} è chiuso: non puoi modificarlo.`);
-    const person = knownEmployee(db, employeeId);
-    if (!person?.employee) throw new DomainError("Persona non trovata: scegli dall'elenco.");
-    if (availabilityOf(person.employee) === "non_attivo") throw new DomainError(`${person.name} non è attivo: non può far parte di ${w.name}.`);
-    if (w.responsibleEmployeeId === employeeId) throw new DomainError(`${person.name} è già il responsabile di ${w.name}.`);
-    const members = w.memberEmployeeIds ?? [];
-    if (members.includes(employeeId)) return ok(db, { duplicate: true as boolean });
-    let next: DemoDatabase = { ...db, warehouses: replaceById(db.warehouses, { ...w, memberEmployeeIds: [...members, employeeId].sort() }) };
-    next = addAudit(next, ctx, { action: "magazzino.membro_aggiunto", entityType: "warehouse", entityId: w.id, summary: `${person.name} aggiunto a ${w.name}` });
-    return ok(next, { duplicate: false });
-  });
-
-/** Toglie un membro. Chi non è membro: nessuna modifica (`duplicate`). */
-export const removeWarehouseMember: Action<{ id: ID; employeeId: ID }, { duplicate: boolean }> = (db, { id, employeeId }, ctx) =>
-  guard(() => {
-    const w = findOrThrow(db.warehouses, id, "Magazzino non trovato.");
-    assertMembersEditable(db, ctx.user, w);
-    const members = w.memberEmployeeIds ?? [];
-    if (!members.includes(employeeId)) return ok(db, { duplicate: true as boolean });
-    const rest = members.filter((m) => m !== employeeId);
-    const { memberEmployeeIds: _drop, ...base } = w;
-    void _drop;
-    let next: DemoDatabase = { ...db, warehouses: replaceById(db.warehouses, rest.length ? { ...base, memberEmployeeIds: rest } : base) };
-    next = addAudit(next, ctx, { action: "magazzino.membro_rimosso", entityType: "warehouse", entityId: w.id, summary: `${knownEmployee(db, employeeId)?.name ?? "Persona"} tolto da ${w.name}` });
-    return ok(next, { duplicate: false });
   });
 
 /**

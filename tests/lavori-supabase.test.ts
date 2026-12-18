@@ -84,7 +84,7 @@ describe("Payload delle RPC dei lavori", () => {
       expect(cmd).toBeDefined();
       expect(cmd!.queue).toBeFalsy();
     }
-    expect(REMOTE_COMMANDS.size).toBe(62);
+    expect(REMOTE_COMMANDS.size).toBe(60);
   });
 
   it("registrazione: register_work_entry con activity_id e la chiave del modulo", async () => {

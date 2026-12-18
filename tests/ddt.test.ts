@@ -326,7 +326,7 @@ describe("comandi verso Supabase", () => {
       expect(cmd).not.toBeNull();
       expect(cmd!.queue).toBeFalsy();
     }
-    expect(REMOTE_COMMANDS.size).toBe(62);
+    expect(REMOTE_COMMANDS.size).toBe(60);
   });
   it("payload: numero/data/allegato del ricevimento; righe del reso con quantità > 0; campi della bozza", () => {
     const k = randomUUID();

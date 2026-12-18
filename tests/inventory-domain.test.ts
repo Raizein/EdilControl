@@ -162,13 +162,9 @@ describe("Giacenze: letture pure", () => {
     const villa = h.db.movements.find((m) => m.siteId === SITE.villa)!;
     const condominio = h.db.movements.find((m) => m.siteId === SITE.condominio)!;
     const internal = h.db.movements.find((m) => m.siteId === null)!;
-    // 0031: niente che tocchi un magazzino fisso (principale o deposito), neanche sui suoi cantieri.
-    const fixed = new Set(h.db.warehouses.filter((w) => w.kind === "principale" || w.kind === "deposito").map((w) => w.id));
-    const touchesFixed = (m: { fromWarehouseId: string | null; toWarehouseId: string | null }) =>
-      [m.fromWarehouseId, m.toWarehouseId].some((id) => id !== null && fixed.has(id));
-    expect(luca.canSee(villa)).toBe(!touchesFixed(villa));
+    expect(luca.canSee(villa)).toBe(true);
     expect(luca.canSee(condominio)).toBe(false);
-    expect(luca.canSee(internal)).toBe(false);
+    expect(luca.canSee(internal)).toBe(true);
 
     // Elenco, conteggi, filtri e CSV partono da qui: nessun movimento di un cantiere non suo, nemmeno anonimo.
     const lucaSites = new Set(h.db.sites.filter((s) => s.foremanId === h.user(USER.luca).employeeId).map((s) => s.id));
@@ -176,7 +172,6 @@ describe("Giacenze: letture pure", () => {
     expect(seen.length).toBeLessThan(h.db.movements.length);
     expect(seen.every((m) => m.siteId === null || lucaSites.has(m.siteId))).toBe(true);
     expect(seen.some((m) => m.siteId === SITE.condominio)).toBe(false);
-    expect(seen.some(touchesFixed)).toBe(false);
 
     // l'operaio non consulta il magazzino: niente movimenti interni, solo quelli del proprio cantiere
     const giuseppe = movementScope(h.db, h.user(USER.giuseppe));

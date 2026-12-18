@@ -20,8 +20,7 @@ import type { ID, StockCount, StockMovement, StockOperation } from "@/types/doma
 import { OperationDialog } from "../operation-dialog";
 import { TopUpDialog } from "./top-up-dialog";
 import { CountDialog } from "./count-dialog";
-import { CloseWarehouseDialog, MembersDialog, ResponsibleDialog } from "./manage-dialogs";
-import { canManageWarehouseMembers } from "@/features/inventory/warehouses";
+import { CloseWarehouseDialog, ResponsibleDialog } from "./manage-dialogs";
 import { operationPreset } from "./presets";
 
 type HistoryItem =
@@ -101,7 +100,6 @@ export function TemporaryWarehouseDetail({ id }: { id: ID }) {
       )}
       {canCountWarehouse(user, w) && <CountDialog warehouse={w} index={index} />}
       {manage && <ResponsibleDialog warehouse={w} />}
-      {active && (w.kind === "furgone" || w.kind === "squadra") && user && canManageWarehouseMembers(db, user, w) && <MembersDialog warehouse={w} />}
       {manage && <CloseWarehouseDialog warehouse={w} index={index} onReturnAll={openReturnAll} />}
     </>
   ) : undefined;
@@ -122,7 +120,6 @@ export function TemporaryWarehouseDetail({ id }: { id: ID }) {
         description={
           <>
             Responsabile: <strong className="text-foreground">{employeeName(db, w.responsibleEmployeeId)}</strong>
-            {(w.memberEmployeeIds?.length ?? 0) > 0 && <> · Membri: {w.memberEmployeeIds!.map((id) => employeeName(db, id)).join(", ")}</>}
             {site && <> · Cantiere: {site.name}</>}
             {!active && w.closedAt && <> · Chiuso il {formatDateTime(w.closedAt)}</>}
           </>

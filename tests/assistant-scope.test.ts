@@ -179,10 +179,8 @@ describe("Assistente digitale — perimetro dei dati", () => {
       const wh = answerIntent(db, luca, "magazzino", NOW)!;
       expect(wh.kpis.map((k) => k.label)).not.toContain("Valore a costo");
       expect(wh.kpis.find((k) => k.label === "Magazzini")?.value).toBe(String(db.warehouses.length));
-      // 0031: i prodotti sotto scorta sono solo del titolare: la domanda non è disponibile al capocantiere.
-      expect(answerIntent(db, luca, "sotto_scorta", NOW)).toBeNull();
-      expect(allowedIntents(db, luca, NOW)).not.toContain("sotto_scorta");
-      expect(wh.kpis.map((k) => k.label)).not.toContain("Sotto scorta");
+      // Le giacenze sotto scorta restano visibili, come nella pagina Magazzino
+      expect(answerIntent(db, luca, "sotto_scorta", NOW)!.items.length).toBeGreaterThan(0);
 
       for (const intent of allowedIntents(db, luca, NOW)) {
         expect(answerText(answerIntent(db, luca, intent, NOW)!), intent).not.toMatch(ECONOMIC_DATA);
@@ -284,21 +282,6 @@ describe("Assistente digitale — perimetro dei dati", () => {
       }
     });
 
-    it("4c. capocantiere: prodotti sotto scorta e scorta minima, risposta locale senza elenco e senza POST (0031)", async () => {
-      for (const q of ["Quali prodotti sono sotto scorta?", "Cosa c'è sotto la scorta minima?", "Quali articoli sono da riordinare?"]) {
-        const { plan, posts } = await askLikeTheView(USER.luca, q);
-        expect(plan.mode, q).toBe("local");
-        expect(posts, q).toBe(0);
-        if (plan.mode === "local") {
-          expect(plan.answer.items ?? [], q).toHaveLength(0);
-          expect(answerText(plan.answer), q).not.toMatch(/minimo \d|Sotto scorta: \d|Esaurito/);
-        }
-      }
-      // Il titolare continua a riceverli.
-      const admin = answerIntent(db, user(USER.admin), "sotto_scorta", NOW);
-      expect(admin).not.toBeNull();
-    });
-
     it("4b. operaio: domande su attività, lavori o dati di altri dipendenti bloccate prima della POST", async () => {
       const questions = [
         "Quali attività ha Davide Marino?",
@@ -336,6 +319,7 @@ describe("Assistente digitale — perimetro dei dati", () => {
         [USER.giuseppe, "Chi è il mio capocantiere?"],
         [USER.luca, "Riassumimi la situazione dei miei cantieri"],
         [USER.luca, "Qual è la situazione del magazzino?"],
+        [USER.luca, "Quali prodotti sono sotto scorta?"],
         [USER.luca, "Quali attività fa Davide Marino oggi?"],
         [USER.luca, "La costruzione del Capannone Industriale è in ritardo?"],
         [USER.luca, "Quanti sacchi di calce restano in magazzino?"],

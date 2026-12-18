@@ -37,8 +37,6 @@ export type Permission =
   | "stock.rettifica"
   | "stock.reso_fornitore"
   | "stock.reso_cantiere"
-  /** Scorta minima e prodotti sotto scorta (0031): solo il titolare, in ogni pagina, API e assistente. */
-  | "inventory.low_stock"
   /** Anagrafica dei magazzini: creazione, chiusura, responsabile, ubicazioni e ubicazione degli articoli. */
   | "warehouses.manage"
   | "requests.view"
@@ -91,7 +89,6 @@ const ALL: Permission[] = [
   "stock.rettifica",
   "stock.reso_fornitore",
   "stock.reso_cantiere",
-  "inventory.low_stock",
   "warehouses.manage",
   "requests.view",
   "requests.create",

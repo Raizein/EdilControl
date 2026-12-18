@@ -5,7 +5,7 @@ Migrazioni: **0027** (API) e **0028** (guardia sul lock dei movimenti). Specific
 
 ## Chiavi
 
-- Il **titolare** le crea in *Impostazioni → Integrazione ERP*: nome, ambiti (`read`, `write`, `commesse:write`), scadenza facoltativa. Gli ambiti sono separati: `write` non crea commesse e `commesse:write` non scarica né legge.
+- Il **titolare** le crea in *Impostazioni → Integrazione ERP*: nome, ambiti (`read`, `write`), scadenza facoltativa.
 - Formato `ec_<prefisso 8>_<segreto>`. È mostrata **una sola volta**; il database salva solo `sha256(chiave)`.
   Nessuna funzione accetta l'hash: chi legge la tabella non può usarlo per autenticarsi.
 - Si inviano in `Authorization: Bearer <chiave>`. Revocabili; l'elenco mostra ultimo uso e scadenza.
@@ -26,7 +26,7 @@ d'ambiente: non potrebbe fermare una chiamata che non passa dalla route.
 
 | Endpoint | Note |
 | --- | --- |
-| `GET /articoli?after=<id>&limit≤500` | id, sku, nome, unità, categoria, sottocategoria, attivo (la scorta minima non è esposta) |
+| `GET /articoli?after=<id>&limit≤500` | id, sku, nome, unità, categoria, sottocategoria, scorta minima, attivo |
 | `GET /magazzini` | codice, nome, tipo, attivo, cantiere (`site_code`) |
 | `GET /cantieri?after=<id>&limit≤500` | codice, `erp_code` (commessa), nome, stato, date |
 | `GET /giacenze?after_seq=<n>` | per articolo e magazzino; `cursor_seq` da riusare. `updated_since` è approssimato |
@@ -50,8 +50,7 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
 
 - `site_code` = codice commessa ERP nella scheda del cantiere; `operator_code` = codice operatore ERP nella scheda della persona.
 - Provenienze ammesse (le stesse di `GET /disponibilita`, regola dei rapportini dell'operaio):
-  - `furgone`: furgone o squadra di cui l'operatore è **responsabile** o **membro** (0030: i membri li indica il
-    titolare, o il capocantiere per i furgoni e le squadre dei suoi cantieri);
+  - `furgone`: furgone o squadra di cui l'operatore è **responsabile**;
   - `commessa`: magazzino del cantiere, se l'operatore è assegnato al cantiere o ne è capocantiere
     (il server non crea magazzini: se il cantiere non ne ha uno, lo scarico è rifiutato);
   - `auto` (predefinito se `warehouse` manca): prima furgone/squadra, poi cantiere; a parità la giacenza
@@ -84,30 +83,6 @@ Webhook: non previsti; eventualmente in futuro, sempre affiancati dal cursore.
 
 **Ritentativi**: su 429, 5xx o rete, ripetere con **lo stesso `event_id`** e attesa crescente. Mai su 4xx diversi da 429.
 
-## Commesse in bozza: `POST /commesse`
-
-Ambito chiave **`commesse:write`**: crea solo commesse in bozza; non legge (serve `read`) e non scarica
-(serve `write`). Si sceglie in Impostazioni → Integrazione ERP. Vale lo stesso interruttore delle scritture
-dell'azienda (`api_settings.writes_enabled`, spento di default).
-
-```json
-{ "event_id": "COMM-2026-0042", "site_code": "COMM-042", "name": "Ristrutturazione di prova",
-  "client": "Cliente di prova", "address": "Via Prova 1", "city": "Città di prova" }
-```
-
-- Campi ammessi: `event_id`, `site_code`, `name` (obbligatori), `client`, `address`, `city`, e `occurred_at`
-  facoltativo (solo come dato dell'origine). **Qualunque altro campo → 422** (budget, importo, capocantiere,
-  squadra, stato, avanzamento, date, codice interno, note).
-- La commessa nasce in stato **pianificazione**, avanzamento 0, budget 0, senza importo, capocantiere né
-  personale; date di inizio e fine = giorno di ricezione. La rende attiva (e completa date e importi) il
-  titolare dall'app.
-- Codice interno generato dal server (`ERP-<anno>-<n>`); `site_code` diventa il codice commessa ERP.
-- Idempotenza su azienda + `event_id`: stesso contenuto → **200** con la risposta salvata e `duplicate: true`;
-  contenuto diverso → **409** `event_id_in_conflitto`. `site_code` già usato da una commessa (anche creata
-  dall'app) → **409** `commessa_esistente`. Nessuna commessa esistente viene modificata o cancellata.
-- Origine ERP salvata sulla commessa (immutabile: nome chiave, `event_id`, `site_code`, `occurred_at`,
-  `received_at`; nessun IP) e nell'audit (`api.commessa_bozza`). La risposta la restituisce in `origin`.
-
 ## Limiti e registro
 
 - 120 letture e 30 scritture al minuto per chiave (`_api_rate_limit`).
@@ -115,13 +90,8 @@ dell'azienda (`api_settings.writes_enabled`, spento di default).
   (`api_auth_failures`), al massimo 5 righe di registro al minuto; oltre 600 tentativi al minuto → 429.
 - Registro (`api_call_log`): endpoint, stato, codice errore, `event_id`, durata. Nessun corpo, header, chiave o IP. Conservato 90 giorni.
 
-Se non c'è nessuna provenienza, il messaggio dice che l'articolo «non è affidato a OP-001 …, né a un furgone o una
-squadra di cui fa parte, né disponibile nel magazzino del cantiere …» (0030).
-
 ## Rollback
 
-`docs/rollback/0030_membri_furgoni_squadre.sql` (si rifiuta se esiste almeno un membro; da eseguire prima della 0029),
-`docs/rollback/0032_api_erp_commesse.sql` (si rifiuta se esistono commesse create dall'ERP o chiavi `commesse:write`; da eseguire per primo),
 `docs/rollback/0029_api_erp_disponibilita.sql` (si rifiuta se esistono scarichi `furgone`/`auto` o operazioni con origine ERP; da eseguire prima della 0028/0027),
 `docs/rollback/0028_guardia_lock_movimenti.sql` (solo trigger, indipendente) e `docs/rollback/0027_api_erp.sql`
 (si rifiuta se esistono chiavi, scarichi ERP o codici ERP).

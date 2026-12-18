@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import type { DemoDatabase, DemoUser, ID } from "@/types/domain";
 import type { Action, ActionResult } from "@/lib/domain/core";
 import { can, visibleSiteIds, type Permission } from "@/lib/permissions";
-import { scopeDatabaseForUser } from "@/lib/domain/inventory";
 import { appStore, QUEUED_MESSAGE, type AppState } from "./app-store";
 import type { OutboxState } from "./outbox/outbox";
 
@@ -19,25 +18,10 @@ export function useAppState(): AppState {
 }
 
 /** Database corrente. Da usare solo sotto `HydrationGate` (dati già caricati). */
-/** Cache della vista per ruolo: un calcolo per database e utente, condiviso da tutti i componenti. */
-const scopedCache = new WeakMap<DemoDatabase, { userId: ID | null; db: DemoDatabase }>();
-
-/**
- * Database visto dall'utente corrente: per il capocantiere senza magazzini fissi, loro movimenti, giacenze e scorta
- * minima (stesse regole del database, 0031: in demo il database contiene tutto). Titolare e operaio: invariato.
- */
-export function scopedDb(db: DemoDatabase, userId: ID | null): DemoDatabase {
-  const hit = scopedCache.get(db);
-  if (hit && hit.userId === userId) return hit.db;
-  const scoped = scopeDatabaseForUser(db, db.users.find((u) => u.id === userId));
-  scopedCache.set(db, { userId, db: scoped });
-  return scoped;
-}
-
 export function useDb(): DemoDatabase {
-  const { db, currentUserId } = useAppState();
+  const { db } = useAppState();
   if (!db) throw new Error("useDb usato prima del caricamento dei dati");
-  return scopedDb(db, currentUserId);
+  return db;
 }
 
 export function useCurrentUser(): DemoUser {

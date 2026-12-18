@@ -26,7 +26,7 @@ type KeyRow = { id: string; name: string; prefix: string; scopes: string[]; expi
 type CallRow = { created_at: string; endpoint: string; status: number; error_code: string | null; event_id: string | null; key_prefix: string | null };
 type Overview = { writes_enabled: boolean; keys: KeyRow[]; recent_calls: CallRow[] };
 
-const SCOPE_LABEL: Record<string, string> = { read: "lettura", write: "scrittura", "commesse:write": "commesse in bozza" };
+const SCOPE_LABEL: Record<string, string> = { read: "lettura", write: "scrittura" };
 
 /** Messaggio leggibile da un errore del database («EC_X: testo» → «Testo»). */
 export function rpcMessage(error: { message?: string } | null, fallback: string): string {
@@ -115,14 +115,13 @@ function KeysCard({ keys, onChange }: { keys: KeyRow[]; onChange: () => Promise<
   const [name, setName] = useState("");
   const [read, setRead] = useState(true);
   const [write, setWrite] = useState(false);
-  const [sites, setSites] = useState(false);
   const [expires, setExpires] = useState("");
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
 
   const create = async () => {
     setBusy(true);
-    const scopes = [...(read ? ["read"] : []), ...(write ? ["write"] : []), ...(sites ? ["commesse:write"] : [])];
+    const scopes = [...(read ? ["read"] : []), ...(write ? ["write"] : [])];
     const r = await createApiKeyAction({ name, scopes, expiresAt: expires || null });
     setBusy(false);
     if (!r.ok) { toast.error(r.message); return; }
@@ -160,12 +159,11 @@ function KeysCard({ keys, onChange }: { keys: KeyRow[]; onChange: () => Promise<
           <legend className="text-sm font-medium">Ambiti</legend>
           <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={read} onCheckedChange={(v) => setRead(v === true)} /> Lettura (articoli, magazzini, cantieri, giacenze, movimenti)</label>
           <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={write} onCheckedChange={(v) => setWrite(v === true)} /> Scrittura (scarichi dei lavori)</label>
-          <label className="flex min-h-11 items-center gap-2 text-sm"><Checkbox checked={sites} onCheckedChange={(v) => setSites(v === true)} /> Commesse in bozza (solo creazione, non legge e non scarica)</label>
         </fieldset>
         <Field label="Scadenza (facoltativa)" htmlFor="erp-key-exp">
           <Input id="erp-key-exp" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
         </Field>
-        <Button className="min-h-11 w-full sm:w-auto" disabled={busy || !name.trim() || (!read && !write && !sites)} onClick={() => void create()}>
+        <Button className="min-h-11 w-full sm:w-auto" disabled={busy || !name.trim() || (!read && !write)} onClick={() => void create()}>
           <Plus className="size-4" /> Crea chiave
         </Button>
       </div>
