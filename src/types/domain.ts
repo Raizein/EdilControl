@@ -605,6 +605,23 @@ export interface StockOperation {
   countId: ID | null;
   /** Motivo strutturato della rettifica da conta. */
   adjustmentReason: AdjustmentReason | null;
+  /** Origine: «erp» per gli scarichi ricevuti dall'API ERP (0029); assente = app. */
+  origin?: "app" | "erp";
+  /** Dati dell'ERP salvati sull'operazione (immutabili); solo con origin = «erp». */
+  erp?: StockOperationErp | null;
+}
+
+/** Dati di uno scarico ricevuto dall'ERP, salvati sull'operazione. Nessun indirizzo IP. */
+export interface StockOperationErp {
+  keyName: string | null;
+  eventId: string;
+  operatorCode: string;
+  operatorName: string | null;
+  siteCode: string;
+  /** Data e ora dichiarate dall'ERP. */
+  occurredAt: ISODateTime;
+  /** Data e ora di ricezione sul server. */
+  receivedAt: ISODateTime;
 }
 
 /** Motivo di una differenza di conta: in calo ammanco, rotto, smarrito; in aumento eccedenza. */

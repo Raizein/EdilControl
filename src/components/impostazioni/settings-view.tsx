@@ -200,6 +200,18 @@ export function SettingsView() {
           </SectionCard>
         )}
 
+        {canManage && (
+          <SectionCard
+            className="min-w-0"
+            title={<span className="flex items-center gap-2"><PlugZap className="size-4" /> Integrazione ERP</span>}
+            description="Chiavi API per l'ERP, interruttore degli scarichi e ultime chiamate."
+          >
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link href="/impostazioni/erp">Apri l&apos;integrazione ERP</Link>
+            </Button>
+          </SectionCard>
+        )}
+
         <CompanySettingsCard />
       </div>
 

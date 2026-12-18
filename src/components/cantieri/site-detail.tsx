@@ -14,6 +14,7 @@ import { AccessDenied, Mono, NotFoundState } from "@/components/shared/misc";
 import { ConsumptionDialog } from "@/components/quick-actions/consumption-dialog";
 import { IssueDialog } from "@/components/quick-actions/issue-dialog";
 import { SiteStatusDialog } from "./site-status-dialog";
+import { ErpCodeCard } from "@/components/impostazioni/erp-code-card";
 import { ActivitiesPanel, CostsPanel, DocumentsPanel, MaterialsPanel, OverviewPanel, PeoplePanel, PhotosPanel, ReportsPanel } from "./site-panels";
 import { useCurrentUser, useDb, usePermission } from "@/store/hooks";
 import { canAccessSite } from "@/lib/permissions";
@@ -155,7 +156,7 @@ export function SiteDetail({ id }: { id: string }) {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="panoramica"><OverviewPanel site={site} now={now} /></TabsContent>
+        <TabsContent value="panoramica"><div className="space-y-4"><ErpCodeCard kind="site" id={site.id} /><OverviewPanel site={site} now={now} /></div></TabsContent>
         <TabsContent value="attivita"><ActivitiesPanel site={site} now={now} /></TabsContent>
         <TabsContent value="rapportini"><ReportsPanel site={site} /></TabsContent>
         <TabsContent value="materiali"><MaterialsPanel site={site} /></TabsContent>

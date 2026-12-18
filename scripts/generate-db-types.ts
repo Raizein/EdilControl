@@ -95,6 +95,14 @@ const RPC_FUNCTIONS = [
   "register_operation_client_ddt",
   "register_stock_operation_with_ddt",
   "ddt_site_products",
+  // 0027: gestione API ERP (titolare); le api_v1_* sono per l'ERP, non per l'app.
+  "create_api_key",
+  "revoke_api_key",
+  "set_api_writes",
+  "api_overview",
+  "erp_codes",
+  "set_employee_erp_code",
+  "set_site_erp_code",
 ];
 
 function tsType(udt: string): string {

@@ -24,6 +24,7 @@ import {
 } from "./lib/pglite-supabase";
 import { ddtChecks } from "./lib/verify-ddt";
 import { ddtOperazioniChecks } from "./lib/verify-ddt-operazioni";
+import { apiErpChecks, movementWritersCoverage } from "./lib/verify-api-erp";
 import { canConsumeFrom, type ConsumeContext } from "../src/lib/domain/allowed-sources";
 import type { AppRole } from "../src/types/domain";
 
@@ -55,6 +56,8 @@ function check(name: string, ok: boolean, detail = "") {
 async function main() {
   const db = await createSupabaseLikeDb();
   await db.exec(SUPABASE_DEFAULT_GRANTS);
+  // 0028: conta le chiamate per funzione, per provare che ogni funzione che scrive movimenti gira con la guardia.
+  await db.exec("set track_functions = 'all'");
 
   const skip = (process.env.EDIL_SKIP_MIGRATIONS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   const only = process.env.EDIL_VERIFY_ONLY ?? "";
@@ -123,7 +126,7 @@ async function main() {
   }
 
   if (only) {
-    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); } };
+    const sections: Record<string, (c: Pick<Ctx, "db" | "one" | "as" | "fails">) => Promise<void>> = { consumiAffidati: consumiAffidatiChecks, lavoriOperai: lavoriOperaiChecks, impostazioniMagazzino: impostazioniMagazzinoChecks, assegnazioni: assegnazioniChecks, ubicazioniLivelli: ubicazioniLivelliChecks, ddt: (c) => ddtChecks({ ...c, check }), ddtOperazioni: async (c) => { await ddtChecks({ ...c, check }); await ddtOperazioniChecks({ ...c, check }); }, apiErp: (c) => apiErpChecks({ ...c, check }) };
     if (!sections[only]) throw new Error(`EDIL_VERIFY_ONLY: sezione sconosciuta ${only}`);
     await sections[only]({ db, one, as, fails });
     await db.exec("reset role");
@@ -286,6 +289,8 @@ async function main() {
   await anagraficheBChecks({ db, one, as, fails });
   await ddtChecks({ db, one, as, fails, check });
   await ddtOperazioniChecks({ db, one, as, fails, check });
+  await apiErpChecks({ db, one, as, fails, check });
+  await movementWritersCoverage({ db, check });
 
   await db.exec("reset role");
   await db.close();
@@ -306,6 +311,9 @@ async function siteWarehouseOf(db: Db, site: string) {
 async function seedTemp(db: Db, to: string, sku: string, qty: number) {
   await db.exec("reset role");
   await db.query("select set_config('request.jwt.claim.sub', '', false)");
+  // 0028: come ogni scrittura di movimenti, nella stessa transazione del lock «mov:<org>».
+  await db.exec("begin");
+  await db.query("select pg_advisory_xact_lock(hashtext('mov:' || $1::text))", [ORG]);
   await db.query(
     `select public._post_movement($1, jsonb_build_object('product_id', p.id::text, 'quantity', $2::numeric, 'type', 'affidamento',
        'from_warehouse_id', $3::text, 'to_warehouse_id', w.id::text, 'site_id', w.site_id::text,
@@ -313,6 +321,7 @@ async function seedTemp(db: Db, to: string, sku: string, qty: number) {
        'operation_key', 'verifica:affida:' || gen_random_uuid()::text))
      from products p, warehouses w where p.organization_id = $1 and p.sku = $4 and w.id = $5::uuid`,
     [ORG, qty, WH_CENTRAL, sku, to]);
+  await db.exec("commit");
 }
 /** Giacenza di un articolo (per codice) in un magazzino, dal registro. */
 async function stockOf(db: Db, wh: string, sku: string) {
@@ -521,9 +530,14 @@ async function hardeningChecks({ db, one, as, fails, stockCem, reportId, request
     "insert into notification_reads (notification_id, profile_id) select $1, id from profiles where user_id = $2", [notificationA, ORG_B_ADMIN])) !== null);
   await db.exec("reset role");
   // Anche senza RLS (service_role / SQL Editor) i vincoli impediscono i collegamenti incrociati.
-  check("vincolo: movimento di un'impresa su prodotto di un'altra rifiutato", (await fails(
+  // Con il lock dell'impresa B preso (0028), così a rifiutare è il vincolo e non la guardia.
+  await db.exec("begin");
+  await db.query("select pg_advisory_xact_lock(hashtext('mov:' || $1::text))", [ORG_B]);
+  const crossMsg = await fails(
     `insert into stock_movements (organization_id, product_id, quantity, type, to_warehouse_id, source_type, operation_key)
-     select $1, $2, 1, 'carico_iniziale', $3, 'manuale', 'cross-1'`, [ORG_B, productCem, WH_CENTRAL])) !== null);
+     select $1, $2, 1, 'carico_iniziale', $3, 'manuale', 'cross-1'`, [ORG_B, productCem, WH_CENTRAL]);
+  await db.exec("rollback");
+  check("vincolo: movimento di un'impresa su prodotto di un'altra rifiutato", crossMsg !== null && !/EC_INTERNO/.test(crossMsg), crossMsg ?? "");
   check("vincolo: profilo collegato a dipendente di un'altra impresa rifiutato", (await fails(
     "update profiles set employee_id = $2 where user_id = $1", [ORG_B_ADMIN, employeeA])) !== null);
 
@@ -553,7 +567,12 @@ const WH_FURGONE = "de000000-0005-4000-8000-000000000003";
 const EMP_ANDREA = "de000000-0002-4000-8000-000000000002";
 const EMP_GIUSEPPE = "de000000-0002-4000-8000-000000000003";
 /** Funzioni di `public` eseguibili da anon ammesse (oggi nessuna). */
-const ANON_FUNCTION_WHITELIST: string[] = [];
+// 0027/0029: le sole funzioni per anon sono le api_v1_* (la chiave API si verifica dentro ciascuna).
+const ANON_FUNCTION_WHITELIST: string[] = [
+  "api_v1_articoli(text,uuid,integer)", "api_v1_cantieri(text,uuid,integer)", "api_v1_giacenze(text,timestamp with time zone,bigint)",
+  "api_v1_magazzini(text)", "api_v1_movimenti(text,bigint,integer)", "api_v1_scarichi(text,jsonb)",
+  "api_v1_disponibilita(text,text,text)",
+];
 
 async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey }: LedgerCtx) {
   const touched = async (sql: string, params: unknown[] = []) => {
@@ -988,7 +1007,7 @@ async function ledgerChecks({ db, one, as, fails, requestId, itemId, deliveryKey
   const anonFns = (await db.query<{ f: string }>(
     "select p.oid::regprocedure::text as f from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute') order by 1")).rows
     .map((r) => r.f).filter((f) => !ANON_FUNCTION_WHITELIST.includes(f));
-  check("anon: nessuna funzione di public eseguibile (whitelist vuota)", anonFns.length === 0, anonFns.join(", "));
+  check("anon: solo le api_v1_* della 0027 sono eseguibili", anonFns.length === 0, anonFns.join(", "));
   const internal = ["_post_movement(uuid,jsonb)", "_fail(text,text)", "_op_key(text,text)", "_lock_products(uuid,uuid[])",
     "next_document_number(uuid,text,text)", "_site_warehouse(uuid,uuid)", "guard_ledger_immutable()"];
   const exposed = [];
@@ -2684,9 +2703,12 @@ async function consumiAffidatiChecks({ db, one, as, fails }: Pick<Ctx, "db" | "o
     const k = randomUUID();
     await db.exec("reset role");
     await db.query("select set_config('request.jwt.claim.sub', '', false)");
+    await db.exec("begin");
+    await db.query("select pg_advisory_xact_lock(hashtext('mov:' || $1::text))", [ORG]);
     await db.query(`select public._post_movement($1, jsonb_build_object('product_id', $2::text, 'quantity', 1, 'type', 'scarico_cantiere',
                       'from_warehouse_id', $3::text, 'site_id', $4::text, 'source_type', 'richiesta', 'source_id', $5::text, 'operation_key', $6::text))`,
       [ORG, productCem, WH_CENTRAL, SITE_VILLA, req, `request:${req}:delivery:${k}:${item}`]);
+    await db.exec("commit");
     const before = await count("select 1 from stock_movements");
     await as("admin");
     const n = (await one<{ n: number }>("select public.deliver_material_request($1, $2, $3::jsonb, '', $4) as n", [req, WH_CENTRAL, JSON.stringify([{ item_id: item, quantity: 1 }]), k]))!.n;
@@ -2707,9 +2729,12 @@ async function consumiAffidatiChecks({ db, one, as, fails }: Pick<Ctx, "db" | "o
       await save(legacyBody);
       await db.exec("reset role");
       await db.query("select set_config('request.jwt.claim.sub', '', false)");
+      await db.exec("begin");
+      await db.query("select pg_advisory_xact_lock(hashtext('mov:' || $1::text))", [ORG]);
       const mv = (await one<{ id: string }>(`select public._post_movement($1, jsonb_build_object('product_id', $2::text, 'quantity', 2, 'type', 'scarico_cantiere',
                       'from_warehouse_id', $3::text, 'site_id', $4::text, 'source_type', 'rapportino', 'source_id', $5::text,
                       'operation_key', $6::text))::text as id`, [ORG, productCem, WH_CENTRAL, SITE_VILLA, rl, `report:${rl}:submit:0`]))!.id;
+      await db.exec("commit");
       await db.query("update daily_report_materials set movement_id = $2 where id = $1", [ll, mv]);
       ready = true;
     } catch (e) {

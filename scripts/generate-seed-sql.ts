@@ -83,6 +83,10 @@ select set_config('edilcontrol.seeding', 'on', true);
   add(insert("stock_counts", rows.stock_counts));
   add(insert("stock_operations", rows.stock_operations));
   add(insert("activities", rows.activities));
+  // 0028: ogni movimento si registra tenendo il lock «mov:<org>» (fino al commit del seed).
+  for (const o of rows.organizations) {
+    add(`select pg_advisory_xact_lock(hashtext('mov:' || ${lit(o.id)}));\n`);
+  }
   add(insert("stock_movements", rows.stock_movements));
   add(insert("daily_reports", rows.daily_reports));
   add(insert("daily_report_incidents", rows.daily_report_incidents));

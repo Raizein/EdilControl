@@ -122,7 +122,34 @@ const CASES: Case[] = [
       insert into public.ddt_documents (organization_id, direction, kind, status, series, operation_id)
       select '${ORG}', 'uscita', 'operazione', 'bozza', 'U', id from public.stock_operations where operation_key = 'op:test-0026';`,
   },
+  {
+    migration: "20261219000027",
+    rollback: "docs/rollback/0027_api_erp.sql",
+    // Una chiave API (dati finti): il rollback deve rifiutarsi.
+    data: `
+      insert into public.api_keys (organization_id, name, prefix, key_hash, scopes)
+      values ('${ORG}', 'Prova rollback', 'rollback', sha256(convert_to('ec_rollback_finta', 'UTF8')), '{read}');`,
+  },
+  {
+    migration: "20261219000028",
+    rollback: "docs/rollback/0028_guardia_lock_movimenti.sql",
+    // Solo trigger e funzione: nessun dato nuovo, il rollback non ha motivo di rifiutarsi.
+    data: null,
+  },
+  {
+    migration: "20261219000029",
+    rollback: "docs/rollback/0029_api_erp_disponibilita.sql",
+    // Un'operazione con origine ERP (dati finti): il registro non si cancella, il rollback deve rifiutarsi.
+    data: `
+      insert into public.stock_operations (organization_id, number, kind, from_warehouse_id, operation_key, origin, erp)
+      values ('${ORG}', 'MOV-TEST-0029', 'consumo', 'de000000-0005-4000-8000-000000000003', 'op:test-0029', 'erp',
+              '{"source": "erp", "event_id": "PROVA-0029"}'::jsonb);`,
+  },
 ];
+
+/** Rollback in catena (0029 → 0028 → 0027) su tutte le migrazioni: il catalogo torna a quello della 0026. */
+const CHAIN = { from: "20261219000027", rollbacks: ["docs/rollback/0029_api_erp_disponibilita.sql",
+  "docs/rollback/0028_guardia_lock_movimenti.sql", "docs/rollback/0027_api_erp.sql"] };
 
 let passed = 0;
 let failed = 0;
@@ -226,6 +253,29 @@ async function main() {
     const d34 = diff(s3, s4);
     check("con dati della migrazione il rollback si rifiuta", refused !== null && /rifiutato/.test(refused), refused ?? "eseguito");
     check("rollback rifiutato: nessuna modifica a metà", d34 === "", d34);
+    await db.close();
+  }
+  {
+    console.log(`\nRollback in catena: ${CHAIN.rollbacks.map((r) => r.split("/").pop()).join(" → ")}`);
+    const db = await createSupabaseLikeDb();
+    await db.exec(SUPABASE_DEFAULT_GRANTS);
+    const before = files.filter((f) => f < CHAIN.from);
+    for (const f of before) await db.exec(readMigration(f));
+    await db.exec(readFileSync(join(process.cwd(), "supabase", "seed.sql"), "utf8"));
+    const s0 = await snapshot(db);
+    for (const f of files.filter((f) => f >= CHAIN.from)) await db.exec(readMigration(f));
+    let err: string | null = null;
+    for (const r of CHAIN.rollbacks) {
+      try {
+        await db.exec(readFileSync(join(process.cwd(), r), "utf8"));
+      } catch (e) {
+        err = `${r}: ${(e as Error).message}`;
+        break;
+      }
+    }
+    check("rollback 0029, 0028 e 0027 in sequenza senza errori", err === null, err ?? "");
+    const d = diff(s0, await snapshot(db));
+    check("dopo la catena il catalogo è identico a quello della 0026", d === "", d);
     await db.close();
   }
   console.log(`\n${passed} controlli superati, ${failed} falliti`);

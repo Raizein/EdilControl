@@ -14,6 +14,7 @@ import { AccessDenied, NotFoundState, ProgressBar } from "@/components/shared/mi
 import { EmployeeFormDialog } from "./employee-form-dialog";
 import { EmployeeAssignDialog } from "./employee-assign-dialog";
 import { useEmployeeScope } from "./use-employee-scope";
+import { ErpCodeCard } from "@/components/impostazioni/erp-code-card";
 import { useDb, usePermission } from "@/store/hooks";
 import { COUNTED_REPORT_STATUSES } from "@/lib/domain/metrics";
 import { userName } from "@/lib/domain/core";
@@ -116,6 +117,7 @@ export function EmployeeDetail({ id }: { id: string }) {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="grid min-w-0 grid-cols-1 content-start gap-4 xl:col-span-2">
+          <ErpCodeCard kind="employee" id={employee.id} />
           <SectionCard title="Anagrafica operativa">
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
               <InfoItem label="Mansione">{employee.jobTitle}</InfoItem>

@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { downloadCsv } from "@/lib/utils/csv";
 import { SignedQty, movementDirection, useMovementView } from "./movement-helpers";
 import { replaceQuery, useQueryParam, useQueryText } from "./use-query-state";
-import type { MovementType, StockMovement, StockOperation } from "@/types/domain";
+import type { MovementType, StockMovement, StockOperation, StockOperationErp } from "@/types/domain";
 
 const DEFAULT_PERIOD = "90g";
 
@@ -62,10 +62,14 @@ export function MovementsTab() {
   const [warehouse, setWarehouse] = useQueryParam("magazzino", ALL);
   const [site, setSite] = useQueryParam("cantiere", ALL);
   const [period, setPeriod] = useQueryParam("periodo", DEFAULT_PERIOD);
+  const [origin, setOrigin] = useQueryParam("origine", ALL);
 
   const productOf = (m: StockMovement) => db.products.find((p) => p.id === m.productId);
   const needle = q.trim().toLowerCase();
+  const opById = new Map(db.stockOperations.map((o) => [o.id, o]));
+  const originOf = (m: StockMovement) => (m.operationId ? opById.get(m.operationId)?.origin : undefined) ?? "app";
   const rows = view.movements.filter((m) => {
+    if (origin !== ALL && originOf(m) !== origin) return false;
     if (type !== ALL && m.type !== type) return false;
     if (product !== ALL && m.productId !== product) return false;
     if (warehouse !== ALL && m.fromWarehouseId !== warehouse && m.toWarehouseId !== warehouse) return false;
@@ -74,13 +78,14 @@ export function MovementsTab() {
     if (needle) {
       const p = productOf(m);
       const details = view.detailHidden(m) ? "" : `${m.reason} ${m.documentRef}`;
-      const hay = `${p?.sku ?? ""} ${p?.name ?? ""} ${details}`.toLowerCase();
+      const erp = m.operationId ? opById.get(m.operationId)?.erp : null;
+      const erpText = erp ? `${erp.eventId} ${erp.operatorCode} ${erp.siteCode}` : "";
+      const hay = `${p?.sku ?? ""} ${p?.name ?? ""} ${details} ${erpText}`.toLowerCase();
       if (!hay.includes(needle)) return false;
     }
     return true;
   });
 
-  const opById = new Map(db.stockOperations.map((o) => [o.id, o]));
   // Un'operazione compare se almeno una sua riga passa i filtri; si mostrano le righe che li passano.
   const groups = (() => {
     const byKey = new Map<string, MovementGroup>();
@@ -123,7 +128,7 @@ export function MovementsTab() {
             hidden ? "" : m.reason,
             hidden ? "" : m.documentRef,
             view.author(m),
-            SOURCE_LABEL[m.sourceType],
+            originOf(m) === "erp" ? `Da ERP (${opById.get(m.operationId!)?.erp?.eventId ?? ""})` : SOURCE_LABEL[m.sourceType],
           ];
         }),
     );
@@ -155,11 +160,11 @@ export function MovementsTab() {
   }));
 
   // Filtri attivi = diversi dai valori iniziali (il periodo parte da 90 giorni).
-  const activeCount = [type !== ALL, product !== ALL, warehouse !== ALL, site !== ALL, period !== DEFAULT_PERIOD].filter(Boolean).length;
+  const activeCount = [type !== ALL, product !== ALL, warehouse !== ALL, site !== ALL, period !== DEFAULT_PERIOD, origin !== ALL].filter(Boolean).length;
   const resetFilters = () => {
     setQ("");
     replaceQuery((next) => {
-      for (const k of ["tipo", "articolo", "magazzino", "cantiere", "periodo"]) next.delete(k);
+      for (const k of ["tipo", "articolo", "magazzino", "cantiere", "periodo", "origine"]) next.delete(k);
     });
   };
 
@@ -182,6 +187,7 @@ export function MovementsTab() {
         <FilterSelect label="Tipo" value={type} onChange={setType} options={(Object.keys(MOVEMENT_TYPE) as MovementType[]).map((t) => ({ value: t, label: MOVEMENT_TYPE[t].label }))} allLabel="Tutti i tipi" />
         <FilterSelect label="Magazzino" value={warehouse} onChange={setWarehouse} options={db.warehouses.map((w) => ({ value: w.id, label: w.name }))} allLabel="Tutti i magazzini" />
         <FilterSelect label="Articolo" value={product} onChange={setProduct} options={productOptions} allLabel="Tutti gli articoli" />
+        <FilterSelect label="Origine" value={origin} onChange={setOrigin} options={[{ value: "app", label: "App" }, { value: "erp", label: "ERP" }]} allLabel="Tutte le origini" />
         <FilterSelect label="Cantiere" value={site} onChange={setSite} options={siteOptions} allLabel={visible ? "Tutti i miei cantieri" : "Tutti i cantieri"} />
       </FilterBar>
       {groups.length === 0 ? (
@@ -208,6 +214,7 @@ export function MovementsTab() {
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <Mono className="text-sm font-semibold text-navy">{op.number}</Mono>
                       <StatusBadge def={def} label={operationLabel(op)} />
+                      {op.origin === "erp" && <ErpBadge />}
                       <span className="text-xs text-muted-foreground">
                         {g.movements.length === total ? `${total} ${total === 1 ? "riga" : "righe"}` : `${g.movements.length} di ${total} righe`}
                       </span>
@@ -221,6 +228,7 @@ export function MovementsTab() {
                 </button>
                 {open && (
                   <ul className="divide-y divide-border border-t border-border bg-muted/20">
+                    {op.erp && <li><ErpOriginDetails erp={op.erp} /></li>}
                     {g.movements.map((m) => <li key={m.id}><MovementLine m={m} view={view} productOf={productOf} /></li>)}
                     {(op.kind === "affidamento" || op.kind === "rientro" || ddtFor(op)) && (
                       <li className="flex flex-wrap gap-2 px-4 py-1.5 pl-9">
@@ -252,6 +260,35 @@ export function MovementsTab() {
         </span>
       </p>
     </>
+  );
+}
+
+function ErpBadge() {
+  return (
+    <span className="inline-flex items-center rounded-md border border-border bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">Da ERP</span>
+  );
+}
+
+/** Dati salvati sull'operazione da uno scarico ERP (immutabili). */
+function ErpOriginDetails({ erp }: { erp: StockOperationErp }) {
+  const rows: [string, React.ReactNode][] = [
+    ["Origine", "Da ERP"],
+    ["Chiave API", erp.keyName ?? "—"],
+    ["Evento ERP", <Mono key="e" className="break-all text-xs">{erp.eventId}</Mono>],
+    ["Operatore", `${erp.operatorCode}${erp.operatorName ? ` · ${erp.operatorName}` : ""}`],
+    ["Commessa", erp.siteCode],
+    ["Data dichiarata dall'ERP", erp.occurredAt ? formatDateTime(erp.occurredAt) : "—"],
+    ["Ricevuto il", erp.receivedAt ? formatDateTime(erp.receivedAt) : "—"],
+  ];
+  return (
+    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-2.5 pl-11 text-xs">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 break-words text-foreground">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

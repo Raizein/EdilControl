@@ -104,6 +104,308 @@ export type Database = {
           },
         ];
       };
+      api_auth_failures: {
+        Row: {
+          window_start: string;
+          hits: number;
+        };
+        Insert: {
+          window_start: string;
+          hits?: number;
+        };
+        Update: {
+          window_start?: string;
+          hits?: number;
+        };
+        Relationships: [];
+      };
+      api_call_log: {
+        Row: {
+          id: number;
+          organization_id: string | null;
+          key_id: string | null;
+          endpoint: string;
+          status: number;
+          error_code: string | null;
+          event_id: string | null;
+          duration_ms: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          organization_id?: string | null;
+          key_id?: string | null;
+          endpoint: string;
+          status: number;
+          error_code?: string | null;
+          event_id?: string | null;
+          duration_ms?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          organization_id?: string | null;
+          key_id?: string | null;
+          endpoint?: string;
+          status?: number;
+          error_code?: string | null;
+          event_id?: string | null;
+          duration_ms?: number | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "api_call_log_key_id_fkey";
+            columns: ["key_id"];
+            isOneToOne: false;
+            referencedRelation: "api_keys";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_call_log_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      api_keys: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          prefix: string;
+          key_hash: unknown;
+          scopes: string[];
+          expires_at: string | null;
+          revoked_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          last_used_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          prefix: string;
+          key_hash: unknown;
+          scopes: string[];
+          expires_at?: string | null;
+          revoked_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          last_used_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          prefix?: string;
+          key_hash?: unknown;
+          scopes?: string[];
+          expires_at?: string | null;
+          revoked_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          last_used_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "api_keys_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_keys_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      api_rate_counters: {
+        Row: {
+          key_id: string;
+          bucket: string;
+          window_start: string;
+          hits: number;
+        };
+        Insert: {
+          key_id: string;
+          bucket: string;
+          window_start: string;
+          hits?: number;
+        };
+        Update: {
+          key_id?: string;
+          bucket?: string;
+          window_start?: string;
+          hits?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "api_rate_counters_key_id_fkey";
+            columns: ["key_id"];
+            isOneToOne: false;
+            referencedRelation: "api_keys";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      api_scarichi: {
+        Row: {
+          id: string;
+          organization_id: string;
+          event_id: string;
+          product_id: string;
+          quantity: number;
+          site_code: string;
+          operator_code: string;
+          warehouse: string;
+          occurred_at: string;
+          site_id: string;
+          employee_id: string;
+          affidamento_id: string | null;
+          consumo_id: string;
+          key_id: string | null;
+          created_at: string;
+          warehouse_id: string | null;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          event_id: string;
+          product_id: string;
+          quantity: number;
+          site_code: string;
+          operator_code: string;
+          warehouse: string;
+          occurred_at: string;
+          site_id: string;
+          employee_id: string;
+          affidamento_id?: string | null;
+          consumo_id: string;
+          key_id?: string | null;
+          created_at?: string;
+          warehouse_id?: string | null;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          event_id?: string;
+          product_id?: string;
+          quantity?: number;
+          site_code?: string;
+          operator_code?: string;
+          warehouse?: string;
+          occurred_at?: string;
+          site_id?: string;
+          employee_id?: string;
+          affidamento_id?: string | null;
+          consumo_id?: string;
+          key_id?: string | null;
+          created_at?: string;
+          warehouse_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "api_scarichi_affidamento_id_fkey";
+            columns: ["affidamento_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_operations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_consumo_id_fkey";
+            columns: ["consumo_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_operations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_employee_id_fkey";
+            columns: ["employee_id"];
+            isOneToOne: false;
+            referencedRelation: "employees";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_key_id_fkey";
+            columns: ["key_id"];
+            isOneToOne: false;
+            referencedRelation: "api_keys";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_product_id_fkey";
+            columns: ["product_id"];
+            isOneToOne: false;
+            referencedRelation: "products";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_site_id_fkey";
+            columns: ["site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_scarichi_warehouse_id_fkey";
+            columns: ["warehouse_id"];
+            isOneToOne: false;
+            referencedRelation: "warehouses";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      api_settings: {
+        Row: {
+          organization_id: string;
+          writes_enabled: boolean;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          organization_id: string;
+          writes_enabled?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          organization_id?: string;
+          writes_enabled?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "api_settings_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "api_settings_updated_by_fkey";
+            columns: ["updated_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       audit_logs: {
         Row: {
           id: number;
@@ -1161,6 +1463,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           availability: string | null;
+          erp_code: string | null;
         };
         Insert: {
           id?: string;
@@ -1179,6 +1482,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           availability?: string | null;
+          erp_code?: string | null;
         };
         Update: {
           id?: string;
@@ -1197,6 +1501,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           availability?: string | null;
+          erp_code?: string | null;
         };
         Relationships: [
           {
@@ -3404,6 +3709,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           deleted_at: string | null;
+          erp_code: string | null;
         };
         Insert: {
           id?: string;
@@ -3425,6 +3731,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           deleted_at?: string | null;
+          erp_code?: string | null;
         };
         Update: {
           id?: string;
@@ -3446,6 +3753,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           deleted_at?: string | null;
+          erp_code?: string | null;
         };
         Relationships: [
           {
@@ -3745,6 +4053,8 @@ export type Database = {
           created_at: string;
           count_id: string | null;
           adjustment_reason: string | null;
+          origin: string;
+          erp: Json | null;
         };
         Insert: {
           id?: string;
@@ -3767,6 +4077,8 @@ export type Database = {
           created_at?: string;
           count_id?: string | null;
           adjustment_reason?: string | null;
+          origin?: string;
+          erp?: Json | null;
         };
         Update: {
           id?: string;
@@ -3789,6 +4101,8 @@ export type Database = {
           created_at?: string;
           count_id?: string | null;
           adjustment_reason?: string | null;
+          origin?: string;
+          erp?: Json | null;
         };
         Relationships: [
           {
@@ -4334,6 +4648,10 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      api_overview: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       assign_and_consume: {
         Args: { p: Json };
         Returns: Json;
@@ -4353,6 +4671,10 @@ export type Database = {
       close_warehouse: {
         Args: { p_warehouse: string };
         Returns: boolean;
+      };
+      create_api_key: {
+        Args: { p: Json };
+        Returns: Json;
       };
       create_employee: {
         Args: { p: Json };
@@ -4417,6 +4739,10 @@ export type Database = {
       equipment_costs: {
         Args: Record<PropertyKey, never>;
         Returns: { equipment_id: string; daily_cost: number }[];
+      };
+      erp_codes: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
       };
       import_initial_inventory: {
         Args: { p_payload: Json };
@@ -4538,6 +4864,10 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      revoke_api_key: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       save_daily_report: {
         Args: { p: Json };
         Returns: Json;
@@ -4554,11 +4884,19 @@ export type Database = {
         Args: { p: Json };
         Returns: Json;
       };
+      set_api_writes: {
+        Args: { p: Json };
+        Returns: Json;
+      };
       set_ddt_attachment: {
         Args: { p: Json };
         Returns: Json;
       };
       set_ddt_credit_note: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      set_employee_erp_code: {
         Args: { p: Json };
         Returns: Json;
       };
@@ -4583,6 +4921,10 @@ export type Database = {
         Returns: Json;
       };
       set_profile_role: {
+        Args: { p: Json };
+        Returns: Json;
+      };
+      set_site_erp_code: {
         Args: { p: Json };
         Returns: Json;
       };

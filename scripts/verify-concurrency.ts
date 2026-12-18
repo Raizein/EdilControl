@@ -54,7 +54,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { SUPABASE_DEFAULT_GRANTS, SUPABASE_STUBS, migrationFiles, readMigration } from "./lib/pglite-supabase";
 
 const BIN = process.env.PG16_BIN ?? "/usr/lib/postgresql/16/bin";
@@ -161,10 +161,13 @@ async function main() {
   const squad = async (code: string, resp: string, qty: number) => {
     const id = await ok(`select public.create_warehouse(${q(JSON.stringify({ name: `Squadra ${code} (concorrenza)`, code, kind: "squadra", responsible_employee_id: resp }))}::jsonb)::text;`, "admin");
     await ok(`do $$ begin perform set_config('request.jwt.claim.sub', '', false); end $$;
+      begin;
+      select pg_advisory_xact_lock(hashtext('mov:${ORG}'));
       select public._post_movement('${ORG}', jsonb_build_object('product_id', p.id::text, 'quantity', ${qty}, 'type', 'affidamento',
         'from_warehouse_id', '${WH_CENTRAL}', 'to_warehouse_id', '${id}', 'employee_id', '${resp}', 'source_type', 'manuale',
         'reason', 'Affidamento di prova', 'operation_key', 'concorrenza:' || gen_random_uuid()::text))
-        from products p where p.organization_id = '${ORG}' and p.sku = 'CEM-001';`);
+        from products p where p.organization_id = '${ORG}' and p.sku = 'CEM-001';
+      commit;`);
     return id;
   };
   const productCem = await ok(`select id::text from products where organization_id = '${ORG}' and sku = 'CEM-001';`);
@@ -612,6 +615,110 @@ async function ddtOperazioniScenarios(hold: (sql: string, ms?: number) => string
       and proname = 'register_stock_operation_with_ddt'
       and substring(lower(prosrc) from '\\mbegin\\M\\s+([^;]*);') like 'perform pg_advisory_xact_lock(hashtext(''mov:''%';`));
   check("operazione + DDT prende `mov:` come prima istruzione (poi `ddt:`)", lockOrder === 1, String(lockOrder));
+
+  // 0027/0028: API per l'ERP --------------------------------------------------------------------
+  // Chiave finta generata a ogni esecuzione (nessuna credenziale nel repository); chiamate come anon, come PostgREST.
+  const key = `ec_conc0027_${randomBytes(32).toString("base64url")}`;
+  await ok(`insert into api_keys (organization_id, name, prefix, key_hash, scopes)
+            values ('${ORG}', 'Concorrenza (test)', 'conc0027', sha256(convert_to(${q(key)}, 'UTF8')), '{read,write}');`);
+  for (const [fn, body] of [["set_site_erp_code", { id: site, erp_code: "CONC-SITE" }], ["set_employee_erp_code", { id: EMP_GIUSEPPE, erp_code: "CONC-OP" }],
+    ["set_api_writes", { enabled: true }]] as const) {
+    await ok(`select public.${fn}(${q(JSON.stringify({ operation_key: randomUUID(), ...body }))}::jsonb);`, "admin");
+  }
+  const siteWh = await ok(`select public._site_warehouse('${ORG}', '${site}');`);
+  const scarico = (event: string, qty: number) => `set role anon;\nselect public.api_v1_scarichi(${q(key)}, ${q(JSON.stringify({ event_id: event, product_id: prod, quantity: qty,
+    site_code: "CONC-SITE", operator_code: "CONC-OP", warehouse: "commessa", occurred_at: "2026-12-16T10:00:00+01:00" }))}::jsonb)->>'status';`;
+  const stockSite = async () => Number(await ok(`select public._stock_of('${prod}', '${siteWh}');`));
+  // Porta la giacenza del magazzino del cantiere a 5.
+  const s0 = await stockSite();
+  if (s0 < 5) {
+    await ok(`select public.register_stock_operation(${q(JSON.stringify({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL,
+      to_warehouse_id: siteWh, lines: [{ product_id: prod, quantity: 5 - s0 }] }))}::jsonb);`, "admin");
+  }
+
+  console.log("\n26. API ERP: 8 invii paralleli con lo stesso event_id");
+  const ev26 = `CONC-${randomUUID()}`;
+  const mv26 = Number(await ok("select count(*) from stock_movements;"));
+  const runs26 = await Promise.all(Array.from({ length: 8 }, (_, i) => psql(scarico(ev26, 1), null, i * 10)));
+  const st26 = runs26.map((r) => r.out).sort();
+  const mv26b = Number(await ok("select count(*) from stock_movements;"));
+  check("un solo 201, gli altri 200 (stesso risultato), un solo movimento", st26.filter((x) => x === "201").length === 1 && st26.filter((x) => x === "200").length === 7
+    && mv26b === mv26 + 1, `${st26.join(",")} · movimenti +${mv26b - mv26}`);
+
+  console.log("\n27. API ERP: 6 scarichi paralleli da 2 su una giacenza di 4");
+  const runs27 = await Promise.all(Array.from({ length: 6 }, (_, i) => psql(scarico(`CONC-${randomUUID()}`, 2), null, i * 10)));
+  const st27 = runs27.map((r) => r.out);
+  check("esattamente 2 registrati, 4 rifiutati con 422, giacenza 0 e mai negativa",
+    st27.filter((x) => x === "201").length === 2 && st27.filter((x) => x === "422").length === 4 && (await stockSite()) === 0 && (await negatives()) === 0, st27.join(","));
+
+  console.log("\n28. Cursore dei movimenti e ordine di commit");
+  const reader = (after: number) => `set role anon;\nselect coalesce(string_agg((m->>'seq') || ':' || (m->>'type'), ',' order by (m->>'seq')::bigint), '')
+    from jsonb_array_elements(public.api_v1_movimenti(${q(key)}, ${after}, 500)->'body'->'data') m;`;
+  const before28 = Number(await ok(`select coalesce(max(seq), 0) from stock_movements where organization_id = '${ORG}';`));
+  await ok(`select public.register_stock_operation(${q(JSON.stringify({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL,
+    to_warehouse_id: siteWh, lines: [{ product_id: prod, quantity: 1 }] }))}::jsonb);`, "admin");
+  const base28 = Number(await ok(`select coalesce(max(seq), 0) from stock_movements where organization_id = '${ORG}';`));
+  const carico28 = `select public.register_stock_operation(${q(JSON.stringify({ kind: "carico", operation_key: randomUUID(), to_warehouse_id: WH_CENTRAL,
+    lines: [{ product_id: prod, quantity: 1 }] }))}::jsonb)->>'number';`;
+  const [a28, b28, mid28] = await Promise.all([
+    psql(`begin;\n${scarico(`CONC-${randomUUID()}`, 1)}\nselect pg_sleep(1.5);\ncommit;`),
+    psql(carico28, "admin", 300),
+    psql(reader(base28), null, 800),
+  ]);
+  const after28 = await ok(reader(base28));
+  const seqs = after28.split(",").filter(Boolean).map((x) => ({ seq: Number(x.split(":")[0]), type: x.split(":")[1] }));
+  check("mentre lo scarico non è confermato il lettore non vede nulla e il carico concorrente aspetta il lock",
+    a28.code === 0 && b28.code === 0 && mid28.out === "" && b28.ms >= 1000, `lettura intermedia «${mid28.out}» · attesa carico ${b28.ms} ms · ${before28}`);
+  check("dopo i commit: scarico prima del carico in seq, nessun buco dal cursore",
+    seqs.length === 2 && seqs[0].type === "scarico_cantiere" && seqs[1].type !== "scarico_cantiere" && seqs[0].seq < seqs[1].seq, after28);
+
+  console.log("\n28b. API ERP (0029): 6 scarichi «auto» paralleli da 2 sul furgone dell'operatore con giacenza 4");
+  const WH_FUR = "de000000-0005-4000-8000-000000000003";
+  // Articolo che l'operatore non ha in nessuna provenienza (le prove precedenti lasciano squadre con giacenza),
+  // con almeno 4 nel magazzino centrale: lo si affida solo al furgone.
+  const prod28 = await ok(`select p.id from products p where p.organization_id = '${ORG}' and p.active and p.unit <> 'kg'
+      and not exists (select 1 from public._api_operator_sources('${ORG}', '${site}', '${EMP_GIUSEPPE}', p.id))
+      and public._stock_of(p.id, '${WH_CENTRAL}') >= 4 order by p.sku limit 1;`);
+  const stockFur = async () => Number(await ok(`select public._stock_of('${prod28}', '${WH_FUR}');`));
+  await ok(`select public.register_stock_operation(${q(JSON.stringify({ kind: "affidamento", operation_key: randomUUID(), from_warehouse_id: WH_CENTRAL,
+    to_warehouse_id: WH_FUR, lines: [{ product_id: prod28, quantity: 4 }] }))}::jsonb);`, "admin");
+  const auto = (event: string, qty: number) => `set role anon;\nselect public.api_v1_scarichi(${q(key)}, ${q(JSON.stringify({ event_id: event, product_id: prod28, quantity: qty,
+    site_code: "CONC-SITE", operator_code: "CONC-OP", occurred_at: "2026-12-16T10:00:00+01:00" }))}::jsonb)->>'status';`;
+  const runs28b = await Promise.all(Array.from({ length: 6 }, (_, i) => psql(auto(`CONC-${randomUUID()}`, 2), null, i * 10)));
+  const st28b = runs28b.map((r) => r.out);
+  const erpOps = Number(await ok(`select count(*) from stock_operations o join stock_movements m on m.operation_id = o.id
+      where o.origin = 'erp' and m.product_id = '${prod28}' and m.from_warehouse_id = '${WH_FUR}' and o.erp->>'operator_code' = 'CONC-OP';`));
+  check("esattamente 2 registrati dal furgone, 4 rifiutati con 422, furgone a 0 e mai negativo, origine ERP sulle operazioni",
+    prod28 !== "" && st28b.filter((x) => x === "201").length === 2 && st28b.filter((x) => x === "422").length === 4 && (await stockFur()) === 0
+      && erpOps === 2 && (await negatives()) === 0, `${st28b.join(",")} · furgone ${await stockFur()} · operazioni ERP ${erpOps}`);
+
+  console.log("\n29. Guardia 0028 su PostgreSQL 16");
+  const direct = await psql(`insert into stock_movements (organization_id, product_id, quantity, type, to_warehouse_id, source_type, operation_key)
+    values ('${ORG}', '${prod}', 1, 'carico_iniziale', '${WH_CENTRAL}', 'manuale', 'guardia-pg16-${randomUUID()}');`);
+  check("insert diretto senza lock, anche da superuser → EC_INTERNO", ecode(direct) === "EC_INTERNO", ecode(direct));
+
+  console.log("\n30. Costo della guardia 0028: import iniziale di 300 righe (misura, transazioni annullate)");
+  const skus = Array.from({ length: 300 }, (_, i) => `BENCH-${String(i + 1).padStart(3, "0")}`);
+  const body30 = JSON.stringify({ warehouse_id: WH_DEPOSITO, operation_key: `import:inventario:${WH_DEPOSITO}`,
+    articles: skus.map((sku, i) => ({ sku, name: `Articolo di prova ${i + 1}`, unit: "pz", min_stock: 0, unit_cost: 1, supplier_id: null, category: "Prova prestazioni", subcategory: "", location_path: [] })),
+    lines: skus.map((sku) => ({ sku, quantity: "10" })) });
+  const timed = async (guard: boolean) => Number(await ok(`begin;
+    ${guard ? "" : "alter table stock_movements disable trigger stock_movements_00_lock;"}
+    select set_config('request.jwt.claim.sub', '${USERS.admin.auth}', true);
+    set local role authenticated;
+    create temp table if not exists t30 (t timestamptz) on commit drop;
+    insert into t30 values (clock_timestamp());
+    select public.import_initial_inventory_v2(${q(body30)}::jsonb) is not null;
+    select round(extract(epoch from clock_timestamp() - (select t from t30)) * 1000, 1);
+    rollback;`).then((o) => o.split("\n").pop()));
+  const t30: Record<string, number[]> = { senza: [], con: [] };
+  for (let i = 0; i < 7; i++) { t30.senza.push(await timed(false)); t30.con.push(await timed(true)); }
+  const med = (a: number[]) => [...a].sort((x, y) => x - y)[3];
+  const still = Number(await ok("select count(*) from pg_trigger where tgname = 'stock_movements_00_lock' and tgenabled = 'O';"));
+  console.log(`  senza guardia: mediana ${med(t30.senza)} ms [${t30.senza.join(", ")}]`);
+  console.log(`  con guardia:   mediana ${med(t30.con)} ms [${t30.con.join(", ")}]`);
+  console.log(`  differenza: ${(med(t30.con) - med(t30.senza)).toFixed(1)} ms (${(((med(t30.con) - med(t30.senza)) / med(t30.senza)) * 100).toFixed(1)}%)`);
+  check("misura completata, nessun dato rimasto e guardia di nuovo attiva", still === 1 && Number(await ok("select count(*) from products where sku like 'BENCH-%';")) === 0);
 }
 
 main()
