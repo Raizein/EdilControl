@@ -176,9 +176,9 @@ export function AdminDashboard() {
         {showCosts && <KpiCard line="navy" label="Costi registrati" value={formatCurrency(kpi.registeredCosts, { compact: true })} hint="ultimi 30 giorni" />}
       </KpiCards>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:items-start">
         {/* Colonna principale: decisioni e cantieri, prima su telefono. */}
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
           <HomeCard
             id="da-approvare"
             title="Da approvare"

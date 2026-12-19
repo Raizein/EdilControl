@@ -315,8 +315,8 @@ export function ForemanHome() {
         )}
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3 xl:items-start">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
           <HomeCard
             title="Problemi da risolvere"
             description="Attività bloccate e segnalazioni aperte del cantiere"
