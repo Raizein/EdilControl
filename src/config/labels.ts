@@ -196,9 +196,10 @@ export const PRODUCT_CATEGORY: Record<ProductCategory, string> = {
   varie: "Varie",
 };
 
-export const UNIT: Record<Unit, { label: string; short: string; decimals: number }> = {
+/** `one`: forma singolare per le unità scritte per intero (1 sacco, 2 sacchi). */
+export const UNIT: Record<Unit, { label: string; short: string; decimals: number; one?: string }> = {
   pz: { label: "Pezzi", short: "pz", decimals: 0 },
-  sacchi: { label: "Sacchi", short: "sacchi", decimals: 0 },
+  sacchi: { label: "Sacchi", short: "sacchi", decimals: 0, one: "sacco" },
   kg: { label: "Chilogrammi", short: "kg", decimals: 2 },
   t: { label: "Tonnellate", short: "t", decimals: 2 },
   l: { label: "Litri", short: "l", decimals: 1 },

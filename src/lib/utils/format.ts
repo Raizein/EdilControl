@@ -48,7 +48,7 @@ export function formatPercent(value: number, decimals = 0): string {
 
 export function formatQty(value: number, unit: Unit): string {
   const u = UNIT[unit];
-  return `${formatNumber(value, u.decimals)} ${u.short}`;
+  return `${formatNumber(value, u.decimals)} ${u.one && Math.abs(value) === 1 ? u.one : u.short}`;
 }
 
 function toDate(value: string | Date): Date {
