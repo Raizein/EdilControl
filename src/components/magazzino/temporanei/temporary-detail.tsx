@@ -68,7 +68,7 @@ export function TemporaryWarehouseDetail({ id }: { id: ID }) {
     return items.sort((a, b) => b.at.localeCompare(a.at));
   }, [db, warehouse, manage]);
 
-  if (!warehouse) return <NotFoundState what="magazzino" backHref="/magazzino/furgoni" backLabel="Furgoni e squadre" />;
+  if (!warehouse) return <NotFoundState what="Magazzino" backHref="/magazzino/furgoni" backLabel="Furgoni e squadre" />;
 
   const w = warehouse;
   const active = w.active;

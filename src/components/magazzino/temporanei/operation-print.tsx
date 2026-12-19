@@ -40,7 +40,7 @@ export function OperationPrintSheet({ id }: { id: ID }) {
   const db = useDb();
   const stamp = useGeneratedAt();
   const op = db.stockOperations.find((o) => o.id === id);
-  if (!op) return <NotFoundState what="operazione" gender="f" backHref="/magazzino?tab=movimenti" backLabel="Movimenti" />;
+  if (!op) return <NotFoundState what="Operazione" gender="f" backHref="/magazzino?tab=movimenti" backLabel="Movimenti" />;
 
   const lines = db.movements
     .filter((m) => m.operationId === op.id)

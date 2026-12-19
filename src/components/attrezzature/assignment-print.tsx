@@ -20,7 +20,7 @@ export function AssignmentPrintSheet({ id }: { id: ID }) {
   const stamp = useGeneratedAt();
   const rows = visibleAssignmentRows(db, user);
   const r = rows.find((x) => x.id === id);
-  if (!r) return <NotFoundState what="assegnazione" gender="f" backHref="/attrezzature/assegnazioni" backLabel="Registro assegnazioni" />;
+  if (!r) return <NotFoundState what="Assegnazione" gender="f" backHref="/attrezzature/assegnazioni" backLabel="Registro assegnazioni" />;
 
   const target = r.cancelsId ? db.assignmentLog.find((x) => x.id === r.cancelsId) : undefined;
   const cancelRow = db.assignmentLog.find((x) => x.cancelsId === r.id);
