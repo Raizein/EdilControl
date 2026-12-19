@@ -114,10 +114,11 @@ export function InitialInventoryImport() {
       success: (v) =>
         v.duplicate
           ? `Inventario iniziale già registrato (${v.number}): nulla di nuovo.`
-          : `Import completato${v.number ? `: ${v.number}` : ""}, ${v.createdProducts} articoli nuovi.`,
+          : `Import completato${v.number ? `: ${v.number}` : ""}, ${v.createdProducts} ${v.createdProducts === 1 ? "articolo nuovo" : "articoli nuovi"}.`,
     });
     if (res.ok) {
-      setResult(res.value.number ? `${res.value.number}: ${input.lines.length} righe caricate in ${warehouse.name}, ${res.value.createdProducts} articoli nuovi.` : `${res.value.createdProducts} articoli nuovi in anagrafica.`);
+      const created = res.value.createdProducts === 1 ? "1 articolo nuovo" : `${res.value.createdProducts} articoli nuovi`;
+      setResult(res.value.number ? `${res.value.number}: ${input.lines.length} ${input.lines.length === 1 ? "riga caricata" : "righe caricate"} in ${warehouse.name}, ${created}.` : `${created} in anagrafica.`);
       setArticlesFile(null);
       setInventoryFile(null);
     } else {

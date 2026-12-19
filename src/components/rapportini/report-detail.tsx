@@ -459,7 +459,7 @@ export function ReportDetail({ id }: { id: string }) {
           </div>
 
           <div className="grid min-w-0 grid-cols-1 content-start gap-4">
-            <SectionCard title="Personale presente" description={`${report.workers.length} ${report.workers.length === 1 ? "persona" : "persone"} · ${formatNumber(hours, 1)} ore`} contentClassName="p-0">
+            <SectionCard title="Personale presente" description={`${report.workers.length} ${report.workers.length === 1 ? "persona" : "persone"} · ${formatNumber(hours, 1)} ${hours === 1 ? "ora" : "ore"}`} contentClassName="p-0">
               {report.workers.length === 0 ? (
                 <EmptyState compact title="Nessuna persona indicata" />
               ) : (

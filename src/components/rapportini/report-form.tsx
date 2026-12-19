@@ -514,7 +514,7 @@ export function ReportForm({
         onRemove={removeEntry}
       />
 
-      <FormSection title="2. Personale presente" description={`${workers.fields.length} persone · ${totalHours.toLocaleString("it-IT")} ore totali. Le ore servono alla stima dei costi: non sono una rilevazione presenze certificata.`}>
+      <FormSection title="2. Personale presente" description={`${workers.fields.length} ${workers.fields.length === 1 ? "persona" : "persone"} · ${totalHours.toLocaleString("it-IT")} ${totalHours === 1 ? "ora" : "ore"} totali. Le ore servono alla stima dei costi: non sono una rilevazione presenze certificata.`}>
         {workers.fields.length === 0 && <p className="text-sm text-muted-foreground">Nessuna persona indicata.</p>}
         <ul className="grid grid-cols-1 gap-2">
           {workers.fields.map((f, i) => {
