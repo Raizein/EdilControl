@@ -110,13 +110,13 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
     <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
       <FormSection title="Dati dell'ordine" description="L'ordine resta in bozza finché non lo segni come inviato. La demo non invia nulla al fornitore.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Fornitore" required error={e.supplierId?.message} className="sm:col-span-2">
+          <Field htmlFor="order-form-fornitore" label="Fornitore" required error={e.supplierId?.message} className="sm:col-span-2">
             <Controller
               control={control}
               name="supplierId"
               render={({ field }) => (
                 <Select value={field.value ?? ""} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full" aria-invalid={Boolean(e.supplierId)}><SelectValue placeholder="Seleziona il fornitore" /></SelectTrigger>
+                  <SelectTrigger id="order-form-fornitore" className="w-full" aria-invalid={Boolean(e.supplierId)}><SelectValue placeholder="Seleziona il fornitore" /></SelectTrigger>
                   <SelectContent>
                     {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                   </SelectContent>
@@ -124,13 +124,13 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
               )}
             />
           </Field>
-          <Field label="Cantiere di destinazione" hint="Facoltativo: la merce viene comunque caricata in magazzino.">
+          <Field htmlFor="order-form-cantiere-di-destinazione" label="Cantiere di destinazione" hint="Facoltativo: la merce viene comunque caricata in magazzino.">
             <Controller
               control={control}
               name="siteId"
               render={({ field }) => (
                 <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="order-form-cantiere-di-destinazione" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>Scorta di magazzino</SelectItem>
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}

@@ -205,13 +205,13 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
               <p className="mt-1 text-xs text-muted-foreground">Classificazione precedente: {PRODUCT_CATEGORY[product.category]}</p>
             )}
           </div>
-          <Field label="Unità di misura" required hint={hasMovements ? "Non modificabile: il prodotto ha già movimenti registrati." : undefined}>
+          <Field htmlFor="product-di-unita-di-misura" label="Unità di misura" required hint={hasMovements ? "Non modificabile: il prodotto ha già movimenti registrati." : undefined}>
             <Controller
               control={control}
               name="unit"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as Unit)} disabled={hasMovements}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="product-di-unita-di-misura" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(UNIT) as Unit[]).map((u) => <SelectItem key={u} value={u}>{UNIT[u].label} ({UNIT[u].short})</SelectItem>)}
                   </SelectContent>
@@ -219,13 +219,13 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
               )}
             />
           </Field>
-          <Field label="Fornitore abituale">
+          <Field htmlFor="product-di-fornitore-abituale" label="Fornitore abituale">
             <Controller
               control={control}
               name="supplierId"
               render={({ field }) => (
                 <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="product-di-fornitore-abituale" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>Nessuno</SelectItem>
                     {db.suppliers.filter((s) => s.active || s.id === product?.supplierId).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}

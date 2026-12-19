@@ -150,9 +150,9 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
             <Field label="Allegato del DDT (facoltativo)" className="sm:col-span-2" hint="PDF o foto: la foto viene ridimensionata.">
               <AttachmentPicker id="rcv-ddt-file" file={file} onChange={setFile} />
             </Field>
-            <Field label="Magazzino di carico" required>
+            <Field htmlFor="receive-di-magazzino-di-carico" label="Magazzino di carico" required>
               <Select value={warehouseId} onValueChange={setWarehouseId}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="receive-di-magazzino-di-carico" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
                 </SelectContent>

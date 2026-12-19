@@ -129,13 +129,13 @@ export function ActivityFormDialog({
             <Field label="Titolo" required error={e.title?.message} htmlFor="act-title" className="sm:col-span-2">
               <Input id="act-title" {...register("title")} aria-invalid={Boolean(e.title)} placeholder="Es. Posa massetto primo piano" />
             </Field>
-            <Field label="Cantiere" required error={e.siteId?.message}>
+            <Field htmlFor="activity-f-cantiere" label="Cantiere" required error={e.siteId?.message}>
               <Controller
                 control={control}
                 name="siteId"
                 render={({ field }) => (
                   <Select value={field.value ?? ""} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                    <SelectTrigger id="activity-f-cantiere" className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                     <SelectContent>
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
                     </SelectContent>
@@ -143,13 +143,13 @@ export function ActivityFormDialog({
                 )}
               />
             </Field>
-            <Field label="Categoria" required error={e.category?.message}>
+            <Field htmlFor="activity-f-categoria" label="Categoria" required error={e.category?.message}>
               <Controller
                 control={control}
                 name="category"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="activity-f-categoria" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {ACTIVITY_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
@@ -157,13 +157,13 @@ export function ActivityFormDialog({
                 )}
               />
             </Field>
-            <Field label="Responsabile" error={e.assigneeId?.message}>
+            <Field htmlFor="activity-f-responsabile" label="Responsabile" error={e.assigneeId?.message}>
               <Controller
                 control={control}
                 name="assigneeId"
                 render={({ field }) => (
                   <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="activity-f-responsabile" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Non assegnata</SelectItem>
                       {employees.map((emp) => (
@@ -176,13 +176,13 @@ export function ActivityFormDialog({
                 )}
               />
             </Field>
-            <Field label="Priorità">
+            <Field htmlFor="activity-f-priorita" label="Priorità">
               <Controller
                 control={control}
                 name="priority"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={(v) => field.onChange(v as Priority)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="activity-f-priorita" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(Object.keys(PRIORITY) as Priority[]).map((p) => <SelectItem key={p} value={p}>{PRIORITY[p].label}</SelectItem>)}
                     </SelectContent>
@@ -198,13 +198,13 @@ export function ActivityFormDialog({
             <Field label="Scadenza" required error={e.dueDate?.message} htmlFor="act-due">
               <Input id="act-due" type="date" {...register("dueDate")} aria-invalid={Boolean(e.dueDate)} />
             </Field>
-            <Field label="Stato">
+            <Field htmlFor="activity-f-stato" label="Stato">
               <Controller
                 control={control}
                 name="status"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={(v) => field.onChange(v as ActivityStatus)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="activity-f-stato" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(Object.keys(ACTIVITY_STATUS) as ActivityStatus[]).map((s) => <SelectItem key={s} value={s}>{ACTIVITY_STATUS[s].label}</SelectItem>)}
                     </SelectContent>

@@ -206,9 +206,9 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
-          <Field label="Magazzino di prelievo" required>
+          <Field htmlFor="request-di-magazzino-di-prelievo" label="Magazzino di prelievo" required>
             <Select value={warehouseId} onValueChange={(v) => { setWarehouseId(v); setQty(initialQty(v)); }}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="request-di-magazzino-di-prelievo" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {pickable.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
               </SelectContent>
@@ -315,9 +315,9 @@ export function OrderFromRequestDialog({ request, trigger }: { request: Material
           <DialogDescription>Viene creato un ordine in bozza con le quantità residue approvate. Nessun ordine viene inviato realmente.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
-          <Field label="Fornitore" required>
+          <Field htmlFor="request-di-fornitore" label="Fornitore" required>
             <Select value={supplierId ?? ""} onValueChange={setSupplierId}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona il fornitore" /></SelectTrigger>
+              <SelectTrigger id="request-di-fornitore" className="w-full"><SelectValue placeholder="Seleziona il fornitore" /></SelectTrigger>
               <SelectContent>
                 {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
               </SelectContent>

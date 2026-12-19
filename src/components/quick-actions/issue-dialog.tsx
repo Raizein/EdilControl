@@ -70,13 +70,13 @@ export function IssueDialog({ defaultSiteId, trigger }: { defaultSiteId?: string
         </DialogHeader>
         <form id="issue-form" onSubmit={onSubmit} className="grid grid-cols-1 gap-4" noValidate>
           {sites.length !== 1 && (
-          <Field label="Cantiere" required error={formState.errors.siteId?.message}>
+          <Field htmlFor="issue-dial-cantiere" label="Cantiere" required error={formState.errors.siteId?.message}>
             <Controller
               control={control}
               name="siteId"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                  <SelectTrigger id="issue-dial-cantiere" className="w-full"><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                   <SelectContent position="popper">
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                   </SelectContent>

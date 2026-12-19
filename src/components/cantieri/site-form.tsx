@@ -169,13 +169,13 @@ export function SiteForm({ site }: { site?: Site }) {
       </FormSection>
 
       <FormSection title="Squadra" description="Un operaio può essere assegnato a un solo cantiere alla volta: selezionarlo qui lo sposta da quello attuale.">
-        <Field label="Capocantiere responsabile" error={e.foremanId?.message}>
+        <Field htmlFor="site-form-capocantiere-responsabil" label="Capocantiere responsabile" error={e.foremanId?.message}>
           <Controller
             control={control}
             name="foremanId"
             render={({ field }) => (
               <Select value={field.value ?? NONE} onValueChange={(v) => field.onChange(v === NONE ? null : v)}>
-                <SelectTrigger className="w-full md:w-80"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="site-form-capocantiere-responsabil" className="w-full md:w-80"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Non assegnato</SelectItem>
                   {foremen.map((f) => (
@@ -221,13 +221,13 @@ export function SiteForm({ site }: { site?: Site }) {
 
       <FormSection title="Stato">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Field label="Stato" error={e.status?.message}>
+          <Field htmlFor="site-form-stato" label="Stato" error={e.status?.message}>
             <Controller
               control={control}
               name="status"
               render={({ field }) => (
                 <Select value={field.value} onValueChange={(v) => field.onChange(v as SiteStatus)}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="site-form-stato" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(SITE_STATUS) as SiteStatus[]).map((s) => (
                       <SelectItem key={s} value={s}>{SITE_STATUS[s].label}</SelectItem>

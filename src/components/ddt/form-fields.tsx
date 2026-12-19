@@ -172,9 +172,9 @@ export function TransportFields({
           <Field label="Note" htmlFor={`${idPrefix}-notes`} className="sm:col-span-2">
             <Textarea id={`${idPrefix}-notes`} rows={3} maxLength={1000} value={value.notes} onChange={(e) => onChange({ notes: e.target.value })} placeholder="Testo libero stampato nel riquadro note" />
           </Field>
-          <Field label="Rif. commessa: cantiere">
+          <Field htmlFor="form-field-rif-commessa-cantiere" label="Rif. commessa: cantiere">
             <Select value={value.siteId ?? NONE} onValueChange={(v) => onChange({ siteId: v === NONE ? null : v })}>
-              <SelectTrigger className="w-full" aria-label="Cantiere della commessa"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="form-field-rif-commessa-cantiere" className="w-full" aria-label="Cantiere della commessa"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Nessun cantiere</SelectItem>
                 {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}

@@ -107,13 +107,13 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
       <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
         <FormSection title="Dati della richiesta">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Cantiere" required error={e.siteId?.message} className="sm:col-span-2">
+            <Field htmlFor="request-fo-cantiere" label="Cantiere" required error={e.siteId?.message} className="sm:col-span-2">
               <Controller
                 control={control}
                 name="siteId"
                 render={({ field }) => (
                   <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={Boolean(editing)}>
-                    <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                    <SelectTrigger id="request-fo-cantiere" className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                     <SelectContent>
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
                     </SelectContent>
@@ -124,13 +124,13 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
             <Field label="Serve entro il" required error={e.neededBy?.message} htmlFor="rq-needed">
               <Input id="rq-needed" type="date" min={todayISO()} {...register("neededBy")} aria-invalid={Boolean(e.neededBy)} />
             </Field>
-            <Field label="Priorità">
+            <Field htmlFor="request-fo-priorita" label="Priorità">
               <Controller
                 control={control}
                 name="priority"
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={(v) => field.onChange(v as Priority)}>
-                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="request-fo-priorita" className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {(["bassa", "media", "alta", "urgente"] as Priority[]).map((p) => <SelectItem key={p} value={p}>{PRIORITY[p].label}</SelectItem>)}
                     </SelectContent>

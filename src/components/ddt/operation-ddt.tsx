@@ -165,9 +165,9 @@ export function OpDdtFields({
             <Field label="Allegato (facoltativo)" className="sm:col-span-2">
               <AttachmentPicker id={`${idPrefix}-file`} file={state.client.file} onChange={(file) => set({ client: { ...state.client, file } })} />
             </Field>
-            <Field label="Cantiere (rif. commessa)" className="sm:col-span-2" hint="Scegliendolo si propone il committente come mittente.">
+            <Field htmlFor="operation--cantiere-rif-commessa" label="Cantiere (rif. commessa)" className="sm:col-span-2" hint="Scegliendolo si propone il committente come mittente.">
               <Select value={state.form.siteId ?? NONE} onValueChange={(v) => patchForm({ siteId: v === NONE ? null : v })}>
-                <SelectTrigger className="w-full" aria-label="Cantiere della commessa"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="operation--cantiere-rif-commessa" className="w-full" aria-label="Cantiere della commessa"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Nessun cantiere</SelectItem>
                   {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}

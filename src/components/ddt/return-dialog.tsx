@@ -138,9 +138,9 @@ export function ReturnDialog({ original, trigger }: { original: DdtDocument; tri
           </FormSection>
           <FormSection title="Causale e motivo">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Motivo del reso" required error={errors.reason}>
+              <Field htmlFor="return-dia-motivo-del-reso" label="Motivo del reso" required error={errors.reason}>
                 <Select value={reason} onValueChange={(v) => setReason(v as DdtReturnReason)}>
-                  <SelectTrigger className="w-full" aria-label="Motivo del reso"><SelectValue placeholder="Scegli il motivo" /></SelectTrigger>
+                  <SelectTrigger id="return-dia-motivo-del-reso" className="w-full" aria-label="Motivo del reso"><SelectValue placeholder="Scegli il motivo" /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(DDT_RETURN_REASON) as DdtReturnReason[]).map((r) => <SelectItem key={r} value={r}>{DDT_RETURN_REASON[r]}</SelectItem>)}
                   </SelectContent>

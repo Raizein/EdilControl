@@ -460,13 +460,13 @@ export function ReportForm({
 
       <FormSection title="1. Dati generali">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Non modificabile: i materiali sono già stati scaricati" : undefined}>
+          <Field htmlFor="report-for-cantiere" label="Cantiere" required error={errors.siteId?.message} className="sm:col-span-2" hint={siteLocked ? "Non modificabile: i materiali sono già stati scaricati" : undefined}>
             <Controller
               control={control}
               name="siteId"
               render={({ field }) => (
                 <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={siteLocked}>
-                  <SelectTrigger className="w-full" aria-invalid={Boolean(errors.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
+                  <SelectTrigger id="report-for-cantiere" className="w-full" aria-invalid={Boolean(errors.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                   <SelectContent>
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
                   </SelectContent>
