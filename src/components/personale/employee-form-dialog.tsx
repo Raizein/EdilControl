@@ -17,6 +17,7 @@ import { useActions, useDb } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
 import { useOnline } from "@/hooks/use-online";
 import { useOperationKey } from "@/hooks/use-operation-key";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { InlineNote } from "@/components/shared/inline-note";
 import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
@@ -64,6 +65,8 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
   const online = useOnline();
   const offline = appStore.isRemote && !online;
   const [opKey, renewKey] = useOperationKey();
+  // Doppio clic su «Crea…»: il secondo invio è ignorato; si riapre a ogni apertura del dialog.
+  const guard = useSubmitGuard();
   const [open, setOpen] = useState(false);
   const [skillsText, setSkillsText] = useState("");
 
@@ -73,7 +76,7 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
   const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "completato" && s.status !== "archiviato");
   const titles = [...new Set<string>([...JOB_TITLES, ...(employee ? [employee.jobTitle] : [])])];
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = guard.wrap(handleSubmit(async (values) => {
     const skills = skillsText
       .split(",")
       .map((s) => s.trim())
@@ -83,24 +86,27 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
     if (employee) {
       const res = await runAsync(updateEmployee, { id: employee.id, values: payload, operationKey: opKey }, { success: "Dati del dipendente aggiornati", duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         setOpen(false);
       }
     } else {
       const res = await runAsync(createEmployee, { ...payload, operationKey: opKey }, { success: `${values.firstName} ${values.lastName} aggiunto al personale`, duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         setOpen(false);
         router.push(`/personale/${res.value}`);
       }
     }
-  });
+  }));
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         if (o) {
+          guard.reset();
           reset(toInput(employee));
           setSkillsText((employee?.skills ?? []).join(", "));
         }
