@@ -30,7 +30,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { AppRole } from "@/types/domain";
-import type { Permission } from "@/lib/permissions";
+import { can, type Permission } from "@/lib/permissions";
 
 export interface NavItem {
   href: string;
@@ -212,6 +212,10 @@ export const SEGMENT_LABELS: Record<string, string> = {
   profilo: "Profilo",
   lavoro: "Registra lavoro",
   "lavori-operai": "Lavori degli operai",
+  assegnazioni: "Registro assegnazioni",
+  furgoni: "Furgoni e squadre",
+  operazioni: "Operazioni",
+  erp: "Integrazione ERP",
   assistente: "Assistente digitale",
   nuovo: "Nuovo",
   nuova: "Nuova",
@@ -229,6 +233,18 @@ export const NEW_SEGMENT_LABELS: Record<string, string> = {
 
 /** Etichette del percorso diverse per ruolo: le stesse parole del menu di quel ruolo. */
 export const SEGMENT_LABELS_BY_ROLE: Partial<Record<AppRole, Record<string, string>>> = {
-  operaio: { dashboard: "Home", "lavori-operai": "I miei lavori", attivita: "Le mie attività", cantieri: "Il mio cantiere" },
+  operaio: { dashboard: "Home", "lavori-operai": "I miei lavori", attivita: "Le mie attività", cantieri: "Il mio cantiere", assegnazioni: "I miei mezzi" },
   capocantiere: { dashboard: "Home", cantieri: "I miei cantieri" },
 };
+
+/** Tappe intermedie del percorso che non hanno una pagina propria (es. la stampa di un'assegnazione). */
+const CRUMBS_WITHOUT_PAGE = [/^\/attrezzature\/assegnazioni\/[^/]+$/, /^\/magazzino\/operazioni(\/[^/]+)?$/];
+/** Sezioni che compaiono come tappa intermedia ma richiedono un permesso che non tutti i ruoli hanno. */
+const CRUMB_PERMISSIONS: Record<string, Permission> = { "/attrezzature": "equipment.view", "/magazzino": "inventory.view" };
+
+/** Vero se la tappa del percorso porta a una pagina che il ruolo può aprire; altrimenti resta testo. */
+export function crumbHasPage(href: string, role: AppRole): boolean {
+  if (CRUMBS_WITHOUT_PAGE.some((re) => re.test(href))) return false;
+  const permission = CRUMB_PERMISSIONS[href];
+  return permission ? can(role, permission) : true;
+}

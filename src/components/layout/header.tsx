@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NEW_SEGMENT_LABELS, SEGMENT_LABELS, SEGMENT_LABELS_BY_ROLE } from "@/config/navigation";
+import { NEW_SEGMENT_LABELS, SEGMENT_LABELS, SEGMENT_LABELS_BY_ROLE, crumbHasPage } from "@/config/navigation";
 import { NOTIFICATION_TYPE, ROLE_LABELS } from "@/config/labels";
 import { isAuthEnabled } from "@/config/env";
 import { signOut } from "@/lib/auth/actions";
@@ -63,7 +63,7 @@ function useBreadcrumb() {
           (parent === "fornitori" && db.suppliers.find((x) => x.id === seg)?.name) ||
           "Dettaglio";
       }
-      return { href, label, last: i === parts.length - 1 };
+      return { href, label, last: i === parts.length - 1, link: crumbHasPage(href, role) };
     });
   }, [pathname, db, role]);
 }
@@ -371,6 +371,8 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
               <li className="min-w-0 truncate">
                 {c.last ? (
                   <span className="font-medium text-foreground" aria-current="page">{c.label}</span>
+                ) : !c.link ? (
+                  <span className="text-muted-foreground">{c.label}</span>
                 ) : (
                   <Link href={c.href} className="rounded text-muted-foreground outline-none hover:text-navy focus-visible:ring-2 focus-visible:ring-ring">{c.label}</Link>
                 )}
