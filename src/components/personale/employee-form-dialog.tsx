@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { EMPLOYEE_STATUS, JOB_TITLES } from "@/config/labels";
-import { employeeSchema, type EmployeeInput } from "@/lib/validation/schemas";
+import { employeeSchema, type EmployeeInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { createEmployee, updateEmployee } from "@/features/employees/service";
 import { useActions, useDb } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
@@ -38,7 +38,7 @@ function toInput(e?: Employee): EmployeeInput {
       status: e.status ?? "attivo",
       hireDate: e.hireDate,
       skills: [...e.skills],
-      hourlyCost: e.hourlyCost ?? Number.NaN,
+      hourlyCost: e.hourlyCost ?? EMPTY_NUMBER,
       notes: e.notes ?? "",
     };
   }
@@ -52,7 +52,7 @@ function toInput(e?: Employee): EmployeeInput {
     status: "attivo",
     hireDate: todayISO(),
     skills: [],
-    hourlyCost: Number.NaN,
+    hourlyCost: EMPTY_NUMBER,
     notes: "",
   };
 }

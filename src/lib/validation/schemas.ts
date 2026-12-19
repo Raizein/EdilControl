@@ -17,6 +17,13 @@ const req = (label: string) => z.string().trim().min(1, `Compila il campo «${la
 const text = (label: string, max: number) => z.string().max(max, tooLong(label, max));
 const isoDate = (label: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `${label}: inserisci una data valida`);
 const num = (label: string) => z.number({ error: `${label}: inserisci un numero` }).refine(Number.isFinite, `${label}: inserisci un numero`);
+
+/**
+ * Valore iniziale di un campo numerico vuoto nei dialog. `NaN` scritto nel campo all'apertura fa avvisare il browser
+ * in console («The specified value "NaN" cannot be parsed»); con `undefined` il campo resta vuoto e la validazione
+ * chiede comunque il numero, con lo stesso messaggio.
+ */
+export const EMPTY_NUMBER = undefined as unknown as number;
 const positive = (label: string) => num(label).refine((n) => n > 0, `${label}: inserisci un valore maggiore di zero`);
 const nonNegative = (label: string) => num(label).refine((n) => n >= 0, `${label}: inserisci un valore pari o superiore a zero`);
 const optionalId = z.string().nullable();

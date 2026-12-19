@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { ACTIVITY_CATEGORIES, ACTIVITY_STATUS, PRIORITY } from "@/config/labels";
-import { activitySchema, type ActivityInput } from "@/lib/validation/schemas";
+import { activitySchema, type ActivityInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { createActivity, deleteActivity, updateActivity } from "@/features/activities/service";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
@@ -63,7 +63,7 @@ function toInput(a: Activity | undefined, defaultSiteId: string | null | undefin
     status: "da_iniziare",
     priority: "media",
     progress: 0,
-    plannedHours: Number.NaN,
+    plannedHours: EMPTY_NUMBER,
     actualHours: 0,
     notes: "",
   };

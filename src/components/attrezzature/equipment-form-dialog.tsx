@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { EQUIPMENT_CATEGORY, EQUIPMENT_STATUS } from "@/config/labels";
-import { equipmentSchema, type EquipmentInput } from "@/lib/validation/schemas";
+import { equipmentSchema, type EquipmentInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { createEquipment, updateEquipment } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
@@ -45,7 +45,7 @@ function toInput(eq: Equipment | undefined, codes: string[]): EquipmentInput {
       purchaseDate: eq.purchaseDate,
       nextMaintenance: eq.nextMaintenance,
       // Non leggibile (null): campo vuoto, la validazione chiede di indicarlo.
-      dailyCost: eq.dailyCost ?? Number.NaN,
+      dailyCost: eq.dailyCost ?? EMPTY_NUMBER,
       notes: eq.notes,
     };
   }
@@ -58,7 +58,7 @@ function toInput(eq: Equipment | undefined, codes: string[]): EquipmentInput {
     responsibleId: null,
     purchaseDate: todayISO(),
     nextMaintenance: null,
-    dailyCost: Number.NaN,
+    dailyCost: EMPTY_NUMBER,
     notes: "",
   };
 }

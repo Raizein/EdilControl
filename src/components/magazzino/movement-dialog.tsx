@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Field, fieldMessageId } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
 import { InlineNote } from "@/components/shared/inline-note";
-import { manualMovementSchema, type ManualMovementInput } from "@/lib/validation/schemas";
+import { manualMovementSchema, type ManualMovementInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { registerManualMovement } from "@/features/inventory/service";
 import { operationLineKey } from "@/features/inventory/operations";
 import { defaultWarehouse, incomingOrderLines, movementEffects, openRequestLines, selectableWarehouses, siteMaterialSummary, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
@@ -62,7 +62,7 @@ function defaults(productId: string | null, type: MovementType, mainWh: string |
   return {
     type,
     productId: productId ?? "",
-    quantity: Number.NaN,
+    quantity: EMPTY_NUMBER,
     fromWarehouseId: mainWh,
     // Per un trasferimento la destinazione parte da un magazzino diverso dall'origine.
     toWarehouseId: type === "trasferimento" ? otherWh : mainWh,

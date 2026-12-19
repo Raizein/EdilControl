@@ -18,7 +18,7 @@ import { LOCATION_SEPARATOR, MAX_LOCATION_DEPTH, locationsOf, productLocationCha
 import { createLocation, setProductLocation } from "@/features/inventory/warehouses";
 import { isPermanentWarehouse } from "@/lib/domain/inventory";
 import { toast } from "sonner";
-import { productSchema, type ProductInput } from "@/lib/validation/schemas";
+import { productSchema, type ProductInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { precisionHint, quantityInputProps } from "@/lib/domain/quantity";
 import { createProduct, updateProduct } from "@/features/inventory/service";
 import { useActions, useDb, usePermission } from "@/store/hooks";
@@ -37,7 +37,7 @@ function toInput(p?: Product): ProductInput {
       description: p.description,
       unit: p.unit,
       minStock: p.minStock,
-      unitCost: p.unitCost ?? Number.NaN,
+      unitCost: p.unitCost ?? EMPTY_NUMBER,
       supplierId: p.supplierId,
       location: p.location,
       active: p.active,
@@ -53,7 +53,7 @@ function toInput(p?: Product): ProductInput {
     description: "",
     unit: "pz",
     minStock: 0,
-    unitCost: Number.NaN,
+    unitCost: EMPTY_NUMBER,
     supplierId: null,
     location: "",
     active: true,

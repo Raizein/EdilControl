@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { EXPENSE_CATEGORY, EXPENSE_NATURE } from "@/config/labels";
-import { expenseSchema, type ExpenseInput } from "@/lib/validation/schemas";
+import { expenseSchema, type ExpenseInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { createExpense } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
@@ -24,7 +24,7 @@ function emptyValues(siteId: string | null | undefined): ExpenseInput {
     category: "fornitori",
     nature: "registrato",
     description: "",
-    amount: Number.NaN,
+    amount: EMPTY_NUMBER,
     date: todayISO(),
     supplierId: null,
     documentRef: "",
