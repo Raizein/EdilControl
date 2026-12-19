@@ -138,7 +138,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <Link
           href="/dashboard"
           onClick={onNavigate}
-          aria-label={`${brand.name} — Home`}
+          aria-label={`${brand.name}${brand.tagline ? ` ${brand.tagline}` : ""} — Home`}
           className="-mx-1 rounded-md px-1 py-1 outline-none focus-visible:ring-2 focus-visible:ring-amber"
         >
           <BrandLogo />

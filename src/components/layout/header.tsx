@@ -131,7 +131,7 @@ function NotificationBell() {
         <Button variant="ghost" size="icon" className="relative" aria-label={`Notifiche${unread ? `, ${unread} non lette` : ""}`}>
           <Bell />
           {unread > 0 && (
-            <span className="tabular absolute top-0.5 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-xs leading-none font-semibold text-navy ring-2 ring-card md:-top-0.5 md:-right-0.5">
+            <span aria-hidden className="tabular absolute top-0.5 right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1 text-xs leading-none font-semibold text-navy ring-2 ring-card md:-top-0.5 md:-right-0.5">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
@@ -198,8 +198,9 @@ function NotificationBell() {
 function UserAvatarButton({ label, subtitle, ...props }: React.ComponentProps<typeof Button> & { label: string; subtitle: string }) {
   const user = useCurrentUser();
   return (
-    <Button variant="ghost" className="h-11 gap-2 px-1.5 md:h-10 md:px-2" aria-label={label} {...props}>
-      <span className="flex size-8 items-center justify-center rounded-md bg-navy text-xs font-semibold text-white">{initials(user.fullName)}</span>
+    <Button variant="ghost" className="h-11 gap-2 px-1.5 md:h-10 md:px-2" {...props}>
+      <span className="sr-only">{label}</span>
+      <span aria-hidden className="flex size-8 items-center justify-center rounded-md bg-navy text-xs font-semibold text-white">{initials(user.fullName)}</span>
       <span className="hidden text-left leading-tight md:block">
         <span className="block text-sm font-medium text-foreground">{user.fullName}</span>
         <span className="block text-xs text-muted-foreground">{subtitle}</span>

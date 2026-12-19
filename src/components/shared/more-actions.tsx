@@ -44,12 +44,17 @@ export function MoreActions({
         <Button
           variant="outline"
           size={showLabel ? "default" : "icon"}
-          aria-label={label}
+          aria-label={showLabel ? undefined : label}
           data-more-actions=""
           className={cn("bg-card", showLabel && "max-md:size-11 max-md:px-0", className)}
         >
           <MoreHorizontal aria-hidden />
-          {showLabel && <span className="max-md:sr-only">Altro</span>}
+          {showLabel && (
+            <>
+              <span className="max-md:sr-only">Altro</span>
+              <span className="sr-only"> ({label})</span>
+            </>
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

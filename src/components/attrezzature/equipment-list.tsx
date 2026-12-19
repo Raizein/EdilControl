@@ -106,7 +106,7 @@ export function EquipmentList() {
                 <EquipmentAssignDialog
                   equipment={e}
                   trigger={
-                    <Button variant="outline" size="sm" aria-label={`Nuova assegnazione di ${e.name}`}>
+                    <Button variant="outline" size="sm" aria-label={`Assegna ${e.name}`}>
                       <ArrowRightLeft /> Assegna
                     </Button>
                   }
