@@ -136,7 +136,7 @@ export function InitialInventoryImport() {
         <SectionCard title="1. Magazzino e modelli">
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <Field label="Magazzino fisso" htmlFor="imp-wh" required>
-              <Select value={warehouseId ?? undefined} onValueChange={setWarehouseId}>
+              <Select value={warehouseId ?? ""} onValueChange={setWarehouseId}>
                 <SelectTrigger id="imp-wh" className="w-full"><SelectValue placeholder="Scegli il magazzino" /></SelectTrigger>
                 <SelectContent>
                   {permanent.map((w) => <SelectItem key={w.id} value={w.id}>{w.name} ({w.code})</SelectItem>)}

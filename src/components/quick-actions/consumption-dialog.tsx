@@ -348,7 +348,7 @@ export function ConsumptionDialog({
                       control={control}
                       name="employeeId"
                       render={({ field }) => (
-                        <Select value={field.value ?? undefined} onValueChange={field.onChange}>
+                        <Select value={field.value ?? ""} onValueChange={field.onChange}>
                           <SelectTrigger id="cs-emp" className="w-full"><SelectValue placeholder="Scegli la persona" /></SelectTrigger>
                           <SelectContent>{people.map((x) => <SelectItem key={x.id} value={x.id}>{x.firstName} {x.lastName}</SelectItem>)}</SelectContent>
                         </Select>

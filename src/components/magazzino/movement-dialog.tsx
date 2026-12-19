@@ -225,7 +225,7 @@ export function MovementDialog({
       control={control}
       name={name}
       render={({ field }) => (
-        <Select value={field.value ?? undefined} onValueChange={(v) => { field.onChange(v); clearErrors(name); }}>
+        <Select value={field.value ?? ""} onValueChange={(v) => { field.onChange(v); clearErrors(name); }}>
           <SelectTrigger id={id} className="w-full" aria-invalid={invalid || undefined} aria-describedby={invalid ? fieldMessageId(id) : undefined}>
             <SelectValue placeholder="Scegli il magazzino" />
           </SelectTrigger>
@@ -420,7 +420,7 @@ export function MovementDialog({
                     control={control}
                     name="siteId"
                     render={({ field }) => (
-                      <Select value={field.value ?? undefined} onValueChange={(v) => { field.onChange(v); clearErrors("siteId"); }}>
+                      <Select value={field.value ?? ""} onValueChange={(v) => { field.onChange(v); clearErrors("siteId"); }}>
                         <SelectTrigger id="mv-site" className="w-full" aria-invalid={Boolean(e.siteId) || undefined} aria-describedby={fieldMessageId("mv-site")}>
                           <SelectValue placeholder="Scegli il cantiere" />
                         </SelectTrigger>

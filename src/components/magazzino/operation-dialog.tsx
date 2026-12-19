@@ -353,7 +353,7 @@ export function OperationDialog({
   const whSelect = (id: string, label: string, list: typeof fromList, value: ID | null, onChange: (v: ID) => void, siteTargets: typeof newSiteTargets = []) => (
     <Field label={label} htmlFor={id} required>
       {(list && list.length > 0) || siteTargets.length > 0 ? (
-        <Select value={value ?? undefined} onValueChange={onChange}>
+        <Select value={value ?? ""} onValueChange={onChange}>
           <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Scegli il magazzino" /></SelectTrigger>
           <SelectContent>
             {list?.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}{w.plate ? ` · ${w.plate}` : ""}</SelectItem>)}

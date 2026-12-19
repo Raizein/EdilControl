@@ -751,7 +751,7 @@ export function ReportForm({
                     name={`materials.${i}.employeeId`}
                     render={({ field }) => (
                       <Field label="Chi l'ha usato" htmlFor={`m-emp-${i}`}>
-                        <Select value={field.value ?? undefined} onValueChange={field.onChange} disabled={locked}>
+                        <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={locked}>
                           <SelectTrigger id={`m-emp-${i}`} className="w-full"><SelectValue placeholder="Scegli tra i presenti" /></SelectTrigger>
                           <SelectContent>
                             {(locked && field.value && !usedByOptions.some((o) => o.id === field.value)

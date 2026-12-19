@@ -93,7 +93,7 @@ export function TopUpDialog({ warehouse, index }: { warehouse: Warehouse; index:
           <div className="min-w-0 space-y-4">
             {error && <InlineNote tone="danger" alert title="Da sistemare">{error}</InlineNote>}
             <Field label="Prendi da" htmlFor="tu-from" required>
-              <Select value={fromId ?? undefined} onValueChange={setFromId}>
+              <Select value={fromId ?? ""} onValueChange={setFromId}>
                 <SelectTrigger id="tu-from" className="w-full"><SelectValue placeholder="Scegli il magazzino" /></SelectTrigger>
                 <SelectContent>{permanents.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
               </Select>
