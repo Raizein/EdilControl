@@ -18,6 +18,7 @@ import { useActions, useDb } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
 import { useOnline } from "@/hooks/use-online";
 import { useOperationKey } from "@/hooks/use-operation-key";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { InlineNote } from "@/components/shared/inline-note";
 import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
@@ -43,6 +44,7 @@ export function SiteForm({ site }: { site?: Site }) {
   const online = useOnline();
   const offline = appStore.isRemote && !online;
   const [opKey, renewKey] = useOperationKey();
+  const guard = useSubmitGuard();
 
   const activeEmployees = db.employees.filter((e) => availabilityOf(e) !== "non_attivo");
   const foremen = activeEmployees.filter(
@@ -96,22 +98,25 @@ export function SiteForm({ site }: { site?: Site }) {
   const e = formState.errors;
 
   // In modalità Supabase la scrittura va subito al server (create_site / update_site): niente coda offline.
-  const onSubmit = handleSubmit(async (values) => {
+  // Doppio clic: il secondo invio è ignorato (altrimenti «codice già usato» dopo la creazione).
+  const onSubmit = guard.wrap(handleSubmit(async (values) => {
     const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (site) {
       const res = await runAsync(updateSite, { id: site.id, values, operationKey: opKey }, { success: "Cantiere aggiornato", duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         router.push(`/cantieri/${site.id}`);
       }
     } else {
       const res = await runAsync(createSite, { ...values, operationKey: opKey }, { success: `Cantiere ${values.code.toUpperCase()} creato`, duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         router.push(`/cantieri/${res.value}`);
       }
     }
-  });
+  }));
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-20 md:gap-5 md:pb-0">
