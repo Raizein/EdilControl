@@ -20,6 +20,7 @@ import { quantityInputProps } from "@/lib/domain/quantity";
 import { createRequest, updateRequest } from "@/features/procurement/requests";
 import { stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
 import { useActions, useDb, usePermission, useVisibleSiteIds } from "@/store/hooks";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { PRIORITY, UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatQty } from "@/lib/utils/format";
@@ -69,6 +70,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
   const e = formState.errors;
   const items = useFieldArray({ control, name: "items" });
   const watched = useWatch({ control, name: "items" });
+  const guard = useSubmitGuard();
 
   if (requestId && !editing) return <NotFoundState what="Richiesta" backHref="/richieste" backLabel="Torna alle richieste" />;
   if (editing && editing.status !== "in_attesa") return <AccessDenied message="Si possono modificare solo le richieste in attesa di approvazione." />;
@@ -78,15 +80,22 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
     .filter((p) => p.active)
     .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${stockWord} ${formatQty(stockFromIndex(index, p.id), p.unit)}`, keywords: [p.sku] }));
 
-  const onSubmit = handleSubmit((values) => {
+  // Doppio clic: il secondo invio è ignorato (altrimenti due richieste uguali).
+  const onSubmit = guard.wrap(handleSubmit((values) => {
     if (editing) {
       const res = run(updateRequest, { id: editing.id, values }, { success: "Richiesta aggiornata" });
-      if (res.ok) router.push(`/richieste/${editing.id}`);
+      if (res.ok) {
+        guard.done();
+        router.push(`/richieste/${editing.id}`);
+      }
       return;
     }
     const res = run(createRequest, values, { success: "Richiesta inviata al titolare" });
-    if (res.ok) router.push(`/richieste/${res.value}`);
-  });
+    if (res.ok) {
+      guard.done();
+      router.push(`/richieste/${res.value}`);
+    }
+  }));
 
   return (
     <>
