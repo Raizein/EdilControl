@@ -80,7 +80,12 @@ export function WarehouseOverview() {
         />
       </div>
 
-      <KpiStrip cols={showMoney ? (showLow ? 5 : 4) : showLow ? 4 : 3} label="Riepilogo magazzino" className="mb-0 md:mb-0">
+      <KpiStrip
+        cols={showMoney ? (showLow ? 5 : 4) : showLow ? 4 : 3}
+        label="Riepilogo magazzino"
+        // Cinque indicatori a 1024 px (con il menu laterale) non stanno in una riga: come su tablet fino a 1280 px.
+        className={`mb-0 md:mb-0${showMoney && showLow ? " lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2 xl:grid-cols-5 xl:[&>*:last-child:nth-child(odd)]:col-span-1" : ""}`}
+      >
         <KpiStripItem label="Articoli attivi" value={activeProducts.length} hint={`In ${db.warehouses.length} ${db.warehouses.length === 1 ? "magazzino" : "magazzini"}`} href="/magazzino?tab=giacenze" />
         {showLow && (
           <KpiStripItem
@@ -106,8 +111,8 @@ export function WarehouseOverview() {
         {showMoney && <KpiStripItem label="Valore giacenze (a costo)" value={formatCurrency(inventoryValue(db, index), { compact: true })} />}
       </KpiStrip>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
 {showLow && (
           <SectionCard
             id="da-riordinare"
