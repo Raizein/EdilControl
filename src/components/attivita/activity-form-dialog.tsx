@@ -134,7 +134,7 @@ export function ActivityFormDialog({
                 control={control}
                 name="siteId"
                 render={({ field }) => (
-                  <Select value={field.value || undefined} onValueChange={field.onChange}>
+                  <Select value={field.value ?? ""} onValueChange={field.onChange}>
                     <SelectTrigger className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                     <SelectContent>
                       {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}

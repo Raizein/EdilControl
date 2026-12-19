@@ -465,7 +465,7 @@ export function ReportForm({
               control={control}
               name="siteId"
               render={({ field }) => (
-                <Select value={field.value || undefined} onValueChange={field.onChange} disabled={siteLocked}>
+                <Select value={field.value ?? ""} onValueChange={field.onChange} disabled={siteLocked}>
                   <SelectTrigger className="w-full" aria-invalid={Boolean(errors.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                   <SelectContent>
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}
@@ -526,7 +526,7 @@ export function ReportForm({
                   control={control}
                   name={`workers.${i}.employeeId`}
                   render={({ field }) => (
-                    <Select value={field.value || undefined} onValueChange={field.onChange} onOpenChange={(o) => { if (!o) field.onBlur(); }}>
+                    <Select value={field.value ?? ""} onValueChange={field.onChange} onOpenChange={(o) => { if (!o) field.onBlur(); }}>
                       <SelectTrigger className="w-full" aria-label="Persona" aria-invalid={Boolean(rowError(`workers.${i}.employeeId`))}><SelectValue placeholder="Seleziona persona" /></SelectTrigger>
                       <SelectContent>
                         {workerOptions.map((o) => (

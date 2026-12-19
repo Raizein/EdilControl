@@ -316,7 +316,7 @@ export function OrderFromRequestDialog({ request, trigger }: { request: Material
         </DialogHeader>
         <div className="grid grid-cols-1 gap-4">
           <Field label="Fornitore" required>
-            <Select value={supplierId || undefined} onValueChange={setSupplierId}>
+            <Select value={supplierId ?? ""} onValueChange={setSupplierId}>
               <SelectTrigger className="w-full"><SelectValue placeholder="Seleziona il fornitore" /></SelectTrigger>
               <SelectContent>
                 {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}

@@ -79,7 +79,7 @@ export function ExpenseDialog({ defaultSiteId, trigger }: { defaultSiteId?: stri
               control={control}
               name="siteId"
               render={({ field }) => (
-                <Select value={field.value || undefined} onValueChange={field.onChange}>
+                <Select value={field.value ?? ""} onValueChange={field.onChange}>
                   <SelectTrigger id="exp-site" className="w-full" aria-invalid={Boolean(e.siteId)}><SelectValue placeholder="Seleziona il cantiere" /></SelectTrigger>
                   <SelectContent position="popper">
                     {sites.map((s) => <SelectItem key={s.id} value={s.id}>{s.code} · {s.name}</SelectItem>)}

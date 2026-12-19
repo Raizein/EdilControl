@@ -115,7 +115,7 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
               control={control}
               name="supplierId"
               render={({ field }) => (
-                <Select value={field.value || undefined} onValueChange={field.onChange}>
+                <Select value={field.value ?? ""} onValueChange={field.onChange}>
                   <SelectTrigger className="w-full" aria-invalid={Boolean(e.supplierId)}><SelectValue placeholder="Seleziona il fornitore" /></SelectTrigger>
                   <SelectContent>
                     {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}

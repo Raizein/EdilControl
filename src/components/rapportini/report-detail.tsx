@@ -93,7 +93,7 @@ function RegularizeReturns({ report }: { report: DailyReport }) {
                 Reso di <strong>{product ? formatQty(p.quantity, product.unit) : p.quantity} {product?.name}</strong> uscito da {origin}
               </p>
               <Field label="Rientra in" htmlFor={`reg-to-${p.lineId}`}>
-                <Select value={to || undefined} onValueChange={setTo}>
+                <Select value={to ?? ""} onValueChange={setTo}>
                   <SelectTrigger id={`reg-to-${p.lineId}`} className="w-full"><SelectValue placeholder="Magazzino aperto" /></SelectTrigger>
                   <SelectContent>{open.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
                 </Select>

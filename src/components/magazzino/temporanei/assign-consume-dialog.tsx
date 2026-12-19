@@ -96,7 +96,7 @@ export function AssignConsumeDialog() {
             </Select>
           </Field>
           <Field label="Usato da" required htmlFor="ac-emp">
-            <Select value={employeeId || undefined} onValueChange={setEmployeeId}>
+            <Select value={employeeId ?? ""} onValueChange={setEmployeeId}>
               <SelectTrigger id="ac-emp" className="w-full"><SelectValue placeholder="Scegli la persona" /></SelectTrigger>
               <SelectContent>{people.map((e) => <SelectItem key={e.id} value={e.id}>{e.firstName} {e.lastName}</SelectItem>)}</SelectContent>
             </Select>
