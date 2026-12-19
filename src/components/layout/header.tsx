@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Bell, Check, ChevronDown, ChevronRight, KeyRound, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
@@ -359,9 +359,11 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
   return (
     <header className="mx-auto flex h-14 w-full max-w-content items-center gap-1 px-1.5 md:h-16 md:gap-2 md:px-6 lg:px-8">
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Apri menu">
-          <Menu />
-        </Button>
+        <SheetTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Apri menu">
+            <Menu />
+          </Button>
+        </SheetTrigger>
         <SheetContent side="left" className="w-[min(20rem,85vw)] border-none p-0 [&>[data-slot=sheet-close]]:top-[calc(0.5rem+env(safe-area-inset-top))] [&>[data-slot=sheet-close]]:right-2 [&>[data-slot=sheet-close]]:text-sidebar-foreground [&>[data-slot=sheet-close]]:hover:bg-sidebar-accent [&>[data-slot=sheet-close]]:hover:text-white" aria-describedby={undefined}>
           <SheetTitle className="sr-only">Menu di navigazione</SheetTitle>
           <SidebarNav onNavigate={() => setMenuOpen(false)} />
