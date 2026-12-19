@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field, fieldMessageId } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
-import { consumptionSchema, type ConsumptionInput } from "@/lib/validation/schemas";
+import { consumptionSchema, type ConsumptionInput, EMPTY_NUMBER } from "@/lib/validation/schemas";
 import { registerConsumption } from "@/features/inventory/service";
 import { reportUnloadsOnDay, siteDeliveredBalance } from "@/features/reports/direct-unload-check";
 import { movementEffects, stockFromIndex, stockIndexOf } from "@/lib/domain/inventory";
@@ -71,7 +71,7 @@ export function ConsumptionDialog({
 
   const form = useForm<ConsumptionInput>({
     resolver: zodResolver(consumptionSchema),
-    defaultValues: { siteId: initialSite, warehouseId: mainWh.id, productId: defaultProductId ?? "", quantity: NaN, note: "" },
+    defaultValues: { siteId: initialSite, warehouseId: mainWh.id, productId: defaultProductId ?? "", quantity: EMPTY_NUMBER, note: "" },
   });
   const { register, handleSubmit, control, formState, reset, setError, getValues, clearErrors } = form;
   const e = formState.errors;
@@ -136,7 +136,7 @@ export function ConsumptionDialog({
       siteId: keepContext && sites.some((s) => s.id === current.siteId) ? current.siteId : initialSite,
       warehouseId: keepContext ? current.warehouseId : mainWh.id,
       productId: defaultProductId ?? "",
-      quantity: NaN,
+      quantity: EMPTY_NUMBER,
       note: "",
     });
     renewKey();
