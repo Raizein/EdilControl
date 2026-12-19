@@ -6,6 +6,7 @@ import { getStock } from "@/lib/domain/inventory";
 import { validateDatabaseIntegrity } from "@/lib/domain/integrity";
 import { confirmWorkEntry, registerWork, requestWorkEntryCorrection, updateWorkEntry, type WorkEntryInput } from "@/features/worker/service";
 import { deleteReportDraft, saveReportDraft, submitReport } from "@/features/reports/service";
+import { deleteActivity } from "@/features/activities/service";
 import type { ReportInput } from "@/lib/validation/schemas";
 import { EMP, SITE, USER, WH, p } from "@/lib/seed/ids";
 import { entrustToSite } from "./helpers/entrust";
@@ -199,6 +200,15 @@ describe("0018 · lavori degli operai", () => {
     expect(sent.ok).toBe(false);
     expect(h.db.movements.length).toBe(movements0);
     expect(getStock(h.db, p(1), siteWh)).toBe(6);
+    expect(validateDatabaseIntegrity(h.db)).toEqual([]);
+  });
+
+  it("un'attività con lavori registrati non si elimina (come «on delete restrict» della 0018): nessun lavoro orfano", () => {
+    register();
+    const before = h.db;
+    const r = h.run(deleteActivity, { id: activity().id });
+    expect(errorOf(r)).toMatch(/lavori registrati/);
+    expect(h.db).toBe(before);
     expect(validateDatabaseIntegrity(h.db)).toEqual([]);
   });
 });

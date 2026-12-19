@@ -101,6 +101,10 @@ export const deleteActivity: Action<{ id: ID }> = (db, { id }, ctx) =>
     assertSiteAccess(db, ctx.user, current.siteId);
     const linked = db.dailyReports.some((r) => r.works.some((w) => w.activityId === id));
     if (linked) throw new DomainError("L'attività è collegata a dei rapportini: impostala come completata invece di eliminarla.");
+    // Come il server (work_entries.activity_id «on delete restrict», 0018): niente lavori degli operai orfani.
+    if (db.workEntries.some((w) => w.activityId === id)) {
+      throw new DomainError("L'attività ha lavori registrati dagli operai: impostala come completata invece di eliminarla.");
+    }
     let next = { ...db, activities: db.activities.filter((a) => a.id !== id) };
     next = addAudit(next, ctx, { action: "attivita.eliminata", entityType: "activity", entityId: id, summary: `Eliminata l'attività «${current.title}»` });
     return ok(next, undefined);
