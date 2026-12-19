@@ -384,7 +384,7 @@ export function Header({ menuOpen, onMenuOpenChange: setMenuOpen }: { menuOpen: 
                 ) : !c.link ? (
                   <span className="text-muted-foreground">{c.label}</span>
                 ) : (
-                  <Link href={c.href} className="rounded text-muted-foreground outline-none hover:text-navy focus-visible:ring-2 focus-visible:ring-ring">{c.label}</Link>
+                  <Link href={c.href} className="block truncate rounded py-1 text-muted-foreground outline-none hover:text-navy focus-visible:ring-2 focus-visible:ring-ring">{c.label}</Link>
                 )}
               </li>
             </Fragment>
