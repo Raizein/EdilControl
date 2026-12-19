@@ -17,6 +17,7 @@ import { useActions, useDb } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
 import { useOnline } from "@/hooks/use-online";
 import { useOperationKey } from "@/hooks/use-operation-key";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { InlineNote } from "@/components/shared/inline-note";
 import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
@@ -70,6 +71,8 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
   const online = useOnline();
   const offline = appStore.isRemote && !online;
   const [opKey, renewKey] = useOperationKey();
+  // Doppio clic su «Crea…»: il secondo invio è ignorato; si riapre a ogni apertura del dialog.
+  const guard = useSubmitGuard();
   const [open, setOpen] = useState(false);
   const codes = db.equipment.map((e) => e.code);
   const form = useForm<EquipmentInput>({ resolver: zodResolver(equipmentSchema), defaultValues: toInput(equipment, codes) });
@@ -77,7 +80,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
   const e = formState.errors;
 
   // In modalità Supabase la scrittura va subito al server (create_equipment / update_equipment): niente coda offline.
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = guard.wrap(handleSubmit(async (values) => {
     const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (equipment) {
       // Stato "in uso" coerente solo con un cantiere assegnato
@@ -91,6 +94,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
       }
       const res = await runAsync(updateEquipment, { id: equipment.id, values, operationKey: opKey }, { success: "Attrezzatura aggiornata", duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         setOpen(false);
       }
@@ -99,18 +103,22 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
       const payload: EquipmentInput = { ...values, status: values.status === "in_uso" ? "disponibile" : values.status, siteId: null, responsibleId: null };
       const res = await runAsync(createEquipment, { ...payload, operationKey: opKey }, { success: `${values.code.toUpperCase()} aggiunto a Mezzi e attrezzature`, duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         setOpen(false);
         router.push(`/attrezzature/${res.value}`);
       }
     }
-  });
+  }));
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (o) reset(toInput(equipment, codes));
+        if (o) {
+          guard.reset();
+          reset(toInput(equipment, codes));
+        }
         setOpen(o);
       }}
     >
