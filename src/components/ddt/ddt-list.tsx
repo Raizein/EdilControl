@@ -103,7 +103,7 @@ export function DdtList() {
               <li key={m.deliveryId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:px-5">
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
-                    <Link href={`/acquisti/${m.orderId}`} className="text-navy underline-offset-2 hover:underline">{m.orderNumber}</Link>
+                    <Link href={`/acquisti/${m.orderId}`} className="text-navy underline underline-offset-2">{m.orderNumber}</Link>
                     {" · "}{supplierName(m.supplierId) || "Fornitore"}
                   </p>
                   <p className="text-xs text-muted-foreground">Ricevuto il {formatDate(m.date)}{m.ddtNumber ? ` · indicato «${m.ddtNumber}»` : ""}</p>
