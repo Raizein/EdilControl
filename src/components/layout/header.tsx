@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -75,11 +75,18 @@ const GlobalSearchDialog = dynamic(loadSearchDialog, { ssr: false });
 function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const returnFocusTo = useRef<HTMLElement | null>(null);
+  const remember = () => {
+    const el = document.activeElement;
+    // Ctrl K a finestra aperta la chiude: il fuoco è nel campo di ricerca e non va ricordato.
+    if (el instanceof HTMLElement && el !== document.body && !el.closest("[cmdk-root]")) returnFocusTo.current = el;
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        remember();
         setMounted(true);
         setOpen((o) => !o);
       }
@@ -89,6 +96,7 @@ function GlobalSearch() {
   }, []);
 
   const show = () => {
+    remember();
     setMounted(true);
     setOpen(true);
   };
@@ -110,7 +118,7 @@ function GlobalSearch() {
       <Button variant="ghost" size="icon" className="size-11 lg:hidden" onClick={show} onPointerDown={preload} aria-label="Cerca">
         <Search />
       </Button>
-      {mounted && <GlobalSearchDialog open={open} onOpenChange={setOpen} />}
+      {mounted && <GlobalSearchDialog open={open} onOpenChange={setOpen} returnFocusTo={returnFocusTo} />}
     </>
   );
 }

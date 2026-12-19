@@ -23,7 +23,16 @@ function matchAllWords(value: string, search: string, keywords?: string[]): numb
  * Finestra della ricerca globale (Ctrl K). Caricata a richiesta dalla testata (`next/dynamic`):
  * la libreria cmdk e la costruzione dei risultati non pesano sulle pagine finché non serve.
  */
-export function GlobalSearchDialog({ open, onOpenChange: setOpen }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function GlobalSearchDialog({
+  open,
+  onOpenChange: setOpen,
+  returnFocusTo,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Elemento che aveva il fuoco all'apertura: lo riprende alla chiusura. */
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
+}) {
   const router = useRouter();
   const db = useDb();
   const can = usePermission();
@@ -41,6 +50,13 @@ export function GlobalSearchDialog({ open, onOpenChange: setOpen }: { open: bool
       open={open}
       onOpenChange={setOpen}
       filter={matchAllWords}
+      onCloseAutoFocus={(e) => {
+        const el = returnFocusTo?.current;
+        if (el?.isConnected) {
+          e.preventDefault();
+          el.focus();
+        }
+      }}
       title="Ricerca globale"
       description="Cerca per nome o codice tra le sezioni a cui hai accesso"
     >

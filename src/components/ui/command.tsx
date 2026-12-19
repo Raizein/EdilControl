@@ -40,6 +40,7 @@ function CommandDialog({
   className,
   showCloseButton = false,
   filter,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string
@@ -47,6 +48,8 @@ function CommandDialog({
   className?: string
   showCloseButton?: boolean
   filter?: React.ComponentProps<typeof CommandPrimitive>["filter"]
+  /** Dove riportare il fuoco alla chiusura (senza DialogTrigger Radix non lo sa). */
+  onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"]
 }) {
   return (
     <Dialog {...props}>
@@ -60,6 +63,7 @@ function CommandDialog({
           className
         )}
         showCloseButton={showCloseButton}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <Command filter={filter}>{children}</Command>
       </DialogContent>
