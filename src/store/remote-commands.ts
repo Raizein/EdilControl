@@ -573,7 +573,7 @@ const stockCount = queued<{ values: StockCountInput; countKey: string }, StockCo
     return {
       command: "register_stock_count",
       payload: withRecordedAt(stockCountPayload(v, input.countKey), clientRecordedAt),
-      summary: `Conta di fine giornata · ${wh} · ${v.lines.length} articoli, ${diffs === 0 ? "nessuna differenza" : `${diffs} ${diffs === 1 ? "differenza" : "differenze"}`}`,
+      summary: `Conta di fine giornata · ${wh} · ${v.lines.length} ${v.lines.length === 1 ? "articolo" : "articoli"}, ${diffs === 0 ? "nessuna differenza" : `${diffs} ${diffs === 1 ? "differenza" : "differenze"}`}`,
       area: "magazzino",
       group: null,
     };

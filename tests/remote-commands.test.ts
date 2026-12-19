@@ -236,7 +236,7 @@ describe("Comandi della coda offline", () => {
       count_key: key, warehouse_id: furgone.id, client_recorded_at: "2026-12-11T17:30:00.000Z",
       lines: [{ product_id: product.id, expected: 0, counted: 0, reason: null }],
     });
-    expect(call.summary).toMatch(/Conta di fine giornata · .* · 1 articoli, nessuna differenza/);
+    expect(call.summary).toMatch(/Conta di fine giornata · .* · 1 articolo, nessuna differenza/);
     expect(stockCountPayload({ warehouseId: "w", lines: [{ productId: "x", expected: 5, counted: 3, reason: "rotto" }] }, "k").lines).toEqual([{ product_id: "x", expected: 5, counted: 3, reason: "rotto" }]);
   });
 
