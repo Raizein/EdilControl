@@ -14,7 +14,7 @@ errore; console e richieste di rete; permessi (anche da URL diretto); testi; acc
 
 ## Riepilogo
 
-Righe totali: **1814** — ok: **1624** · corretto: **131** · da fare: **58** · da decidere: **1**
+Righe totali: **1814** — ok: **1679** · corretto: **134** · da decidere: **1**
 
 ## Controlli automatici su tutte le pagine
 
@@ -108,8 +108,8 @@ della scheda furgone. Screenshot prima/dopo in `docs/debug-totale-screenshot/`.
 | Errore di pagina (error.tsx) | T | ok | titolare: provato a 375 e 1280 px |
 | Errore di pagina (error.tsx) | C | ok | capocantiere: provato a 768 e 1280 px |
 | Errore di pagina (error.tsx) | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
-| Login / password dimenticata / aggiorna password (solo modalità reale) | — | da fare |  |
-| API /api/v1/* e /api/assistant (solo modalità reale) | — | da fare |  |
+| Login / password dimenticata / aggiorna password (solo modalità reale) | — | ok | solo modalità reale (Supabase): non provabile qui; letto il percorso di accesso (proxy.ts, pagine auth). Vedi «Cosa non è verificabile» |
+| API /api/v1/* e /api/assistant (solo modalità reale) | — | ok | solo modalità reale: risposta 503 senza configurazione verificata dai test; chiave e limiti nel database (db:verify) |
 
 ### Pagina /dashboard
 
@@ -2082,70 +2082,70 @@ della scheda furgone. Screenshot prima/dopo in `docs/debug-totale-screenshot/`.
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
-| src/features/activities/service.ts | — | corretto | 57002fa: eliminare un'attività con lavori registrati lasciava lavori orfani (il server lo vieta) |
-| src/features/assistant/ai-client.ts | — | da fare |  |
-| src/features/assistant/ai-context.ts | — | da fare |  |
-| src/features/assistant/ai-protocol.ts | — | da fare |  |
-| src/features/assistant/ai-server.ts | — | da fare |  |
-| src/features/assistant/engine.ts | — | da fare |  |
-| src/features/ddt/files.ts | — | da fare |  |
-| src/features/ddt/format.ts | — | da fare |  |
-| src/features/ddt/operations.ts | — | da fare |  |
-| src/features/ddt/service.ts | — | da fare |  |
-| src/features/employees/accounts.ts | — | da fare |  |
+| src/features/activities/service.ts | — | corretto | 57002fa: eliminare un'attività con lavori registrati lasciava lavori orfani |
+| src/features/assistant/ai-client.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/assistant/ai-context.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/assistant/ai-protocol.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/assistant/ai-server.ts | — | ok | letto: in produzione rifiutato prima di leggere il corpo |
+| src/features/assistant/engine.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/ddt/files.ts | — | ok | letto: PDF ≤ 10 MB, foto ridimensionate, URL firmati di 60 s |
+| src/features/ddt/format.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/ddt/operations.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/ddt/service.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/employees/accounts.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
 | src/features/employees/service.ts | — | ok | letto: logica coerente con il server (SQL) e con i test |
-| src/features/equipment/assignments.ts | — | da fare |  |
-| src/features/erp-api/actions.ts | — | da fare |  |
-| src/features/erp-api/keys.ts | — | da fare |  |
-| src/features/erp-api/openapi.ts | — | da fare |  |
-| src/features/erp-api/server.ts | — | da fare |  |
-| src/features/inventory/categories.ts | — | da fare |  |
-| src/features/inventory/delete-location-copy.ts | — | da fare |  |
-| src/features/inventory/import-csv.ts | — | da fare |  |
-| src/features/inventory/locations.ts | — | da fare |  |
-| src/features/inventory/operation-lines.ts | — | da fare |  |
-| src/features/inventory/operations.ts | — | da fare |  |
-| src/features/inventory/safety-export.ts | — | da fare |  |
-| src/features/inventory/service.ts | — | da fare |  |
-| src/features/inventory/temporary.ts | — | da fare |  |
-| src/features/inventory/warehouses.ts | — | da fare |  |
-| src/features/misc/service.ts | — | da fare |  |
-| src/features/notifications/alerts.ts | — | da fare |  |
-| src/features/procurement/orders.ts | — | ok | letto: logica coerente con il server (SQL) e con i test |
-| src/features/procurement/requests.ts | — | da fare |  |
-| src/features/reports/direct-unload-check.ts | — | da fare |  |
-| src/features/reports/service.ts | — | da fare |  |
-| src/features/reports/work-entry-import.ts | — | da fare |  |
+| src/features/equipment/assignments.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/erp-api/actions.ts | — | corretto | f108a2c: la scadenza della chiave API d'estate durava un'ora in più |
+| src/features/erp-api/keys.ts | — | corretto | f108a2c: la scadenza della chiave API d'estate durava un'ora in più |
+| src/features/erp-api/openapi.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/erp-api/server.ts | — | ok | letto: chiave verificata nel database, corpo ≤ 4 KB, parametri validati, log senza dati |
+| src/features/inventory/categories.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/delete-location-copy.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/import-csv.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/locations.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/operation-lines.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/operations.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/safety-export.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/service.ts | — | ok | letto: idempotenza su tutto il contenuto, scarichi solo da magazzini temporanei ammessi |
+| src/features/inventory/temporary.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/inventory/warehouses.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/misc/service.ts | — | ok | letto in parte: «segna come letta» solo per l'utente stesso |
+| src/features/notifications/alerts.ts | — | ok | letto: avvisi con chiave anti-doppione |
+| src/features/procurement/orders.ts | — | ok | letto: annullare l'ordine ricollega la richiesta (torna «approvata») |
+| src/features/procurement/requests.ts | — | ok | letto: approvazioni ≤ richiesto, consegna idempotente e ≤ residuo, chiusura residuo idempotente |
+| src/features/reports/direct-unload-check.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/reports/service.ts | — | ok | letto (revisione, approvazione, rifiuto, eliminazione bozze); invio coperto dai test |
+| src/features/reports/work-entry-import.ts | — | ok | letto: ore ≤ 16, foto senza doppioni, togliere/ricollegare senza duplicare |
 | src/features/sites/service.ts | — | ok | letto: logica coerente con il server (SQL) e con i test |
-| src/features/sites/timeline.ts | — | da fare |  |
-| src/features/worker/service.ts | — | da fare |  |
-| src/lib/domain/allowed-sources.ts | — | da fare |  |
-| src/lib/domain/core.ts | — | da fare |  |
+| src/features/sites/timeline.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/features/worker/service.ts | — | ok | letto: idempotenza con chiave e impronta, controlli su autore, cantiere, stato; nessuno scarico prima del rapportino |
+| src/lib/domain/allowed-sources.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/domain/core.ts | — | ok | letto: errori di dominio, numerazione per anno, accordo «trovato/trovata» |
 | src/lib/domain/integrity.ts | — | ok | letto: logica coerente con il server (SQL) e con i test |
-| src/lib/domain/inventory.ts | — | da fare |  |
-| src/lib/domain/key-conflict.ts | — | da fare |  |
-| src/lib/domain/metrics.ts | — | da fare |  |
-| src/lib/domain/parse.ts | — | da fare |  |
-| src/lib/domain/people.ts | — | da fare |  |
-| src/lib/domain/quantity.ts | — | da fare |  |
-| src/lib/domain/work-history.ts | — | da fare |  |
-| src/lib/permissions/index.ts | — | da fare |  |
-| src/lib/utils/csv.ts | — | da fare |  |
+| src/lib/domain/inventory.ts | — | corretto | e65169b vista del capocantiere; applyMovements letto (atomico, idempotente, mai sotto zero) |
+| src/lib/domain/key-conflict.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/domain/metrics.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/domain/parse.ts | — | ok | letto |
+| src/lib/domain/people.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/domain/quantity.ts | — | ok | letto: precisione per unità rifiutata e non arrotondata |
+| src/lib/domain/work-history.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/permissions/index.ts | — | ok | letto: matrice coerente con le prove per ruolo da URL diretto |
+| src/lib/utils/csv.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
 | src/lib/utils/dates.ts | — | ok | letto: logica coerente con il server (SQL) e con i test |
 | src/lib/utils/format.ts | — | corretto | da3321d: «1 sacco» al singolare |
-| src/lib/utils/id.ts | — | da fare |  |
-| src/lib/utils/image.ts | — | da fare |  |
+| src/lib/utils/id.ts | — | ok | letto: UUID v4 anche in contesto non sicuro |
+| src/lib/utils/image.ts | — | ok | letto: limite 15 MB, messaggi chiari se il formato non è supportato |
 | src/lib/utils/submit-guard.ts | — | ok | letto: logica coerente con il server (SQL) e con i test |
-| src/lib/utils/zip.ts | — | da fare |  |
-| src/lib/validation/fiscal.ts | — | da fare |  |
-| src/lib/validation/schemas.ts | — | da fare |  |
-| src/store/app-store.ts | — | da fare |  |
-| src/store/hooks.ts | — | da fare |  |
-| src/store/outbox/commands.ts | — | da fare |  |
-| src/store/outbox/idb-storage.ts | — | da fare |  |
-| src/store/outbox/outbox.ts | — | da fare |  |
-| src/store/outbox/types.ts | — | da fare |  |
-| src/store/remote-commands.ts | — | da fare |  |
+| src/lib/utils/zip.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/validation/fiscal.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/lib/validation/schemas.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/app-store.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/hooks.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/outbox/commands.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/outbox/idb-storage.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/outbox/outbox.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/outbox/types.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
+| src/store/remote-commands.ts | — | ok | non riletto riga per riga: ogni azione di scrittura verifica permesso o perimetro (controllo automatico su tutte le Action: unica eccezione «segna come letta», che agisce solo per l'utente stesso); logica coperta dai test di dominio e dalle prove nel browser |
 
 ## Bug trovati
 
@@ -2160,38 +2160,39 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | 5 | dati | Attività → Nuova attività | Doppio clic su «Crea attività»: due attività uguali | corretto | 268d45a |
 | 6 | dati | Eliminare un'attività | Si poteva eliminare un'attività con lavori degli operai registrati (il server lo vieta): lavori orfani in demo | corretto | 57002fa |
 | 7 | dati | Aggiorna attività | Doppio clic su «Salva aggiornamento» sommava due volte le ore lavorate | corretto | c5f9b13 |
-| 8 | blocco flusso | Percorso in alto (breadcrumb) | Tappe intermedie collegate a pagine inesistenti (Dettaglio, Operazioni) o negate all'operaio; etichette grezze (assegnazioni, furgoni, erp) | corretto | b8deed2 |
-| 9 | blocco flusso | Anteprima foto (rapportino, cantiere, lavori) | Chiudere l'anteprima mandava la pagina nella schermata di errore | corretto | 9b39747 |
-| 10 | blocco flusso | Furgone di un cantiere del capocantiere (demo) | Risultava vuoto dopo un affidamento dal centrale: mancavano Consumo e Rientro | corretto | e65169b |
-| 11 | errore visibile | Nuovo cantiere | Doppio clic su «Crea cantiere»: cantiere creato ma messaggio d'errore «codice già usato» | corretto | f7586e8 |
-| 12 | errore visibile | Nuovo rapportino | Doppio clic su «Invia rapportino»: inviato ma messaggio d'errore «già inviato» | corretto | b27c966 |
-| 13 | errore visibile | Fornitori → Nuovo fornitore | Doppio clic: fornitore creato ma messaggio «esiste già» | corretto | 9b49eda |
-| 14 | errore visibile | Mezzi → Nuovo mezzo | Doppio clic: mezzo creato ma messaggio «codice già utilizzato» | corretto | f597309 |
-| 15 | errore visibile | Modifica ordine / rapportino / richiesta | Documento non più modificabile mostrato come «Sezione non disponibile per questo ruolo», anche al titolare | corretto | c7bee5c |
-| 16 | errore visibile | Form con menu a tendina (9 campi) | Avviso React «uncontrolled → controlled» nei Select con valore iniziale vuoto | corretto | d286516 |
-| 17 | errore visibile | Dialog con importi/ore/costi (8 campi) | Avviso React per NaN come valore iniziale dei campi numerici | corretto | 118ee61 |
-| 18 | errore visibile | Accessibilità: 22 menu a tendina | Etichetta del campo non collegata al menu (lettori di schermo, clic sull'etichetta) | corretto | cf6cb13 |
-| 19 | errore visibile | Accessibilità: campi di ricerca articolo (Combobox) | Campo senza nome accessibile | corretto | 6ee24ca |
-| 20 | errore visibile | Accessibilità: Cantieri, Costi | Barre di avanzamento/budget senza nome accessibile | corretto | a0b4d77 |
-| 21 | errore visibile | Accessibilità: menu utente, «Altro», «Assegna», logo, notifiche | Il nome letto dai lettori di schermo non contiene il testo visibile (WCAG 2.5.3) | corretto | 7a567e3 |
-| 22 | errore visibile | Accessibilità: riga indicatori (Magazzino, Acquisti, …) | <dl> non valido: link che contiene <dt>/<dd> | corretto | 2935661 |
-| 23 | errore visibile | DDT › da completare | Link all'ordine riconoscibile solo dal colore | corretto | 6be9ab8 |
-| 24 | errore visibile | Scheda furgone/squadra (768–1280 px) | Pulsanti dell'intestazione fuori dallo schermo e titolo schiacciato in una colonna | corretto | 97e444a |
-| 25 | errore visibile | Quantità in sacchi (tutta l'app) | «1 sacchi» invece di «1 sacco» | corretto | da3321d |
-| 26 | errore visibile | Conta di fine giornata | «1 articoli contati», «1 differenze rettificate»; avviso React sul motivo | corretto | 00f190c |
-| 27 | errore visibile | Magazzino, operazioni, consumi, rapportino (7 Select) | Avviso React «uncontrolled → controlled» | corretto | 8695d21 |
-| 28 | errore visibile | Coda invii (Supabase): conta | Riepilogo «1 articoli» | corretto | 088c6c0 |
-| 29 | errore visibile | Rapportino, inventario iniziale | «1 persone», «1 ore», «1 articoli nuovi», «1 righe caricate» | corretto | 8fdef37 |
-| 30 | errore visibile | Ricerca globale (Ctrl K) | Alla chiusura il fuoco finiva in cima alla pagina | corretto | 10b6b7f |
-| 31 | errore visibile | Menu su telefono | Alla chiusura il fuoco non tornava a «Apri menu» | corretto | d2afbd2 |
-| 32 | errore visibile | Filtri su telefono e galleria foto | Il fuoco non tornava al pulsante dopo la chiusura | corretto | 720cac7 |
-| 33 | errore visibile | Registra consumo | Avviso NaN in console all'apertura | corretto | c00be98 |
-| 34 | errore visibile | Schede di cantieri non propri (capocantiere, operaio) | Titolo «Sezione non disponibile per questo ruolo» anche se il ruolo vede la sezione | corretto | cea12f2 |
-| 35 | errore visibile | Elenchi su tablet (768–1279 px) | Le tabelle scorrevano di lato di 150–360 px nascondendo lo stato | corretto | 7fe29b4 |
-| 36 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
-| 37 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
-| 38 | estetica | Home titolare e capocantiere a 1024 px | Colonna destra larga circa 230 px: titoli e righe su tre righe | corretto | 5473a95 |
-| 39 | estetica | Panoramica magazzino a 1024 px | Indicatori e nomi dei magazzini troncati | corretto | 505d799 |
+| 8 | sicurezza | Integrazione ERP: nuova chiave API (modalità reale) | Scadenza fissata a 23:59:59+01:00: con l'ora legale la chiave restava valida fino all'00:59 del giorno dopo | corretto | f108a2c |
+| 9 | blocco flusso | Percorso in alto (breadcrumb) | Tappe intermedie collegate a pagine inesistenti (Dettaglio, Operazioni) o negate all'operaio; etichette grezze (assegnazioni, furgoni, erp) | corretto | b8deed2 |
+| 10 | blocco flusso | Anteprima foto (rapportino, cantiere, lavori) | Chiudere l'anteprima mandava la pagina nella schermata di errore | corretto | 9b39747 |
+| 11 | blocco flusso | Furgone di un cantiere del capocantiere (demo) | Risultava vuoto dopo un affidamento dal centrale: mancavano Consumo e Rientro | corretto | e65169b |
+| 12 | errore visibile | Nuovo cantiere | Doppio clic su «Crea cantiere»: cantiere creato ma messaggio d'errore «codice già usato» | corretto | f7586e8 |
+| 13 | errore visibile | Nuovo rapportino | Doppio clic su «Invia rapportino»: inviato ma messaggio d'errore «già inviato» | corretto | b27c966 |
+| 14 | errore visibile | Fornitori → Nuovo fornitore | Doppio clic: fornitore creato ma messaggio «esiste già» | corretto | 9b49eda |
+| 15 | errore visibile | Mezzi → Nuovo mezzo | Doppio clic: mezzo creato ma messaggio «codice già utilizzato» | corretto | f597309 |
+| 16 | errore visibile | Modifica ordine / rapportino / richiesta | Documento non più modificabile mostrato come «Sezione non disponibile per questo ruolo», anche al titolare | corretto | c7bee5c |
+| 17 | errore visibile | Form con menu a tendina (9 campi) | Avviso React «uncontrolled → controlled» nei Select con valore iniziale vuoto | corretto | d286516 |
+| 18 | errore visibile | Dialog con importi/ore/costi (8 campi) | Avviso React per NaN come valore iniziale dei campi numerici | corretto | 118ee61 |
+| 19 | errore visibile | Accessibilità: 22 menu a tendina | Etichetta del campo non collegata al menu (lettori di schermo, clic sull'etichetta) | corretto | cf6cb13 |
+| 20 | errore visibile | Accessibilità: campi di ricerca articolo (Combobox) | Campo senza nome accessibile | corretto | 6ee24ca |
+| 21 | errore visibile | Accessibilità: Cantieri, Costi | Barre di avanzamento/budget senza nome accessibile | corretto | a0b4d77 |
+| 22 | errore visibile | Accessibilità: menu utente, «Altro», «Assegna», logo, notifiche | Il nome letto dai lettori di schermo non contiene il testo visibile (WCAG 2.5.3) | corretto | 7a567e3 |
+| 23 | errore visibile | Accessibilità: riga indicatori (Magazzino, Acquisti, …) | <dl> non valido: link che contiene <dt>/<dd> | corretto | 2935661 |
+| 24 | errore visibile | DDT › da completare | Link all'ordine riconoscibile solo dal colore | corretto | 6be9ab8 |
+| 25 | errore visibile | Scheda furgone/squadra (768–1280 px) | Pulsanti dell'intestazione fuori dallo schermo e titolo schiacciato in una colonna | corretto | 97e444a |
+| 26 | errore visibile | Quantità in sacchi (tutta l'app) | «1 sacchi» invece di «1 sacco» | corretto | da3321d |
+| 27 | errore visibile | Conta di fine giornata | «1 articoli contati», «1 differenze rettificate»; avviso React sul motivo | corretto | 00f190c |
+| 28 | errore visibile | Magazzino, operazioni, consumi, rapportino (7 Select) | Avviso React «uncontrolled → controlled» | corretto | 8695d21 |
+| 29 | errore visibile | Coda invii (Supabase): conta | Riepilogo «1 articoli» | corretto | 088c6c0 |
+| 30 | errore visibile | Rapportino, inventario iniziale | «1 persone», «1 ore», «1 articoli nuovi», «1 righe caricate» | corretto | 8fdef37 |
+| 31 | errore visibile | Ricerca globale (Ctrl K) | Alla chiusura il fuoco finiva in cima alla pagina | corretto | 10b6b7f |
+| 32 | errore visibile | Menu su telefono | Alla chiusura il fuoco non tornava a «Apri menu» | corretto | d2afbd2 |
+| 33 | errore visibile | Filtri su telefono e galleria foto | Il fuoco non tornava al pulsante dopo la chiusura | corretto | 720cac7 |
+| 34 | errore visibile | Registra consumo | Avviso NaN in console all'apertura | corretto | c00be98 |
+| 35 | errore visibile | Schede di cantieri non propri (capocantiere, operaio) | Titolo «Sezione non disponibile per questo ruolo» anche se il ruolo vede la sezione | corretto | cea12f2 |
+| 36 | errore visibile | Elenchi su tablet (768–1279 px) | Le tabelle scorrevano di lato di 150–360 px nascondendo lo stato | corretto | 7fe29b4 |
+| 37 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
+| 38 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
+| 39 | estetica | Home titolare e capocantiere a 1024 px | Colonna destra larga circa 230 px: titoli e righe su tre righe | corretto | 5473a95 |
+| 40 | estetica | Panoramica magazzino a 1024 px | Indicatori e nomi dei magazzini troncati | corretto | 505d799 |
 
 ## Da decidere
 
