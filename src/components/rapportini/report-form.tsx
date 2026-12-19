@@ -40,6 +40,7 @@ import { todayISO } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { useOperationKey } from "@/hooks/use-operation-key";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { cn } from "@/lib/utils";
 import { KEY_CONFLICT_TITLE, isKeyConflict } from "@/lib/domain/key-conflict";
 import { toast } from "sonner";
@@ -123,6 +124,8 @@ export function ReportForm({
   // Chiavi della coda offline: la stessa per ogni reinvio del salvataggio e dell'invio.
   const [saveKey, renewSaveKey] = useOperationKey(correction?.operationKey);
   const [submitKey, renewSubmitKey] = useOperationKey();
+  // Doppio clic su «Salva bozza» / «Invia rapportino»: il secondo invio è ignorato (`busy` arriva solo al render dopo).
+  const guard = useSubmitGuard();
   const [photos, setPhotos] = useState<PickedPhoto[]>(() =>
     (report?.photoIds ?? []).flatMap((pid) => {
       const p = db.photos.find((x) => x.id === pid);
@@ -384,7 +387,7 @@ export function ReportForm({
     return { id: res.value.id, queued: false };
   };
 
-  const onSaveDraft = handleSubmit(async (values) => {
+  const onSaveDraft = guard.wrap(handleSubmit(async (values) => {
     if (busy) return;
     const overMsg = overMessage(values.materials);
     setSendError(overMsg);
@@ -392,15 +395,16 @@ export function ReportForm({
     setBusy(true);
     const saved = await persist(values);
     setBusy(false);
+    if (saved) guard.done();
     if (saved?.queued) {
       router.push("/rapportini");
     } else if (saved) {
       toast.success("Bozza salvata");
       router.push(`/rapportini/${saved.id}`);
     }
-  });
+  }));
 
-  const onSubmitReport = handleSubmit(async (values) => {
+  const onSubmitReport = guard.wrap(handleSubmit(async (values) => {
     const full = reportSchema.safeParse({ ...values, photoIds: photos.map((p) => p.id) });
     if (!full.success) {
       for (const issue of full.error.issues) {
@@ -430,6 +434,7 @@ export function ReportForm({
       setSendError(res.error);
       return; // invio non riuscito: resta in bozza, il motivo resta in schermata; il passo del percorso demo resta da completare
     }
+    guard.done();
     renewSubmitKey();
     if (saved.queued || res.queued) {
       // Salvataggio e invio restano in coda, nell'ordine: il rapportino compare «In attesa di invio» nell'elenco.
@@ -438,7 +443,7 @@ export function ReportForm({
     }
     markDemoStep(DEMO_STEP_REPORT_SENT);
     router.push(`/rapportini/${id}`);
-  });
+  }));
 
   const cancel = async () => {
     await Promise.all(photos.filter((p) => p.isNew).map((p) => blobRepository.delete(p.id).catch(() => undefined)));
