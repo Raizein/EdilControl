@@ -99,9 +99,9 @@ export function DataTable<T>({
 
   return (
     <div className={className}>
-      {/* Desktop / tablet */}
+      {/* Desktop. Su tablet (e a 1024 px con il menu laterale) le colonne non ci stanno: si usa l'elenco a card. */}
       <div
-        className={cn("overflow-x-auto bg-card", !embedded && "rounded-lg border shadow-xs", mobileCard && "hidden md:block")}
+        className={cn("overflow-x-auto bg-card", !embedded && "rounded-lg border shadow-xs", mobileCard && "hidden xl:block")}
         // Senza versione a card la tabella può scorrere in orizzontale: la si rende raggiungibile da tastiera.
         tabIndex={mobileCard ? undefined : 0}
         role={mobileCard ? undefined : "region"}
@@ -200,9 +200,9 @@ export function DataTable<T>({
         </table>
       </div>
 
-      {/* Smartphone: elenco raggruppato in un'unica superficie, righe da almeno 56px, "Mostra altri" invece delle pagine. */}
+      {/* Smartphone e tablet: elenco raggruppato in un'unica superficie, righe da almeno 56px, "Mostra altri" invece delle pagine. */}
       {mobileCard && (
-        <div className="md:hidden">
+        <div className="xl:hidden">
           <ul className={cn("divide-y divide-border/80 overflow-hidden bg-card", !embedded && "rounded-lg border shadow-xs")}>
             {mobileVisible.map((row) => (
               <li key={rowKey(row)}>
