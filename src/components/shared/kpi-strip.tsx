@@ -54,10 +54,25 @@ export function KpiStripItem({
   emphasis?: boolean;
 }) {
   const attention = tone === "warning" || tone === "danger";
-  const body = (
-    <>
+  // Con `href` il collegamento sta nell'etichetta (<dt>) e copre tutta la cella con ::after:
+  // dentro <dl> sono ammessi solo <div>, <dt> e <dd>, non un <a> che li contenga.
+  return (
+    <div
+      className={cn(
+        "relative min-w-0 bg-card px-4 py-3.5 md:px-5 md:py-4",
+        emphasis && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-amber",
+        href &&
+          "group transition-colors hover:bg-surface-subtle has-[a:focus-visible]:z-10 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-inset motion-reduce:transition-none",
+      )}
+    >
       <dt className="flex items-center gap-1 text-xs font-medium text-muted-foreground-strong md:text-[0.8125rem]">
-        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {href ? (
+          <Link href={href} className="min-w-0 flex-1 truncate outline-none after:absolute after:inset-0">
+            {label}
+          </Link>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+        )}
         {href && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100" aria-hidden />}
       </dt>
       <dd className={cn("mt-1 text-[1.375rem] leading-7 font-semibold tracking-[-0.015em] text-navy tabular md:text-kpi", tone && TONE_TEXT[tone])}>
@@ -65,20 +80,6 @@ export function KpiStripItem({
         {value}
       </dd>
       {hint && <dd className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{hint}</dd>}
-    </>
-  );
-  const cell = cn("relative min-w-0 bg-card px-4 py-3.5 md:px-5 md:py-4", emphasis && "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-amber");
-  return href ? (
-    <Link
-      href={href}
-      className={cn(
-        cell,
-        "group block outline-none transition-colors hover:bg-surface-subtle focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
-      )}
-    >
-      {body}
-    </Link>
-  ) : (
-    <div className={cell}>{body}</div>
+    </div>
   );
 }
