@@ -19,6 +19,7 @@ import { orderFormSchema, type OrderInput } from "@/lib/validation/schemas";
 import { quantityInputProps } from "@/lib/domain/quantity";
 import { createOrder, updateOrder } from "@/features/procurement/orders";
 import { useActions, useDb, usePermission } from "@/store/hooks";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/format";
@@ -78,6 +79,7 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
   const items = useFieldArray({ control, name: "items" });
   const watched = useWatch({ control, name: "items" });
   const supplierId = useWatch({ control, name: "supplierId" });
+  const guard = useSubmitGuard();
 
   const suppliers = db.suppliers.filter((s) => s.active || s.id === order?.supplierId);
   const sites = db.sites.filter((s) => !s.deletedAt && s.status !== "archiviato" && s.status !== "completato");
@@ -87,15 +89,22 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
     .map((p) => ({ value: p.id, label: p.name, description: `${p.sku} · ${formatCurrency(p.unitCost)}/${UNIT[p.unit].short}${p.supplierId === supplierId ? " · fornitore abituale" : ""}`, keywords: [p.sku] }));
   const total = (watched ?? []).reduce((s, it) => s + (Number.isFinite(it.quantity) && Number.isFinite(it.unitPrice) ? it.quantity * it.unitPrice : 0), 0);
 
-  const onSubmit = handleSubmit((values) => {
+  // Doppio clic: il secondo invio è ignorato (altrimenti due ordini uguali).
+  const onSubmit = guard.wrap(handleSubmit((values) => {
     if (order) {
       const res = run(updateOrder, { id: order.id, values }, { success: "Ordine aggiornato" });
-      if (res.ok) router.push(`/acquisti/${order.id}`);
+      if (res.ok) {
+        guard.done();
+        router.push(`/acquisti/${order.id}`);
+      }
     } else {
       const res = run(createOrder, values, { success: "Ordine creato in bozza" });
-      if (res.ok) router.push(`/acquisti/${res.value}`);
+      if (res.ok) {
+        guard.done();
+        router.push(`/acquisti/${res.value}`);
+      }
     }
-  });
+  }));
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-4 pb-28 lg:pb-4">
