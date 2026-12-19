@@ -227,6 +227,7 @@ export function CountDialog({ warehouse, index }: { warehouse: Warehouse; index:
               })}
             </ul>
             <Combobox
+              ariaLabel="Articolo trovato in più"
               value={null}
               onChange={(id) => setRows((rs) => (rs.some((r) => r.productId === id) ? rs : [...rs, { productId: id, expected: 0, counted: null, reason: null }]))}
               options={db.products.filter((p) => p.active && !rows.some((r) => r.productId === p.id)).map((p) => ({ value: p.id, label: `${p.sku} · ${p.name}`, keywords: [p.sku, p.name] }))}

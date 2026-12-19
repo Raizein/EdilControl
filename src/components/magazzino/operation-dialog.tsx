@@ -552,6 +552,7 @@ export function OperationDialog({
                       <li key={l.key} className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 px-3 py-2 sm:grid-cols-[1fr_8rem_auto]">
                         <div className="min-w-0">
                           <Combobox
+                            ariaLabel={`Articolo della riga ${i + 1}`}
                             value={l.productId}
                             onChange={(v) => {
                               const res = changeLineProduct(lines, l.key, v);
@@ -598,6 +599,7 @@ export function OperationDialog({
                 </ul>
               )}
               <Combobox
+                ariaLabel="Aggiungi articolo"
                 value={null}
                 onChange={add}
                 options={productOptions}

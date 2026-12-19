@@ -636,6 +636,7 @@ export function ReportForm({
                       render={({ field }) => (
                         line?.source === "affidato" && !locked ? (
                           <Combobox
+                            ariaLabel={`Materiale ${i + 1}`}
                             value={field.value && line.warehouseId ? sourceKey(line.warehouseId, field.value) : null}
                             onChange={(v) => {
                               const [wh, pid] = v.split(":");
@@ -649,7 +650,7 @@ export function ReportForm({
                             invalid={Boolean(rowError(`materials.${i}.productId`))}
                           />
                         ) : (
-                          <Combobox value={field.value || null} onChange={field.onChange} onBlur={field.onBlur} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(rowError(`materials.${i}.productId`))} />
+                          <Combobox ariaLabel={`Materiale ${i + 1}`} value={field.value || null} onChange={field.onChange} onBlur={field.onBlur} options={productOptions} placeholder="Cerca prodotto…" disabled={locked} invalid={Boolean(rowError(`materials.${i}.productId`))} />
                         )
                       )}
                     />

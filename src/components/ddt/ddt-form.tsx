@@ -121,6 +121,7 @@ export function DdtForm({ draft }: { draft?: DdtDocument }) {
                 <li key={l.key} className="grid grid-cols-1 gap-2 rounded-md border bg-card p-3 sm:grid-cols-[1fr_1fr_6rem_6rem_auto] sm:items-end">
                   <Field label={`Riga ${i + 1}: articolo (facoltativo)`} className="sm:col-span-5">
                     <Combobox
+                      ariaLabel={`Riga ${i + 1}: articolo`}
                       value={l.productId}
                       options={productOptions}
                       placeholder="Testo libero o scegli un articolo"

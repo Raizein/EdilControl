@@ -106,6 +106,7 @@ export function AssignConsumeDialog() {
             {rows.map((r, i) => (
               <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-end gap-2">
                 <Combobox
+                  ariaLabel={`Articolo ${i + 1}`}
                   value={r.productId || null}
                   onChange={(v) => setRow(r.key, { productId: v ?? "" })}
                   options={productOptions.filter((o) => o.value === r.productId || !rows.some((x) => x.productId === o.value))}

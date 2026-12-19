@@ -144,6 +144,7 @@ export function TopUpDialog({ warehouse, index }: { warehouse: Warehouse; index:
               })}
             </ul>
             <Combobox
+              ariaLabel="Aggiungi articolo"
               value={null}
               onChange={(id) => setExtra((x) => (productIds.includes(id) ? x : [...x, id]))}
               options={db.products.filter((p) => p.active && !productIds.includes(p.id)).map((p) => ({ value: p.id, label: `${p.sku} · ${p.name}`, keywords: [p.sku, p.name] }))}

@@ -165,6 +165,7 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
                       name={`items.${i}.productId`}
                       render={({ field }) => (
                         <Combobox
+                          ariaLabel={`Prodotto della riga ${i + 1}`}
                           value={field.value || null}
                           onChange={(v) => {
                             field.onChange(v);

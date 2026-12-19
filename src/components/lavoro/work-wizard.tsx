@@ -563,6 +563,7 @@ export function WorkWizard() {
                         </Button>
                       </div>
                       <Combobox
+                        ariaLabel={`Materiale ${i + 1}`}
                         value={l.productId && l.warehouseId ? sourceKey(l.warehouseId, l.productId) : null}
                         onChange={(v) => {
                           const o = options.find((x) => x.value === v);

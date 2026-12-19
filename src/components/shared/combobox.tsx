@@ -28,6 +28,7 @@ export function Combobox({
   disabled,
   className,
   onBlur,
+  ariaLabel,
 }: {
   value: string | null;
   onChange: (value: string) => void;
@@ -41,6 +42,8 @@ export function Combobox({
   className?: string;
   /** Chiamata alla chiusura dell'elenco: il campo risulta "toccato" (per la validazione). */
   onBlur?: () => void;
+  /** Nome per il lettore di schermo quando il campo non ha un'etichetta collegata (righe di un elenco). */
+  ariaLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
@@ -58,6 +61,7 @@ export function Combobox({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={ariaLabel}
           aria-expanded={open}
           aria-invalid={invalid || undefined}
           disabled={disabled}

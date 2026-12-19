@@ -153,7 +153,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
                         control={control}
                         name={`items.${i}.productId`}
                         render={({ field }) => (
-                          <Combobox value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" invalid={Boolean(e.items?.[i]?.productId)} />
+                          <Combobox ariaLabel={`Prodotto ${i + 1}`} value={field.value || null} onChange={field.onChange} options={productOptions} placeholder="Cerca prodotto…" invalid={Boolean(e.items?.[i]?.productId)} />
                         )}
                       />
                       {e.items?.[i]?.productId && <p className="mt-1 text-xs text-danger">{e.items[i]?.productId?.message}</p>}
