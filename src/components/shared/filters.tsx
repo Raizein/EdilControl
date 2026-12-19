@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -156,6 +156,8 @@ export function FilterBar({
   actions?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Il pannello si apre da un pulsante fuori dal <Sheet>: alla chiusura il fuoco torna lì.
+  const panelButton = useRef<HTMLButtonElement>(null);
   const reset = onReset && activeCount > 0 && (
     <Button type="button" variant="ghost" onClick={onReset} className="text-muted-foreground-strong">
       <X aria-hidden /> Azzera filtri
@@ -190,6 +192,7 @@ export function FilterBar({
             variant="outline"
             className={cn("shrink-0 bg-card sm:hidden", activeCount > 0 && ACTIVE_FILTER)}
             aria-haspopup="dialog"
+            ref={panelButton}
             onClick={() => setOpen(true)}
           >
             <SlidersHorizontal aria-hidden />
@@ -211,7 +214,14 @@ export function FilterBar({
       {summary && <p className="mt-2 text-xs text-muted-foreground tabular sm:hidden">{summary}</p>}
       {hasPanel && (
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 rounded-t-xl p-0 sm:hidden">
+          <SheetContent
+            side="bottom"
+            className="max-h-[85dvh] gap-0 rounded-t-xl p-0 sm:hidden"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              panelButton.current?.focus();
+            }}
+          >
             <SheetHeader className="border-b px-4 pt-4 pb-3">
               <SheetTitle className="text-base font-semibold text-navy">Filtri</SheetTitle>
               <SheetDescription>

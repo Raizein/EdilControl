@@ -74,16 +74,35 @@ export function PhotoThumb({ photo, className, onClick }: { photo: PhotoLike; cl
 export function PhotoGallery({ photos, empty }: { photos: PhotoRecord[]; empty?: React.ReactNode }) {
   const [open, setOpen] = useState<PhotoRecord | null>(null);
   const { url } = useBlobUrl(open?.id ?? null, open?.storage === "indexeddb");
+  // L'anteprima non ha un DialogTrigger: alla chiusura il fuoco torna alla miniatura aperta.
+  const grid = useRef<HTMLDivElement>(null);
+  const openedIndex = useRef(-1);
   if (photos.length === 0) return <>{empty ?? null}</>;
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {photos.map((p) => (
-          <PhotoThumb key={p.id} photo={p} onClick={() => setOpen(p)} />
+      <div ref={grid} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {photos.map((p, i) => (
+          <PhotoThumb
+            key={p.id}
+            photo={p}
+            onClick={() => {
+              openedIndex.current = i;
+              setOpen(p);
+            }}
+          />
         ))}
       </div>
       <Dialog open={Boolean(open)} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="sm:max-w-3xl">
+        <DialogContent
+          className="sm:max-w-3xl"
+          onCloseAutoFocus={(e) => {
+            const thumb = grid.current?.children[openedIndex.current];
+            if (thumb instanceof HTMLElement) {
+              e.preventDefault();
+              thumb.focus();
+            }
+          }}
+        >
           <DialogTitle className="pr-8">{open?.caption || "Foto"}</DialogTitle>
           {open?.storage === "placeholder" ? (
             <PhotoThumb photo={open} className="aspect-video" />
