@@ -48,7 +48,7 @@ export function EditReportView({ id }: { id: string }) {
   if (!can("reports.create") || !canAccessSite(db, user, report.siteId) || (user.role !== "admin" && report.authorId !== user.id)) {
     return <AccessDenied message="Solo l'autore può modificare questo rapportino." />;
   }
-  if (!editable) return <AccessDenied message="Il rapportino è già stato inviato e non è più modificabile." />;
+  if (!editable) return <AccessDenied title="Rapportino non più modificabile" message="Il rapportino è già stato inviato: non si può più modificare." />;
   return (
     <>
       <PageHeader back={{ href: `/rapportini/${report.id}`, label: report.number }} title={`Modifica ${report.number}`} />

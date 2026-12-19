@@ -73,7 +73,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
   const guard = useSubmitGuard();
 
   if (requestId && !editing) return <NotFoundState what="Richiesta" backHref="/richieste" backLabel="Torna alle richieste" />;
-  if (editing && editing.status !== "in_attesa") return <AccessDenied message="Si possono modificare solo le richieste in attesa di approvazione." />;
+  if (editing && editing.status !== "in_attesa") return <AccessDenied title="Richiesta non più modificabile" message="Si possono modificare solo le richieste in attesa di approvazione." />;
   if (!can("requests.create")) return <AccessDenied message="Le richieste materiali sono create da capocantiere e titolare." />;
 
   const productOptions = db.products

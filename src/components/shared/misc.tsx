@@ -24,12 +24,13 @@ export function ProgressBar({ value, tone = "navy", className, label }: { value:
   );
 }
 
-export function AccessDenied({ message }: { message?: string }) {
+/** `title`: per i blocchi che non dipendono dal ruolo (documento già inviato, ordine non più in bozza…). */
+export function AccessDenied({ message, title = "Sezione non disponibile per questo ruolo" }: { message?: string; title?: string }) {
   return (
     <StateCard
       as="h1"
       icon={Lock}
-      title="Sezione non disponibile per questo ruolo"
+      title={title}
       description={
         message ??
         (isAuthEnabled

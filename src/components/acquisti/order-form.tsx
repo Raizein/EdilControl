@@ -256,7 +256,7 @@ export function EditOrderView({ id }: { id: string }) {
   const order = db.purchaseOrders.find((o) => o.id === id);
   if (!can("orders.manage")) return <AccessDenied message="Gli ordini sono gestiti dal titolare." />;
   if (!order) return <NotFoundState what="Ordine" backHref="/acquisti" backLabel="Torna agli ordini" />;
-  if (order.status !== "bozza") return <AccessDenied message="Questo ordine non è più modificabile: si possono modificare solo gli ordini in bozza." />;
+  if (order.status !== "bozza") return <AccessDenied title="Ordine non più modificabile" message="Si possono modificare solo gli ordini in bozza." />;
   return (
     <>
       <PageHeader back={{ href: `/acquisti/${order.id}`, label: order.number }} title={`Modifica ${order.number}`} />
