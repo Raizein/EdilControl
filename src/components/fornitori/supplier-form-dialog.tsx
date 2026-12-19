@@ -17,6 +17,7 @@ import { useActions } from "@/store/hooks";
 import { appStore } from "@/store/app-store";
 import { useOnline } from "@/hooks/use-online";
 import { useOperationKey } from "@/hooks/use-operation-key";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { InlineNote } from "@/components/shared/inline-note";
 import { WifiOff } from "lucide-react";
 import type { ProductCategory, Supplier } from "@/types/domain";
@@ -49,35 +50,42 @@ export function SupplierFormDialog({ supplier, trigger }: { supplier?: Supplier;
   const online = useOnline();
   const offline = appStore.isRemote && !online;
   const [opKey, renewKey] = useOperationKey();
+  // Doppio clic su «Crea…»: il secondo invio è ignorato; si riapre a ogni apertura del dialog.
+  const guard = useSubmitGuard();
   const [open, setOpen] = useState(false);
   const form = useForm<SupplierInput>({ resolver: zodResolver(supplierSchema), defaultValues: toInput(supplier) });
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
 
   // In modalità Supabase la scrittura va subito al server (create_supplier / update_supplier): niente coda offline.
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = guard.wrap(handleSubmit(async (values) => {
     const duplicate = "Già salvato: nulla è stato registrato due volte.";
     if (supplier) {
       const res = await runAsync(updateSupplier, { id: supplier.id, values, operationKey: opKey }, { success: "Fornitore aggiornato", duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         setOpen(false);
       }
     } else {
       const res = await runAsync(createSupplier, { ...values, operationKey: opKey }, { success: `Fornitore ${values.name.trim()} creato`, duplicate });
       if (res.ok) {
+        guard.done();
         renewKey();
         setOpen(false);
         router.push(`/fornitori/${res.value}`);
       }
     }
-  });
+  }));
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (o) reset(toInput(supplier));
+        if (o) {
+          guard.reset();
+          reset(toInput(supplier));
+        }
         setOpen(o);
       }}
     >
