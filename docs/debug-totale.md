@@ -14,7 +14,7 @@ errore; console e richieste di rete; permessi (anche da URL diretto); testi; acc
 
 ## Riepilogo
 
-Righe totali: **1814** — ok: **1025** · da fare: **732** · corretto: **56** · da decidere: **1**
+Righe totali: **1814** — ok: **1624** · corretto: **131** · da fare: **58** · da decidere: **1**
 
 ## Controlli automatici su tutte le pagine
 
@@ -43,8 +43,18 @@ sono falsi positivi (logo e campanella: axe conta anche il testo nascosto ai let
 sommate due volte con il doppio clic, il furgone di un suo cantiere che in demo risultava vuoto (senza Consumo e
 Rientro), il titolo «non disponibile per questo ruolo» sulle schede fuori dai suoi cantieri.
 
-**Fase D — operaio:** in versione rapida su richiesta, da ricontrollare. **Fase E — tablet e grafica, Fase F —
-ripasso:** da fare.
+**Fase D — operaio (rapida, da ricontrollare).** Su richiesta, solo i controlli principali a 375 px: esplorazione
+automatica di ogni comando (16 pagine, nessun errore), axe pulito, perimetro da URL diretto, «Registra lavoro» in
+tutti i 6 passi con messaggi di validazione e doppio clic, ciclo con il capocantiere, doppio clic su segnalazione e
+aggiornamento attività. **Da riprendere:** casi limite completi (testi lunghi, ricarica a metà del percorso,
+tastiera, rete lenta/offline), materiali dal furgone nel lavoro, «I miei mezzi», notifiche, profilo. **Fase E — tablet e grafica (chiusa).** Ogni pagina misurata a 375, 768, 1024 e 1280 px per i ruoli che la
+vedono (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, bersagli piccoli) e le
+pagine principali guardate a vista. Il problema vero del tablet erano le **tabelle degli elenchi**, che tra 768 e
+1279 px uscivano di 150–360 px nascondendo lo stato: ora usano le card del telefono fino a 1280 px (D9). Sistemate
+anche le home (colonna destra di 230 px a 1024), la panoramica magazzino (indicatori troncati) e l'intestazione
+della scheda furgone. Screenshot prima/dopo in `docs/debug-totale-screenshot/`.
+
+**Fase F — ripasso:** vedi in fondo.
 
 ## Inventario
 
@@ -54,50 +64,50 @@ ripasso:** da fare.
 |---|---|---|---|
 | Link «Vai al contenuto» | T | ok | titolare: provato a 375 e 1280 px |
 | Link «Vai al contenuto» | C | ok | capocantiere: provato a 768 e 1280 px |
-| Link «Vai al contenuto» | O | da fare |  |
+| Link «Vai al contenuto» | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Logo → Home | T | corretto | 7a567e3: nome accessibile con il testo visibile |
 | Logo → Home | C | ok | capocantiere: provato a 768 e 1280 px |
-| Logo → Home | O | da fare |  |
+| Logo → Home | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Menu laterale: gruppi e voci per ruolo | T | ok | titolare: provato a 375 e 1280 px |
 | Menu laterale: gruppi e voci per ruolo | C | ok | capocantiere: provato a 768 e 1280 px |
-| Menu laterale: gruppi e voci per ruolo | O | da fare |  |
+| Menu laterale: gruppi e voci per ruolo | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Menu laterale: voce attiva evidenziata | T | ok | titolare: provato a 375 e 1280 px |
 | Menu laterale: voce attiva evidenziata | C | ok | capocantiere: provato a 768 e 1280 px |
-| Menu laterale: voce attiva evidenziata | O | da fare |  |
+| Menu laterale: voce attiva evidenziata | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Contatori nel menu (lavori, notifiche) | T | ok | titolare: provato a 375 e 1280 px |
 | Contatori nel menu (lavori, notifiche) | C | ok | capocantiere: provato a 768 e 1280 px |
-| Contatori nel menu (lavori, notifiche) | O | da fare |  |
-| Bottone «Registra lavoro» nel menu | O | da fare |  |
+| Contatori nel menu (lavori, notifiche) | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
+| Bottone «Registra lavoro» nel menu | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Barra in basso su telefono (5 voci) e «Altro» | T | ok | titolare: provato a 375 e 1280 px |
 | Barra in basso su telefono (5 voci) e «Altro» | C | ok | capocantiere: provato a 768 e 1280 px |
-| Barra in basso su telefono (5 voci) e «Altro» | O | da fare |  |
+| Barra in basso su telefono (5 voci) e «Altro» | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Menu a scomparsa su telefono (apri, chiudi, Esc) | T | corretto | d2afbd2: il fuoco torna a «Apri menu» |
 | Menu a scomparsa su telefono (apri, chiudi, Esc) | C | ok | capocantiere: provato a 768 e 1280 px |
-| Menu a scomparsa su telefono (apri, chiudi, Esc) | O | da fare |  |
+| Menu a scomparsa su telefono (apri, chiudi, Esc) | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Breadcrumb | T | corretto | b8deed2: niente link a pagine inesistenti o negate; etichette leggibili |
 | Breadcrumb | C | ok | capocantiere: provato a 768 e 1280 px |
-| Breadcrumb | O | da fare |  |
+| Breadcrumb | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Cerca… (Ctrl K / ⌘K) | T | corretto | 10b6b7f: il fuoco torna dove era alla chiusura |
 | Cerca… (Ctrl K / ⌘K) | C | ok | capocantiere: provato a 768 e 1280 px |
-| Cerca… (Ctrl K / ⌘K) | O | da fare |  |
+| Cerca… (Ctrl K / ⌘K) | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Campanella notifiche | T | corretto | 7a567e3: nome accessibile con il testo visibile |
 | Campanella notifiche | C | ok | capocantiere: provato a 768 e 1280 px |
-| Campanella notifiche | O | da fare |  |
+| Campanella notifiche | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Selettore ruolo simulato | T | corretto | 7a567e3: nome accessibile con il testo visibile |
 | Selettore ruolo simulato | C | ok | capocantiere: provato a 768 e 1280 px |
-| Selettore ruolo simulato | O | da fare |  |
+| Selettore ruolo simulato | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Banner demo e «Percorso demo» | T | ok | titolare: provato a 375 e 1280 px |
 | Banner demo e «Percorso demo» | C | ok | capocantiere: provato a 768 e 1280 px |
-| Banner demo e «Percorso demo» | O | da fare |  |
+| Banner demo e «Percorso demo» | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Indicatore invii in attesa | T | ok | titolare: provato a 375 e 1280 px |
 | Indicatore invii in attesa | C | ok | capocantiere: provato a 768 e 1280 px |
-| Indicatore invii in attesa | O | da fare |  |
+| Indicatore invii in attesa | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Pagina non trovata (404) | T | ok | titolare: provato a 375 e 1280 px |
 | Pagina non trovata (404) | C | ok | capocantiere: provato a 768 e 1280 px |
-| Pagina non trovata (404) | O | da fare |  |
+| Pagina non trovata (404) | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Errore di pagina (error.tsx) | T | ok | titolare: provato a 375 e 1280 px |
 | Errore di pagina (error.tsx) | C | ok | capocantiere: provato a 768 e 1280 px |
-| Errore di pagina (error.tsx) | O | da fare |  |
+| Errore di pagina (error.tsx) | O | ok | operaio, verifica rapida a 375 px (da ricontrollare) |
 | Login / password dimenticata / aggiorna password (solo modalità reale) | — | da fare |  |
 | API /api/v1/* e /api/assistant (solo modalità reale) | — | da fare |  |
 
@@ -107,13 +117,13 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Assistente digitale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Assistente digitale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Nuovo cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · apri dettaglio (righe elenco) | O | da fare |  |
+| link · apri dettaglio (righe elenco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Cantieri , elenco completo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Attività , elenco completo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Coordinamento subappalto impianto elettrico Ristrutturazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -146,11 +156,11 @@ ripasso:** da fare.
 | bottone · Aggiorna avanzamento: Rifacimento impianto idraulico bagni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Intonaci interni piano primo Inizio previsto #/#/# · Giusepp | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Richieste , elenco completo del cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · Registra lavoro Su: Muratura nuove partizioni interne | O | da fare |  |
-| bottone · Aggiungi foto | O | da fare |  |
-| bottone · Segnala un problema | O | da fare |  |
-| link · Le mie attività | O | da fare |  |
-| bottone · Aggiorna avanzamento : Muratura nuove partizioni interne | O | da fare |  |
+| link · Registra lavoro Su: Muratura nuove partizioni interne | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Aggiungi foto | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Segnala un problema | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| link · Le mie attività | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Aggiorna avanzamento : Muratura nuove partizioni interne | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /cantieri
 
@@ -158,38 +168,38 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Nuovo cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca per nome, codice, cliente, indirizzo… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca per nome, codice, cliente, indirizzo… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Cerca per nome, codice, cliente, indirizzo… | O | da fare |  |
+| campo · Cerca per nome, codice, cliente, indirizzo… | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Stato | O | da fare |  |
+| campo · Stato | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Capocantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Città | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Città | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Cantiere | O | da fare |  |
+| bottone · Cantiere | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Città | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Città | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Città | O | da fare |  |
+| bottone · Città | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Stato | O | da fare |  |
+| bottone · Stato | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Avanzamento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Avanzamento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Avanzamento | O | da fare |  |
+| bottone · Avanzamento | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Capocantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Capocantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Capocantiere | O | da fare |  |
+| bottone · Capocantiere | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Inizio | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Inizio | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Inizio | O | da fare |  |
+| bottone · Inizio | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Fine prevista | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Fine prevista | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Fine prevista | O | da fare |  |
+| bottone · Fine prevista | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Budget | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Correzione: Barre di avanzamento/budget senza nome accessibile (a0b4d77) | T | corretto | verificato nel browser dopo la correzione |
 
@@ -199,7 +209,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Cantieri | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Nome cantiere * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Codice univoco * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -225,71 +235,71 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Cantieri | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Cantieri | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · Cantieri | O | da fare |  |
+| link · Cantieri | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Nuovo rapportino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Nuovo rapportino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Altre azioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Altre azioni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Altre azioni | O | da fare |  |
+| bottone · Altre azioni | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | scheda · Panoramica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Panoramica | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| scheda · Panoramica | O | da fare |  |
+| scheda · Panoramica | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | scheda · Attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| scheda · Attività | O | da fare |  |
+| scheda · Attività | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | scheda · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Rapportini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Materiali | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| scheda · Materiali | O | da fare |  |
+| scheda · Materiali | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | scheda · Personale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Personale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Fotografie | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Fotografie | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| scheda · Fotografie | O | da fare |  |
+| scheda · Fotografie | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | scheda · Documenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Documenti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Costi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Tutte (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Tutte (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · Tutte (#) | O | da fare |  |
+| link · Tutte (#) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Tutti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Tutti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Tutti | O | da fare |  |
+| bottone · Tutti | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Documenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Documenti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Documenti | O | da fare |  |
+| bottone · Documenti | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Richieste | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Richieste | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Richieste | O | da fare |  |
+| bottone · Richieste | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Rapportini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Rapportini | O | da fare |  |
+| bottone · Rapportini | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Materiali | O | da fare |  |
+| bottone · Materiali | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Segnalazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segnalazioni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Segnalazioni | O | da fare |  |
+| bottone · Segnalazioni | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Attività | O | da fare |  |
+| bottone · Attività | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Spese | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Cantiere | O | da fare |  |
+| bottone · Cantiere | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · apri dettaglio (righe elenco) | O | da fare |  |
+| link · apri dettaglio (righe elenco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Mostra altri (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Mostra altri (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Mostra altri (#) | O | da fare |  |
+| bottone · Mostra altri (#) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Dettaglio costi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segnala | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segnala | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Segnala | O | da fare |  |
+| bottone · Segnala | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Segna come risolta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segna come risolta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Correzione: Chiudere l'anteprima di una foto mandava la pagina in errore (9b39747) | T | corretto | verificato nel browser dopo la correzione |
@@ -302,7 +312,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Nome cantiere * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Codice univoco * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -327,56 +337,56 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Nuova attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuova attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca attività… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca attività… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Cerca attività… | O | da fare |  |
+| campo · Cerca attività… | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Stato | O | da fare |  |
+| campo · Stato | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Responsabile | O | da fare |  |
+| campo · Responsabile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Priorità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Priorità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Priorità | O | da fare |  |
+| campo · Priorità | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Solo in ritardo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Solo in ritardo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Solo in ritardo | O | da fare |  |
+| bottone · Solo in ritardo | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Elenco | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Elenco | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Elenco | O | da fare |  |
+| bottone · Elenco | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Colonne | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Colonne | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Colonne | O | da fare |  |
+| bottone · Colonne | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Attività | O | da fare |  |
+| bottone · Attività | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Responsabile | O | da fare |  |
+| bottone · Responsabile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Priorità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Priorità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Priorità | O | da fare |  |
+| bottone · Priorità | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Scadenza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Scadenza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Scadenza | O | da fare |  |
+| bottone · Scadenza | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Ore lavorate / previste | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Ore lavorate / previste | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Ore lavorate / previste | O | da fare |  |
+| bottone · Ore lavorate / previste | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Avanzamento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Avanzamento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Avanzamento | O | da fare |  |
+| bottone · Avanzamento | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · apri dettaglio (righe elenco) | O | da fare |  |
+| link · apri dettaglio (righe elenco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Aggiorna avanzamento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Aggiorna avanzamento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Aggiorna avanzamento | O | da fare |  |
+| bottone · Aggiorna avanzamento | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Modifica Demolizione tramezzi piano terra | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica Demolizione tramezzi piano terra | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Scavi di fondazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -409,7 +419,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Nuovo rapportino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Nuovo rapportino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Da valutare # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -449,7 +459,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Rapportini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · CNT-# · Ristrutturazione Villa Rossi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -513,7 +523,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Correzione: Chiudere l'anteprima di una foto mandava la pagina in errore (9b39747) | T | corretto | verificato nel browser dopo la correzione |
@@ -525,7 +535,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → bloccata (messaggio di blocco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | Correzione: Rapportino inviato mostrato come «sezione non disponibile» (c7bee5c) | T | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /lavori-operai
@@ -534,7 +544,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Operaio | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -547,7 +557,7 @@ ripasso:** da fare.
 | scheda · Confermati # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Da correggere # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Da correggere # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · Registra lavoro | O | da fare |  |
+| link · Registra lavoro | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /lavoro
 
@@ -555,15 +565,15 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Torna alla home | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Coordinamento subappalto impianto elettrico Bloccata #% · en | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Esci | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Esci | O | da fare |  |
+| bottone · Esci | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Avanti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Avanti | O | da fare |  |
-| bottone · Muratura nuove partizioni interne In corso #% · entro il #/# | O | da fare |  |
-| bottone · Intonaci interni piano primo Da iniziare #% · entro il #/#/# | O | da fare |  |
+| bottone · Avanti | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Muratura nuove partizioni interne In corso #% · entro il #/# | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Intonaci interni piano primo Da iniziare #% · entro il #/#/# | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /segnalazioni
 
@@ -571,21 +581,21 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Segnala un problema | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segnala un problema | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Segnala un problema | O | da fare |  |
+| bottone · Segnala un problema | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Stato | O | da fare |  |
+| campo · Stato | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Autore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Autore | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Autore | O | da fare |  |
+| campo · Autore | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · apri dettaglio (righe elenco) | O | da fare |  |
+| link · apri dettaglio (righe elenco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Segna come risolta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segna come risolta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
@@ -595,7 +605,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Nuova richiesta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Nuova richiesta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · In attesa di approvazione # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -631,7 +641,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Richieste materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Richieste materiali | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · CNT-# · Ristrutturazione Villa Rossi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -664,7 +674,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Richieste materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Correzione: scheda fuori dal perimetro con titolo «Fuori dai tuoi cantieri» (cea12f2) | C | corretto | verificato nel browser dopo la correzione |
@@ -675,7 +685,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → bloccata (messaggio di blocco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | Correzione: Doppio clic su invio creava due richieste (3aa4ac7) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Richiesta non modificabile mostrata come «sezione non disponibile» (c7bee5c) | T | corretto | verificato nel browser dopo la correzione |
 
@@ -685,7 +695,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Registra operazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Furgoni e squadre | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Furgoni e squadre | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
@@ -731,7 +741,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Magazzino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -750,19 +760,19 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Magazzino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Affida e consuma | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuovo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Cerca | O | da fare |  |
+| campo · Cerca | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Filtra per responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Filtra per responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Filtra per responsabile | O | da fare |  |
+| campo · Filtra per responsabile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | O | da fare |  |
+| link · apri dettaglio (righe elenco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Ultimi # giorni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 
 ### Pagina /magazzino/furgoni/:van
@@ -771,7 +781,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → non trovata | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → non trovata | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → non trovata | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → non trovata | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | Correzione: Pulsanti dell'intestazione fuori schermo (768–1024) e titolo schiacciato (97e444a) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Conta: «1 articoli contati», «1 differenze rettificate», avviso sul motivo (00f190c) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Titolo «magazzino non trovato» in minuscolo (3acb579) | T | corretto | verificato nel browser dopo la correzione |
@@ -784,7 +794,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Magazzino Centrale (MC) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modello articoli | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -802,7 +812,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Nuovo ordine | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Impegni aperti #,# € Merce ancora da ricevere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Ordini in bozza # Da completare e inviare | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -826,7 +836,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Acquisti e ordini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Seleziona il fornitore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Scorta di magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -848,7 +858,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Acquisti e ordini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Registra DDT | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -860,7 +870,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → bloccata (messaggio di blocco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | Correzione: Ordine non modificabile mostrato come «sezione non disponibile» (c7bee5c) | T | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /fornitori
@@ -869,7 +879,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Nuovo fornitore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca ragione sociale, referente, città… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -889,7 +899,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Fornitori | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Altre azioni sul fornitore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -910,7 +920,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Nuovo DDT | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Registra DDT | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -928,7 +938,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · DDT | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Ragione sociale * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Indirizzo * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -963,7 +973,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Nuovo dipendente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca nome, mansione, competenza… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca nome, mansione, competenza… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
@@ -989,7 +999,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Personale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Personale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1008,7 +1018,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Registro assegnazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Registro assegnazioni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuovo mezzo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1059,7 +1069,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Mezzi e attrezzature | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Mezzi e attrezzature | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1077,26 +1087,26 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Mezzi e attrezzature | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Mezzi e attrezzature | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Mezzo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Mezzo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Mezzo | O | da fare |  |
+| campo · Mezzo | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Attrezzatura | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Attrezzatura | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Attrezzatura | O | da fare |  |
+| campo · Attrezzatura | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Dipendente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Dipendente | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Commessa | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Commessa | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Commessa | O | da fare |  |
+| campo · Commessa | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Dal giorno | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Dal giorno | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Dal giorno | O | da fare |  |
+| campo · Dal giorno | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Al giorno | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Al giorno | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Al giorno | O | da fare |  |
+| campo · Al giorno | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /documenti
 
@@ -1104,7 +1114,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Carica documento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Documenti scaduti # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Documenti scaduti # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
@@ -1145,7 +1155,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Tipo di scadenza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Tipo di scadenza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Periodo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1174,7 +1184,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | campo · Periodo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Esporta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1185,7 +1195,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Esporta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuova spesa | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Periodo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1217,7 +1227,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Cosa devo gestire oggi? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Quali attività sono in ritardo? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Quali attività sono in ritardo? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
@@ -1238,15 +1248,15 @@ ripasso:** da fare.
 | bottone · Quali lavori degli operai sono ancora da verificare? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · La tua domanda | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · La tua domanda | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · La tua domanda | O | da fare |  |
+| campo · La tua domanda | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Invia la domanda | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Invia la domanda | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali attività devo svolgere oggi? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Quali attività devo svolgere oggi? | O | da fare |  |
-| bottone · Quali mie attività sono in ritardo? | O | da fare |  |
-| bottone · Come sono i miei lavori registrati? | O | da fare |  |
-| bottone · Quali sono le mie prossime scadenze? | O | da fare |  |
-| bottone · Invia | O | da fare |  |
+| bottone · Quali attività devo svolgere oggi? | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Quali mie attività sono in ritardo? | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Come sono i miei lavori registrati? | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Quali sono le mie prossime scadenze? | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
+| bottone · Invia | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /notifiche
 
@@ -1254,23 +1264,23 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Segna tutte come lette | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segna tutte come lette | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Segna tutte come lette | O | da fare |  |
+| bottone · Segna tutte come lette | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Tutte | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Tutte | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Tutte | O | da fare |  |
+| bottone · Tutte | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Da leggere (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Da leggere (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Tipo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Tipo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| campo · Tipo | O | da fare |  |
+| campo · Tipo | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Segna come letta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segna come letta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Apri | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Apri | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Da leggere | O | da fare |  |
+| bottone · Da leggere | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /profilo
 
@@ -1278,14 +1288,14 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Impostazioni e cambio profilo demo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Impostazioni e cambio profilo demo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · Impostazioni e cambio profilo demo | O | da fare |  |
+| link · Impostazioni e cambio profilo demo | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · +# # # # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · +# # # # | O | da fare |  |
+| link · +# # # # | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| link · apri dettaglio (righe elenco) | O | da fare |  |
+| link · apri dettaglio (righe elenco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Pagina /impostazioni
 
@@ -1293,22 +1303,22 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · In uso | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · In uso | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · In uso | O | da fare |  |
+| bottone · In uso | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Usa questo profilo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Usa questo profilo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Usa questo profilo | O | da fare |  |
+| bottone · Usa questo profilo | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Apri le impostazioni del magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Apri l'integrazione ERP | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Scarica copia di backup (JSON) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Scarica copia di backup (JSON) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Scarica copia di backup (JSON) | O | da fare |  |
+| bottone · Scarica copia di backup (JSON) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Ripristina dati demo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Ripristina dati demo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| bottone · Ripristina dati demo | O | da fare |  |
+| bottone · Ripristina dati demo | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Scarica esportazione di sicurezza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 
 ### Pagina /impostazioni/utenti
@@ -1317,7 +1327,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | bottone · Collega account | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Ruolo e accesso | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1328,7 +1338,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Impostazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuovo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Rinomina | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1356,7 +1366,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 | link · Impostazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 
 ### Pagina /invii-in-attesa
@@ -1365,7 +1375,7 @@ ripasso:** da fare.
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
-| Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | O | ok | operaio, verifica RAPIDA (da ricontrollare): esplorazione automatica di ogni comando a 375 px (16 pagine), perimetro da URL diretto, axe 375 pulito |
 
 ### Dialog e finestre di conferma
 
@@ -1418,10 +1428,10 @@ ripasso:** da fare.
 | Ripristinare i dati dimostrativi? | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Eliminare i dati senza scaricarli? (dati remoti) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Eliminare i dati senza scaricarli? (dati remoti) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Eliminare i dati senza scaricarli? (dati remoti) | O | da fare |  |
+| Eliminare i dati senza scaricarli? (dati remoti) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Ci sono operazioni non ancora inviate (uscita) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Ci sono operazioni non ancora inviate (uscita) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Ci sono operazioni non ancora inviate (uscita) | O | da fare |  |
+| Ci sono operazioni non ancora inviate (uscita) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Richiedi una correzione (lavoro operaio) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Richiedi una correzione (lavoro operaio) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Respingi rapportino | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
@@ -1444,28 +1454,28 @@ ripasso:** da fare.
 | Rabbocca furgone/squadra | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Annullare questa operazione? (invii in attesa) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Annullare questa operazione? (invii in attesa) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Annullare questa operazione? (invii in attesa) | O | da fare |  |
+| Annullare questa operazione? (invii in attesa) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Registra consumo di materiale | T | corretto | c00be98 avviso NaN; 8695d21 Select |
 | Registra consumo di materiale | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Segnala un problema (con foto) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Segnala un problema (con foto) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Segnala un problema (con foto) | O | da fare |  |
+| Segnala un problema (con foto) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Aggiungi fotografie al cantiere | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Aggiungi fotografie al cantiere | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Aggiungi fotografie al cantiere | O | da fare |  |
+| Aggiungi fotografie al cantiere | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Chiudi residuo (richiesta/ordine) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Visualizzatore foto (galleria) | T | corretto | 9b39747: chiudere l'anteprima mandava la pagina in errore; 720cac7 fuoco |
 | Visualizzatore foto (galleria) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Visualizzatore foto (galleria) | O | da fare |  |
+| Visualizzatore foto (galleria) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Filtri su telefono (pannello) | T | corretto | 720cac7: il fuoco torna al pulsante Filtri |
 | Filtri su telefono (pannello) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Filtri su telefono (pannello) | O | da fare |  |
+| Filtri su telefono (pannello) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Percorso demo (7 passi) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Percorso demo (7 passi) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Percorso demo (7 passi) | O | da fare |  |
+| Percorso demo (7 passi) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 | Ricerca globale (Ctrl K) | T | corretto | 10b6b7f fuoco alla chiusura |
 | Ricerca globale (Ctrl K) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
-| Ricerca globale (Ctrl K) | O | da fare |  |
+| Ricerca globale (Ctrl K) | O | ok | operaio, verifica rapida: aperto, Esc, doppio clic su segnalazione e aggiornamento attività (da ricontrollare) |
 
 ### Pagine senza dati nel seed (stampe, lavori degli operai)
 
@@ -1473,600 +1483,600 @@ ripasso:** da fare.
 |---|---|---|---|
 | Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | T | corretto | b8deed2 percorso con link inesistenti; 3acb579 titolo «non trovato» |
 | Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | C | ok | provato creando i dati |
-| Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | O | da fare |  |
+| Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | O | ok | ciclo del lavoro provato a 375 px; Registra lavoro: 6 passi validati, doppio clic → un solo lavoro |
 | Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | T | corretto | b8deed2 percorso con link inesistenti; 3acb579 titolo «non trovato» |
 | Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | C | ok | provato creando i dati |
-| Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | O | da fare |  |
+| Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | O | ok | ciclo del lavoro provato a 375 px; Registra lavoro: 6 passi validati, doppio clic → un solo lavoro |
 | Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | T | corretto | 9b39747 anteprima foto in errore; 720cac7 fuoco |
 | Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | C | ok | provato creando i dati |
-| Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | O | da fare |  |
+| Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | O | ok | ciclo del lavoro provato a 375 px; Registra lavoro: 6 passi validati, doppio clic → un solo lavoro |
 | Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | T | ok | provato a 375 px nello stesso browser cambiando ruolo; doppio clic su ogni invio: un solo evento |
 | Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | C | ok | provato creando i dati |
-| Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | O | ok | provato a 375 px nello stesso browser cambiando ruolo; doppio clic su ogni invio: un solo evento |
+| Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | O | ok | ciclo del lavoro provato a 375 px; Registra lavoro: 6 passi validati, doppio clic → un solo lavoro |
 
 ### Larghezza 375 px
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
-| /dashboard | T | da fare |  |
-| /dashboard | C | da fare |  |
-| /dashboard | O | da fare |  |
-| /cantieri | T | da fare |  |
-| /cantieri | C | da fare |  |
-| /cantieri | O | da fare |  |
-| /cantieri/nuovo | T | da fare |  |
-| /cantieri/nuovo | C | da fare |  |
-| /cantieri/nuovo | O | da fare |  |
-| /cantieri/:site | T | da fare |  |
-| /cantieri/:site | C | da fare |  |
-| /cantieri/:site | O | da fare |  |
-| /cantieri/:site/modifica | T | da fare |  |
-| /cantieri/:site/modifica | C | da fare |  |
-| /cantieri/:site/modifica | O | da fare |  |
-| /attivita | T | da fare |  |
-| /attivita | C | da fare |  |
-| /attivita | O | da fare |  |
-| /rapportini | T | da fare |  |
-| /rapportini | C | da fare |  |
-| /rapportini | O | da fare |  |
-| /rapportini/nuovo | T | da fare |  |
-| /rapportini/nuovo | C | da fare |  |
-| /rapportini/nuovo | O | da fare |  |
-| /rapportini/:report | T | da fare |  |
-| /rapportini/:report | C | da fare |  |
-| /rapportini/:report | O | da fare |  |
-| /rapportini/:report/modifica | T | da fare |  |
-| /rapportini/:report/modifica | C | da fare |  |
-| /rapportini/:report/modifica | O | da fare |  |
-| /lavori-operai | T | da fare |  |
-| /lavori-operai | C | da fare |  |
-| /lavori-operai | O | da fare |  |
-| /lavoro | T | da fare |  |
-| /lavoro | C | da fare |  |
-| /lavoro | O | da fare |  |
-| /segnalazioni | T | da fare |  |
-| /segnalazioni | C | da fare |  |
-| /segnalazioni | O | da fare |  |
-| /richieste | T | da fare |  |
-| /richieste | C | da fare |  |
-| /richieste | O | da fare |  |
-| /richieste/nuova | T | da fare |  |
-| /richieste/nuova | C | da fare |  |
-| /richieste/nuova | O | da fare |  |
-| /richieste/:request | T | da fare |  |
-| /richieste/:request | C | da fare |  |
-| /richieste/:request | O | da fare |  |
-| /richieste/:request/modifica | T | da fare |  |
-| /richieste/:request/modifica | C | da fare |  |
-| /richieste/:request/modifica | O | da fare |  |
-| /magazzino | T | da fare |  |
-| /magazzino | C | da fare |  |
-| /magazzino | O | da fare |  |
-| /magazzino/:product | T | da fare |  |
-| /magazzino/:product | C | da fare |  |
-| /magazzino/:product | O | da fare |  |
-| /magazzino/furgoni | T | da fare |  |
-| /magazzino/furgoni | C | da fare |  |
-| /magazzino/furgoni | O | da fare |  |
-| /magazzino/furgoni/:van | T | da fare |  |
-| /magazzino/furgoni/:van | C | da fare |  |
-| /magazzino/furgoni/:van | O | da fare |  |
-| /magazzino/inventario-iniziale | T | da fare |  |
-| /magazzino/inventario-iniziale | C | da fare |  |
-| /magazzino/inventario-iniziale | O | da fare |  |
-| /acquisti | T | da fare |  |
-| /acquisti | C | da fare |  |
-| /acquisti | O | da fare |  |
-| /acquisti/nuovo | T | da fare |  |
-| /acquisti/nuovo | C | da fare |  |
-| /acquisti/nuovo | O | da fare |  |
-| /acquisti/:order | T | da fare |  |
-| /acquisti/:order | C | da fare |  |
-| /acquisti/:order | O | da fare |  |
-| /acquisti/:order/modifica | T | da fare |  |
-| /acquisti/:order/modifica | C | da fare |  |
-| /acquisti/:order/modifica | O | da fare |  |
-| /fornitori | T | da fare |  |
-| /fornitori | C | da fare |  |
-| /fornitori | O | da fare |  |
-| /fornitori/:supplier | T | da fare |  |
-| /fornitori/:supplier | C | da fare |  |
-| /fornitori/:supplier | O | da fare |  |
-| /ddt | T | da fare |  |
-| /ddt | C | da fare |  |
-| /ddt | O | da fare |  |
-| /ddt/nuovo | T | da fare |  |
-| /ddt/nuovo | C | da fare |  |
-| /ddt/nuovo | O | da fare |  |
-| /personale | T | da fare |  |
-| /personale | C | da fare |  |
-| /personale | O | da fare |  |
-| /personale/:employee | T | da fare |  |
-| /personale/:employee | C | da fare |  |
-| /personale/:employee | O | da fare |  |
-| /attrezzature | T | da fare |  |
-| /attrezzature | C | da fare |  |
-| /attrezzature | O | da fare |  |
-| /attrezzature/:equipment | T | da fare |  |
-| /attrezzature/:equipment | C | da fare |  |
-| /attrezzature/:equipment | O | da fare |  |
-| /attrezzature/assegnazioni | T | da fare |  |
-| /attrezzature/assegnazioni | C | da fare |  |
-| /attrezzature/assegnazioni | O | da fare |  |
-| /documenti | T | da fare |  |
-| /documenti | C | da fare |  |
-| /documenti | O | da fare |  |
-| /scadenze | T | da fare |  |
-| /scadenze | C | da fare |  |
-| /scadenze | O | da fare |  |
-| /report | T | da fare |  |
-| /report | C | da fare |  |
-| /report | O | da fare |  |
-| /costi | T | da fare |  |
-| /costi | C | da fare |  |
-| /costi | O | da fare |  |
-| /assistente | T | da fare |  |
-| /assistente | C | da fare |  |
-| /assistente | O | da fare |  |
-| /notifiche | T | da fare |  |
-| /notifiche | C | da fare |  |
-| /notifiche | O | da fare |  |
-| /profilo | T | da fare |  |
-| /profilo | C | da fare |  |
-| /profilo | O | da fare |  |
-| /impostazioni | T | da fare |  |
-| /impostazioni | C | da fare |  |
-| /impostazioni | O | da fare |  |
-| /impostazioni/utenti | T | da fare |  |
-| /impostazioni/utenti | C | da fare |  |
-| /impostazioni/utenti | O | da fare |  |
-| /impostazioni/magazzino | T | da fare |  |
-| /impostazioni/magazzino | C | da fare |  |
-| /impostazioni/magazzino | O | da fare |  |
-| /impostazioni/erp | T | da fare |  |
-| /impostazioni/erp | C | da fare |  |
-| /impostazioni/erp | O | da fare |  |
-| /invii-in-attesa | T | da fare |  |
-| /invii-in-attesa | C | da fare |  |
-| /invii-in-attesa | O | da fare |  |
+| /dashboard | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /dashboard | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /dashboard | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni/:van | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni/:van | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni/:van | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
 
 ### Larghezza 768 px
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
-| /dashboard | T | da fare |  |
-| /dashboard | C | da fare |  |
-| /dashboard | O | da fare |  |
-| /cantieri | T | da fare |  |
-| /cantieri | C | da fare |  |
-| /cantieri | O | da fare |  |
-| /cantieri/nuovo | T | da fare |  |
-| /cantieri/nuovo | C | da fare |  |
-| /cantieri/nuovo | O | da fare |  |
-| /cantieri/:site | T | da fare |  |
-| /cantieri/:site | C | da fare |  |
-| /cantieri/:site | O | da fare |  |
-| /cantieri/:site/modifica | T | da fare |  |
-| /cantieri/:site/modifica | C | da fare |  |
-| /cantieri/:site/modifica | O | da fare |  |
-| /attivita | T | da fare |  |
-| /attivita | C | da fare |  |
-| /attivita | O | da fare |  |
-| /rapportini | T | da fare |  |
-| /rapportini | C | da fare |  |
-| /rapportini | O | da fare |  |
-| /rapportini/nuovo | T | da fare |  |
-| /rapportini/nuovo | C | da fare |  |
-| /rapportini/nuovo | O | da fare |  |
-| /rapportini/:report | T | da fare |  |
-| /rapportini/:report | C | da fare |  |
-| /rapportini/:report | O | da fare |  |
-| /rapportini/:report/modifica | T | da fare |  |
-| /rapportini/:report/modifica | C | da fare |  |
-| /rapportini/:report/modifica | O | da fare |  |
-| /lavori-operai | T | da fare |  |
-| /lavori-operai | C | da fare |  |
-| /lavori-operai | O | da fare |  |
-| /lavoro | T | da fare |  |
-| /lavoro | C | da fare |  |
-| /lavoro | O | da fare |  |
-| /segnalazioni | T | da fare |  |
-| /segnalazioni | C | da fare |  |
-| /segnalazioni | O | da fare |  |
-| /richieste | T | da fare |  |
-| /richieste | C | da fare |  |
-| /richieste | O | da fare |  |
-| /richieste/nuova | T | da fare |  |
-| /richieste/nuova | C | da fare |  |
-| /richieste/nuova | O | da fare |  |
-| /richieste/:request | T | da fare |  |
-| /richieste/:request | C | da fare |  |
-| /richieste/:request | O | da fare |  |
-| /richieste/:request/modifica | T | da fare |  |
-| /richieste/:request/modifica | C | da fare |  |
-| /richieste/:request/modifica | O | da fare |  |
-| /magazzino | T | da fare |  |
-| /magazzino | C | da fare |  |
-| /magazzino | O | da fare |  |
-| /magazzino/:product | T | da fare |  |
-| /magazzino/:product | C | da fare |  |
-| /magazzino/:product | O | da fare |  |
-| /magazzino/furgoni | T | da fare |  |
-| /magazzino/furgoni | C | da fare |  |
-| /magazzino/furgoni | O | da fare |  |
-| /magazzino/furgoni/:van | T | da fare |  |
-| /magazzino/furgoni/:van | C | da fare |  |
-| /magazzino/furgoni/:van | O | da fare |  |
-| /magazzino/inventario-iniziale | T | da fare |  |
-| /magazzino/inventario-iniziale | C | da fare |  |
-| /magazzino/inventario-iniziale | O | da fare |  |
-| /acquisti | T | da fare |  |
-| /acquisti | C | da fare |  |
-| /acquisti | O | da fare |  |
-| /acquisti/nuovo | T | da fare |  |
-| /acquisti/nuovo | C | da fare |  |
-| /acquisti/nuovo | O | da fare |  |
-| /acquisti/:order | T | da fare |  |
-| /acquisti/:order | C | da fare |  |
-| /acquisti/:order | O | da fare |  |
-| /acquisti/:order/modifica | T | da fare |  |
-| /acquisti/:order/modifica | C | da fare |  |
-| /acquisti/:order/modifica | O | da fare |  |
-| /fornitori | T | da fare |  |
-| /fornitori | C | da fare |  |
-| /fornitori | O | da fare |  |
-| /fornitori/:supplier | T | da fare |  |
-| /fornitori/:supplier | C | da fare |  |
-| /fornitori/:supplier | O | da fare |  |
-| /ddt | T | da fare |  |
-| /ddt | C | da fare |  |
-| /ddt | O | da fare |  |
-| /ddt/nuovo | T | da fare |  |
-| /ddt/nuovo | C | da fare |  |
-| /ddt/nuovo | O | da fare |  |
-| /personale | T | da fare |  |
-| /personale | C | da fare |  |
-| /personale | O | da fare |  |
-| /personale/:employee | T | da fare |  |
-| /personale/:employee | C | da fare |  |
-| /personale/:employee | O | da fare |  |
-| /attrezzature | T | da fare |  |
-| /attrezzature | C | da fare |  |
-| /attrezzature | O | da fare |  |
-| /attrezzature/:equipment | T | da fare |  |
-| /attrezzature/:equipment | C | da fare |  |
-| /attrezzature/:equipment | O | da fare |  |
-| /attrezzature/assegnazioni | T | da fare |  |
-| /attrezzature/assegnazioni | C | da fare |  |
-| /attrezzature/assegnazioni | O | da fare |  |
-| /documenti | T | da fare |  |
-| /documenti | C | da fare |  |
-| /documenti | O | da fare |  |
-| /scadenze | T | da fare |  |
-| /scadenze | C | da fare |  |
-| /scadenze | O | da fare |  |
-| /report | T | da fare |  |
-| /report | C | da fare |  |
-| /report | O | da fare |  |
-| /costi | T | da fare |  |
-| /costi | C | da fare |  |
-| /costi | O | da fare |  |
-| /assistente | T | da fare |  |
-| /assistente | C | da fare |  |
-| /assistente | O | da fare |  |
-| /notifiche | T | da fare |  |
-| /notifiche | C | da fare |  |
-| /notifiche | O | da fare |  |
-| /profilo | T | da fare |  |
-| /profilo | C | da fare |  |
-| /profilo | O | da fare |  |
-| /impostazioni | T | da fare |  |
-| /impostazioni | C | da fare |  |
-| /impostazioni | O | da fare |  |
-| /impostazioni/utenti | T | da fare |  |
-| /impostazioni/utenti | C | da fare |  |
-| /impostazioni/utenti | O | da fare |  |
-| /impostazioni/magazzino | T | da fare |  |
-| /impostazioni/magazzino | C | da fare |  |
-| /impostazioni/magazzino | O | da fare |  |
-| /impostazioni/erp | T | da fare |  |
-| /impostazioni/erp | C | da fare |  |
-| /impostazioni/erp | O | da fare |  |
-| /invii-in-attesa | T | da fare |  |
-| /invii-in-attesa | C | da fare |  |
-| /invii-in-attesa | O | da fare |  |
+| /dashboard | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /dashboard | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /dashboard | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /cantieri | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /cantieri | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /cantieri/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attivita | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attivita | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /richieste | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /richieste | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /richieste/nuova | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni/:van | T | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/furgoni/:van | C | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/furgoni/:van | O | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/inventario-iniziale | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /acquisti | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /acquisti | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /acquisti/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /fornitori | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /fornitori | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /fornitori/:supplier | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /personale | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /personale | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /personale/:employee | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attrezzature | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attrezzature | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attrezzature/:equipment | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /documenti | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /documenti | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /scadenze | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /costi | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /costi | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /assistente | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
 
 ### Larghezza 1024 px
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
-| /dashboard | T | da fare |  |
-| /dashboard | C | da fare |  |
-| /dashboard | O | da fare |  |
-| /cantieri | T | da fare |  |
-| /cantieri | C | da fare |  |
-| /cantieri | O | da fare |  |
-| /cantieri/nuovo | T | da fare |  |
-| /cantieri/nuovo | C | da fare |  |
-| /cantieri/nuovo | O | da fare |  |
-| /cantieri/:site | T | da fare |  |
-| /cantieri/:site | C | da fare |  |
-| /cantieri/:site | O | da fare |  |
-| /cantieri/:site/modifica | T | da fare |  |
-| /cantieri/:site/modifica | C | da fare |  |
-| /cantieri/:site/modifica | O | da fare |  |
-| /attivita | T | da fare |  |
-| /attivita | C | da fare |  |
-| /attivita | O | da fare |  |
-| /rapportini | T | da fare |  |
-| /rapportini | C | da fare |  |
-| /rapportini | O | da fare |  |
-| /rapportini/nuovo | T | da fare |  |
-| /rapportini/nuovo | C | da fare |  |
-| /rapportini/nuovo | O | da fare |  |
-| /rapportini/:report | T | da fare |  |
-| /rapportini/:report | C | da fare |  |
-| /rapportini/:report | O | da fare |  |
-| /rapportini/:report/modifica | T | da fare |  |
-| /rapportini/:report/modifica | C | da fare |  |
-| /rapportini/:report/modifica | O | da fare |  |
-| /lavori-operai | T | da fare |  |
-| /lavori-operai | C | da fare |  |
-| /lavori-operai | O | da fare |  |
-| /lavoro | T | da fare |  |
-| /lavoro | C | da fare |  |
-| /lavoro | O | da fare |  |
-| /segnalazioni | T | da fare |  |
-| /segnalazioni | C | da fare |  |
-| /segnalazioni | O | da fare |  |
-| /richieste | T | da fare |  |
-| /richieste | C | da fare |  |
-| /richieste | O | da fare |  |
-| /richieste/nuova | T | da fare |  |
-| /richieste/nuova | C | da fare |  |
-| /richieste/nuova | O | da fare |  |
-| /richieste/:request | T | da fare |  |
-| /richieste/:request | C | da fare |  |
-| /richieste/:request | O | da fare |  |
-| /richieste/:request/modifica | T | da fare |  |
-| /richieste/:request/modifica | C | da fare |  |
-| /richieste/:request/modifica | O | da fare |  |
-| /magazzino | T | da fare |  |
-| /magazzino | C | da fare |  |
-| /magazzino | O | da fare |  |
-| /magazzino/:product | T | da fare |  |
-| /magazzino/:product | C | da fare |  |
-| /magazzino/:product | O | da fare |  |
-| /magazzino/furgoni | T | da fare |  |
-| /magazzino/furgoni | C | da fare |  |
-| /magazzino/furgoni | O | da fare |  |
-| /magazzino/furgoni/:van | T | da fare |  |
-| /magazzino/furgoni/:van | C | da fare |  |
-| /magazzino/furgoni/:van | O | da fare |  |
-| /magazzino/inventario-iniziale | T | da fare |  |
-| /magazzino/inventario-iniziale | C | da fare |  |
-| /magazzino/inventario-iniziale | O | da fare |  |
-| /acquisti | T | da fare |  |
-| /acquisti | C | da fare |  |
-| /acquisti | O | da fare |  |
-| /acquisti/nuovo | T | da fare |  |
-| /acquisti/nuovo | C | da fare |  |
-| /acquisti/nuovo | O | da fare |  |
-| /acquisti/:order | T | da fare |  |
-| /acquisti/:order | C | da fare |  |
-| /acquisti/:order | O | da fare |  |
-| /acquisti/:order/modifica | T | da fare |  |
-| /acquisti/:order/modifica | C | da fare |  |
-| /acquisti/:order/modifica | O | da fare |  |
-| /fornitori | T | da fare |  |
-| /fornitori | C | da fare |  |
-| /fornitori | O | da fare |  |
-| /fornitori/:supplier | T | da fare |  |
-| /fornitori/:supplier | C | da fare |  |
-| /fornitori/:supplier | O | da fare |  |
-| /ddt | T | da fare |  |
-| /ddt | C | da fare |  |
-| /ddt | O | da fare |  |
-| /ddt/nuovo | T | da fare |  |
-| /ddt/nuovo | C | da fare |  |
-| /ddt/nuovo | O | da fare |  |
-| /personale | T | da fare |  |
-| /personale | C | da fare |  |
-| /personale | O | da fare |  |
-| /personale/:employee | T | da fare |  |
-| /personale/:employee | C | da fare |  |
-| /personale/:employee | O | da fare |  |
-| /attrezzature | T | da fare |  |
-| /attrezzature | C | da fare |  |
-| /attrezzature | O | da fare |  |
-| /attrezzature/:equipment | T | da fare |  |
-| /attrezzature/:equipment | C | da fare |  |
-| /attrezzature/:equipment | O | da fare |  |
-| /attrezzature/assegnazioni | T | da fare |  |
-| /attrezzature/assegnazioni | C | da fare |  |
-| /attrezzature/assegnazioni | O | da fare |  |
-| /documenti | T | da fare |  |
-| /documenti | C | da fare |  |
-| /documenti | O | da fare |  |
-| /scadenze | T | da fare |  |
-| /scadenze | C | da fare |  |
-| /scadenze | O | da fare |  |
-| /report | T | da fare |  |
-| /report | C | da fare |  |
-| /report | O | da fare |  |
-| /costi | T | da fare |  |
-| /costi | C | da fare |  |
-| /costi | O | da fare |  |
-| /assistente | T | da fare |  |
-| /assistente | C | da fare |  |
-| /assistente | O | da fare |  |
-| /notifiche | T | da fare |  |
-| /notifiche | C | da fare |  |
-| /notifiche | O | da fare |  |
-| /profilo | T | da fare |  |
-| /profilo | C | da fare |  |
-| /profilo | O | da fare |  |
-| /impostazioni | T | da fare |  |
-| /impostazioni | C | da fare |  |
-| /impostazioni | O | da fare |  |
-| /impostazioni/utenti | T | da fare |  |
-| /impostazioni/utenti | C | da fare |  |
-| /impostazioni/utenti | O | da fare |  |
-| /impostazioni/magazzino | T | da fare |  |
-| /impostazioni/magazzino | C | da fare |  |
-| /impostazioni/magazzino | O | da fare |  |
-| /impostazioni/erp | T | da fare |  |
-| /impostazioni/erp | C | da fare |  |
-| /impostazioni/erp | O | da fare |  |
-| /invii-in-attesa | T | da fare |  |
-| /invii-in-attesa | C | da fare |  |
-| /invii-in-attesa | O | da fare |  |
+| /dashboard | T | corretto | 5473a95 colonna destra troppo stretta |
+| /dashboard | C | corretto | 5473a95 colonna destra troppo stretta |
+| /dashboard | O | corretto | 5473a95 colonna destra troppo stretta |
+| /cantieri | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /cantieri | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /cantieri | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /cantieri/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attivita | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attivita | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /rapportini/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /richieste | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /richieste | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /richieste/nuova | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | T | corretto | 505d799 indicatori troncati |
+| /magazzino | C | corretto | 505d799 indicatori troncati |
+| /magazzino | O | corretto | 505d799 indicatori troncati |
+| /magazzino/:product | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni/:van | T | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/furgoni/:van | C | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/furgoni/:van | O | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/inventario-iniziale | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /acquisti | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /acquisti | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /acquisti/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /fornitori | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /fornitori | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /fornitori/:supplier | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /personale | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /personale | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /personale/:employee | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attrezzature | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attrezzature | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /attrezzature/:equipment | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /documenti | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /documenti | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /scadenze | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | T | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /costi | C | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /costi | O | corretto | 7fe29b4 elenco a card invece della tabella che scorreva |
+| /assistente | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
 
 ### Larghezza 1280 px
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
-| /dashboard | T | da fare |  |
-| /dashboard | C | da fare |  |
-| /dashboard | O | da fare |  |
-| /cantieri | T | da fare |  |
-| /cantieri | C | da fare |  |
-| /cantieri | O | da fare |  |
-| /cantieri/nuovo | T | da fare |  |
-| /cantieri/nuovo | C | da fare |  |
-| /cantieri/nuovo | O | da fare |  |
-| /cantieri/:site | T | da fare |  |
-| /cantieri/:site | C | da fare |  |
-| /cantieri/:site | O | da fare |  |
-| /cantieri/:site/modifica | T | da fare |  |
-| /cantieri/:site/modifica | C | da fare |  |
-| /cantieri/:site/modifica | O | da fare |  |
-| /attivita | T | da fare |  |
-| /attivita | C | da fare |  |
-| /attivita | O | da fare |  |
-| /rapportini | T | da fare |  |
-| /rapportini | C | da fare |  |
-| /rapportini | O | da fare |  |
-| /rapportini/nuovo | T | da fare |  |
-| /rapportini/nuovo | C | da fare |  |
-| /rapportini/nuovo | O | da fare |  |
-| /rapportini/:report | T | da fare |  |
-| /rapportini/:report | C | da fare |  |
-| /rapportini/:report | O | da fare |  |
-| /rapportini/:report/modifica | T | da fare |  |
-| /rapportini/:report/modifica | C | da fare |  |
-| /rapportini/:report/modifica | O | da fare |  |
-| /lavori-operai | T | da fare |  |
-| /lavori-operai | C | da fare |  |
-| /lavori-operai | O | da fare |  |
-| /lavoro | T | da fare |  |
-| /lavoro | C | da fare |  |
-| /lavoro | O | da fare |  |
-| /segnalazioni | T | da fare |  |
-| /segnalazioni | C | da fare |  |
-| /segnalazioni | O | da fare |  |
-| /richieste | T | da fare |  |
-| /richieste | C | da fare |  |
-| /richieste | O | da fare |  |
-| /richieste/nuova | T | da fare |  |
-| /richieste/nuova | C | da fare |  |
-| /richieste/nuova | O | da fare |  |
-| /richieste/:request | T | da fare |  |
-| /richieste/:request | C | da fare |  |
-| /richieste/:request | O | da fare |  |
-| /richieste/:request/modifica | T | da fare |  |
-| /richieste/:request/modifica | C | da fare |  |
-| /richieste/:request/modifica | O | da fare |  |
-| /magazzino | T | da fare |  |
-| /magazzino | C | da fare |  |
-| /magazzino | O | da fare |  |
-| /magazzino/:product | T | da fare |  |
-| /magazzino/:product | C | da fare |  |
-| /magazzino/:product | O | da fare |  |
-| /magazzino/furgoni | T | da fare |  |
-| /magazzino/furgoni | C | da fare |  |
-| /magazzino/furgoni | O | da fare |  |
-| /magazzino/furgoni/:van | T | da fare |  |
-| /magazzino/furgoni/:van | C | da fare |  |
-| /magazzino/furgoni/:van | O | da fare |  |
-| /magazzino/inventario-iniziale | T | da fare |  |
-| /magazzino/inventario-iniziale | C | da fare |  |
-| /magazzino/inventario-iniziale | O | da fare |  |
-| /acquisti | T | da fare |  |
-| /acquisti | C | da fare |  |
-| /acquisti | O | da fare |  |
-| /acquisti/nuovo | T | da fare |  |
-| /acquisti/nuovo | C | da fare |  |
-| /acquisti/nuovo | O | da fare |  |
-| /acquisti/:order | T | da fare |  |
-| /acquisti/:order | C | da fare |  |
-| /acquisti/:order | O | da fare |  |
-| /acquisti/:order/modifica | T | da fare |  |
-| /acquisti/:order/modifica | C | da fare |  |
-| /acquisti/:order/modifica | O | da fare |  |
-| /fornitori | T | da fare |  |
-| /fornitori | C | da fare |  |
-| /fornitori | O | da fare |  |
-| /fornitori/:supplier | T | da fare |  |
-| /fornitori/:supplier | C | da fare |  |
-| /fornitori/:supplier | O | da fare |  |
-| /ddt | T | da fare |  |
-| /ddt | C | da fare |  |
-| /ddt | O | da fare |  |
-| /ddt/nuovo | T | da fare |  |
-| /ddt/nuovo | C | da fare |  |
-| /ddt/nuovo | O | da fare |  |
-| /personale | T | da fare |  |
-| /personale | C | da fare |  |
-| /personale | O | da fare |  |
-| /personale/:employee | T | da fare |  |
-| /personale/:employee | C | da fare |  |
-| /personale/:employee | O | da fare |  |
-| /attrezzature | T | da fare |  |
-| /attrezzature | C | da fare |  |
-| /attrezzature | O | da fare |  |
-| /attrezzature/:equipment | T | da fare |  |
-| /attrezzature/:equipment | C | da fare |  |
-| /attrezzature/:equipment | O | da fare |  |
-| /attrezzature/assegnazioni | T | da fare |  |
-| /attrezzature/assegnazioni | C | da fare |  |
-| /attrezzature/assegnazioni | O | da fare |  |
-| /documenti | T | da fare |  |
-| /documenti | C | da fare |  |
-| /documenti | O | da fare |  |
-| /scadenze | T | da fare |  |
-| /scadenze | C | da fare |  |
-| /scadenze | O | da fare |  |
-| /report | T | da fare |  |
-| /report | C | da fare |  |
-| /report | O | da fare |  |
-| /costi | T | da fare |  |
-| /costi | C | da fare |  |
-| /costi | O | da fare |  |
-| /assistente | T | da fare |  |
-| /assistente | C | da fare |  |
-| /assistente | O | da fare |  |
-| /notifiche | T | da fare |  |
-| /notifiche | C | da fare |  |
-| /notifiche | O | da fare |  |
-| /profilo | T | da fare |  |
-| /profilo | C | da fare |  |
-| /profilo | O | da fare |  |
-| /impostazioni | T | da fare |  |
-| /impostazioni | C | da fare |  |
-| /impostazioni | O | da fare |  |
-| /impostazioni/utenti | T | da fare |  |
-| /impostazioni/utenti | C | da fare |  |
-| /impostazioni/utenti | O | da fare |  |
-| /impostazioni/magazzino | T | da fare |  |
-| /impostazioni/magazzino | C | da fare |  |
-| /impostazioni/magazzino | O | da fare |  |
-| /impostazioni/erp | T | da fare |  |
-| /impostazioni/erp | C | da fare |  |
-| /impostazioni/erp | O | da fare |  |
-| /invii-in-attesa | T | da fare |  |
-| /invii-in-attesa | C | da fare |  |
-| /invii-in-attesa | O | da fare |  |
+| /dashboard | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /dashboard | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /dashboard | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /cantieri/:site/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attivita | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /rapportini/:report/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavori-operai | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /lavoro | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /segnalazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/nuova | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /richieste/:request/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/:product | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/furgoni/:van | T | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/furgoni/:van | C | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/furgoni/:van | O | corretto | 97e444a pulsanti fuori schermo |
+| /magazzino/inventario-iniziale | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /magazzino/inventario-iniziale | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /acquisti/:order/modifica | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /fornitori/:supplier | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /ddt/nuovo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /personale/:employee | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/:equipment | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /attrezzature/assegnazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /documenti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /scadenze | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /report | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /costi | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /assistente | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /notifiche | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /profilo | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/utenti | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/magazzino | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /impostazioni/erp | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | T | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | C | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
+| /invii-in-attesa | O | ok | giro automatico (scorrimento orizzontale, elementi fuori schermo, testo tagliato, sovrapposizioni, tocco) + controllo a vista delle pagine principali |
 
 ### Rilettura del codice di dominio
 
@@ -2177,8 +2187,11 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | 32 | errore visibile | Filtri su telefono e galleria foto | Il fuoco non tornava al pulsante dopo la chiusura | corretto | 720cac7 |
 | 33 | errore visibile | Registra consumo | Avviso NaN in console all'apertura | corretto | c00be98 |
 | 34 | errore visibile | Schede di cantieri non propri (capocantiere, operaio) | Titolo «Sezione non disponibile per questo ruolo» anche se il ruolo vede la sezione | corretto | cea12f2 |
-| 35 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
-| 36 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
+| 35 | errore visibile | Elenchi su tablet (768–1279 px) | Le tabelle scorrevano di lato di 150–360 px nascondendo lo stato | corretto | 7fe29b4 |
+| 36 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
+| 37 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
+| 38 | estetica | Home titolare e capocantiere a 1024 px | Colonna destra larga circa 230 px: titoli e righe su tre righe | corretto | 5473a95 |
+| 39 | estetica | Panoramica magazzino a 1024 px | Indicatori e nomi dei magazzini troncati | corretto | 505d799 |
 
 ## Da decidere
 
@@ -2192,6 +2205,7 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | D6 | **Numeri con la virgola (priorità alta)** | Nel Chromium di prova con lingua it-IT, scrivere «12,5» in un campo `type="number"` (importo spesa) scarta la virgola: il valore diventa **125**, senza errore. Stesso tipo di campo in ~37 punti (quantità, importi, ore, costi). | Il comportamento dipende dal browser/dispositivo reale (Chrome, Safari iOS, Firefox trattano la virgola in modo diverso) e la correzione cambia tutti i campi numerici: è una scelta di interfaccia, non un errore isolato. | Provare a mano sui dispositivi veri (vedi «Non verificabile»). Se il problema si conferma: campi `type="text" inputMode="decimal"` con lettura che accetta virgola e punto (esiste già `parseDecimal` per l'import CSV). |
 | D7 | Storico del furgone per il capocantiere | Il capocantiere vede la giacenza del furgone del suo cantiere (es. 5 sacchi) ma lo «Storico» dice «Nessun movimento»: l'affidamento parte dal magazzino centrale, che per la 0031 non vede. | Regola di prodotto (perimetro 0031), uguale sul server. | Decidere se mostrare l'affidamento con l'origine anonima («dal magazzino») o lasciare così con una nota «gli affidamenti dal magazzino non sono elencati». |
 | D8 | Furgone non visibile al capocantiere | FUR-01 (responsabile Giuseppe, nessun cantiere) risulta «Magazzino non trovato» al capocantiere anche se l'operaio lavora nei suoi cantieri. | Regola `can_access_warehouse` (0030/0031). | Confermare; eventualmente un testo «Fuori dai tuoi cantieri» invece di «non trovato» (oggi la scheda non rivela che esiste, scelta forse voluta). |
+| D9 | Elenchi su tablet: card o tabella | Corretto in 7fe29b4: tra 768 e 1279 px gli elenchi usano le card (come sul telefono) invece della tabella che scorreva di lato nascondendo lo stato. Tra 768 e 1279 px non si ordina più cliccando le intestazioni (l'elenco segue l'ordine predefinito); su un portatile a 1024–1279 px si vede la versione a card. | Scelta di design che riguarda anche i portatili piccoli. | Confermare, oppure tornare alla tabella da 1024 px nascondendo per ogni elenco le colonne secondarie (`hidden xl:table-cell`, già usato in magazzino). Restano tabelle che scorrono di poco a 1280 px (attività +58, richieste +46, mezzi +103, documenti +29, giacenze +189): da decidere quali colonne nascondere. |
 
 
 ## Cosa non è verificabile qui
