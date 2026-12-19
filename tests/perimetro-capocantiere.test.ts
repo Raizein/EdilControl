@@ -84,6 +84,25 @@ describe("demo: cosa vede il capocantiere", () => {
     expect(answerIntent(h.db, h.user(USER.admin), "sotto_scorta", NOW)!.items.length).toBeGreaterThan(0);
   });
 
+  it("il furgone di un suo cantiere mostra il materiale affidato dal magazzino centrale, senza vederne il movimento", () => {
+    const h = harness();
+    const furgone = h.db.warehouses.find((w) => w.id === WH.furgone)!;
+    h.db.warehouses = h.db.warehouses.map((w) => (w.id === WH.furgone ? { ...furgone, siteId: SITE.villa } : w));
+    const productId = h.db.products[0].id;
+    const values: StockOperationInput = {
+      kind: "affidamento", fromWarehouseId: WH.central, toWarehouseId: WH.furgone, siteId: SITE.villa, supplierId: null, employeeId: null,
+      adjustment: null, note: "", reason: "", documentRef: "", lines: [{ productId, quantity: 3 }],
+    };
+    const res = h.run(registerStockOperation, { values, operationKey: `aff-${++counter}` }, USER.admin);
+    expect(res.ok).toBe(true);
+    const v = scopeDatabaseForUser(h.db, h.user(USER.luca));
+    expect(v.movements.some((m) => m.fromWarehouseId === WH.central)).toBe(false);
+    const index = stockIndexOf(v);
+    expect(stockFromIndex(index, productId, WH.furgone)).toBe(stockFromIndex(stockIndexOf(h.db), productId, WH.furgone));
+    expect(stockFromIndex(index, productId, WH.furgone)).toBeGreaterThanOrEqual(3);
+    expect(stockFromIndex(index, productId, WH.central)).toBe(0);
+  });
+
   it("titolare e operaio: dati invariati", () => {
     const h = harness();
     expect(scopeDatabaseForUser(h.db, h.user(USER.admin))).toBe(h.db);

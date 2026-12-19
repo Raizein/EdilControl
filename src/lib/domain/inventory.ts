@@ -12,6 +12,7 @@ import type {
   PurchaseOrderItem,
   RequestStatus,
   ReturnDestination,
+  StockLevel as StockLevelRow,
   StockMovement,
   Warehouse,
 } from "@/types/domain";
@@ -118,6 +119,13 @@ export function buildStockIndex(movements: StockMovement[]): StockIndex {
  * Indice delle giacenze del database corrente. Con `stockLevels` (modalità Supabase) usa le giacenze calcolate
  * dal server per i magazzini visibili; altrimenti le ricalcola da tutti i movimenti (demo locale).
  */
+/** Giacenze per prodotto e magazzino ricavate dai movimenti (come `stock_levels` del database). */
+function stockLevelsOf(movements: StockMovement[]): StockLevelRow[] {
+  const out: StockLevelRow[] = [];
+  for (const [productId, byWh] of buildStockIndex(movements)) for (const [warehouseId, quantity] of byWh) out.push({ productId, warehouseId, quantity });
+  return out;
+}
+
 export function stockIndexOf(db: Pick<DemoDatabase, "movements" | "stockLevels">): StockIndex {
   if (!db.stockLevels) return buildStockIndex(db.movements);
   const index: StockIndex = new Map();
@@ -763,7 +771,9 @@ export function scopeDatabaseForUser(db: DemoDatabase, user: DemoUser | null | u
     stockCounts: db.stockCounts.filter((c) => okWh(c.warehouseId)),
     movements: db.movements.filter(scope.canSee),
     stockOperations: db.stockOperations.filter(scope.canSee),
-    stockLevels: db.stockLevels?.filter((l) => okWh(l.warehouseId)),
+    // Giacenze già calcolate come le legge il database: senza, la demo le ricostruirebbe dai soli movimenti visibili e
+    // un furgone rifornito dal principale (movimento nascosto) risulterebbe vuoto.
+    stockLevels: (db.stockLevels ?? stockLevelsOf(db.movements)).filter((l) => okWh(l.warehouseId)),
     products: db.products.map((p) => (p.minStock === 0 ? p : { ...p, minStock: 0 })),
     notifications: db.notifications.filter((n) => n.type !== "scorta_bassa"),
     returnDestinations: db.returnDestinations ?? returnDestinationsOf(db),
