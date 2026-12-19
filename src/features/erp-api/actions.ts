@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isSupabaseConfigured } from "@/config/env";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { generateApiKey } from "./keys";
+import { generateApiKey, romeEndOfDay } from "./keys";
 
 /**
  * Creazione di una chiave API per l'ERP (Impostazioni → Integrazione ERP).
@@ -34,7 +34,7 @@ export async function createApiKeyAction(raw: unknown): Promise<CreateApiKeyResu
       name,
       scopes,
       // Fine giornata a Roma del giorno scelto.
-      expires_at: expiresAt ? `${expiresAt}T23:59:59+01:00` : null,
+      expires_at: expiresAt ? romeEndOfDay(expiresAt) : null,
       key,
     },
   });

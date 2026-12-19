@@ -18,3 +18,15 @@ export function generateApiKey(): string {
   }
   return `ec_${prefix}_${randomBytes(32).toString("base64url")}`;
 }
+
+/**
+ * Fine del giorno `YYYY-MM-DD` a Roma, con lo scarto giusto per quella data (+01:00 d'inverno, +02:00 con l'ora
+ * legale). Il cambio d'ora avviene di notte: lo scarto di mezzogiorno è quello delle 23:59.
+ */
+export function romeEndOfDay(day: string): string {
+  const zone = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", timeZoneName: "longOffset" })
+    .formatToParts(new Date(`${day}T12:00:00Z`))
+    .find((p) => p.type === "timeZoneName")?.value;
+  const offset = zone?.replace("GMT", "") || "+00:00";
+  return `${day}T23:59:59${offset}`;
+}

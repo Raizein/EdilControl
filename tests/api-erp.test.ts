@@ -266,3 +266,14 @@ describe("POST /commesse (0032)", () => {
     expect(JSON.stringify(c)).not.toMatch(/budget|contract|foreman|worker|status|progress|start_date/);
   });
 });
+
+describe("scadenza della chiave API", () => {
+  it("è la fine del giorno scelto a Roma, con l'ora legale d'estate e l'ora solare d'inverno", async () => {
+    const { romeEndOfDay } = await import("@/features/erp-api/keys");
+    expect(romeEndOfDay("2026-07-15")).toBe("2026-07-15T23:59:59+02:00");
+    expect(romeEndOfDay("2026-12-15")).toBe("2026-12-15T23:59:59+01:00");
+    // Giorno del cambio d'ora (29 marzo 2026): a fine giornata vale già l'ora legale.
+    expect(romeEndOfDay("2026-03-29")).toBe("2026-03-29T23:59:59+02:00");
+    expect(new Date(romeEndOfDay("2026-07-15")).toISOString()).toBe("2026-07-15T21:59:59.000Z");
+  });
+});
