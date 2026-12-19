@@ -105,7 +105,7 @@ export function SitesList() {
       className: "w-40",
       cell: (r) => (
         <div className="flex items-center gap-2">
-          <ProgressBar value={r.site.progress} tone={r.late ? "danger" : "navy"} className="w-20" />
+          <ProgressBar value={r.site.progress} tone={r.late ? "danger" : "navy"} className="w-20" label={`Avanzamento ${r.site.name}`} />
           <span className="text-xs font-medium tabular">{r.site.progress}%</span>
         </div>
       ),

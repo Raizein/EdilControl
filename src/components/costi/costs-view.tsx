@@ -149,7 +149,7 @@ export function CostsView() {
       cell: (r) => (
         <div className="ml-auto w-24">
           <p className={cn("text-right text-xs font-medium tabular", budgetText(pct(r.c)))}>{formatNumber(pct(r.c))}%</p>
-          <ProgressBar value={Math.min(100, pct(r.c))} tone={budgetTone(pct(r.c))} className="mt-1" />
+          <ProgressBar value={Math.min(100, pct(r.c))} tone={budgetTone(pct(r.c))} className="mt-1" label={`Budget utilizzato ${r.site.name}`} />
         </div>
       ),
     },
