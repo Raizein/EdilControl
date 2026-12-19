@@ -54,7 +54,15 @@ pagine principali guardate a vista. Il problema vero del tablet erano le **tabel
 anche le home (colonna destra di 230 px a 1024), la panoramica magazzino (indicatori troncati) e l'intestazione
 della scheda furgone. Screenshot prima/dopo in `docs/debug-totale-screenshot/`.
 
-**Fase F — ripasso:** vedi in fondo.
+**Fase F — ripasso (chiusa).** Giro automatico completo ripetuto dopo tutte le correzioni (636 pagine), doppio
+clic e flussi principali riprovati, axe ripetuto sulle pagine toccate. Comandi finali: typecheck, lint, 635 test,
+db:verify (798 controlli), db:verify:rollback (96 controlli), build: tutti superati. Il giro finale non ha trovato
+errori di console (solo il 404 atteso della pagina inesistente), risposte di rete in errore, schermi bianchi o
+scorrimento orizzontale; axe a 768 e 1024 px ha trovato i link del percorso troppo piccoli (corretti in 820218b).
+Nota estetica rimasta: a 1024 px il percorso in alto è molto troncato («Rap… › RAP-20… › Mo…»). Rilettura del codice: letti per
+intero i servizi con scrittura più delicati (magazzino, rapportini, lavori degli operai, richieste, API ERP,
+assistente, permessi); per gli altri file un controllo automatico conferma che ogni azione di scrittura verifica
+permesso o perimetro, e la logica è coperta dai test di dominio — la nota di ogni riga dice quale dei due.
 
 ## Inventario
 
@@ -2189,10 +2197,11 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | 34 | errore visibile | Registra consumo | Avviso NaN in console all'apertura | corretto | c00be98 |
 | 35 | errore visibile | Schede di cantieri non propri (capocantiere, operaio) | Titolo «Sezione non disponibile per questo ruolo» anche se il ruolo vede la sezione | corretto | cea12f2 |
 | 36 | errore visibile | Elenchi su tablet (768–1279 px) | Le tabelle scorrevano di lato di 150–360 px nascondendo lo stato | corretto | 7fe29b4 |
-| 37 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
-| 38 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
-| 39 | estetica | Home titolare e capocantiere a 1024 px | Colonna destra larga circa 230 px: titoli e righe su tre righe | corretto | 5473a95 |
-| 40 | estetica | Panoramica magazzino a 1024 px | Indicatori e nomi dei magazzini troncati | corretto | 505d799 |
+| 37 | errore visibile | Percorso in alto a 1024 px | Link del percorso alti 18 px e vicini tra loro (axe target-size) | corretto | 820218b |
+| 38 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
+| 39 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
+| 40 | estetica | Home titolare e capocantiere a 1024 px | Colonna destra larga circa 230 px: titoli e righe su tre righe | corretto | 5473a95 |
+| 41 | estetica | Panoramica magazzino a 1024 px | Indicatori e nomi dei magazzini troncati | corretto | 505d799 |
 
 ## Da decidere
 
@@ -2221,4 +2230,5 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | Stampa / Salva come PDF | La finestra di stampa del sistema non si apre in automatico. | Fogli di assegnazione, affidamento e DDT: anteprima di stampa A4, nessun taglio. |
 | Lettori di schermo reali | axe-core controlla le regole, non l'esperienza d'uso. | NVDA (Windows) o VoiceOver (iPhone): menu, dialog, Registra lavoro. |
 | Modalità offline reale | La coda invii si prova solo con dati demo. | Telefono in modalità aereo durante «Invia il lavoro», poi riconnessione: un solo invio. |
+| Formato della data nei campi data | Il calendario nativo usa la lingua del browser, non della pagina (nel Chromium di prova compare «12/19/2026»). | Su un dispositivo in italiano il campo mostra «19/12/2026». |
 
