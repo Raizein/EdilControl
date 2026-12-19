@@ -90,9 +90,10 @@ export function PhotoGallery({ photos, empty }: { photos: PhotoRecord[]; empty?:
           ) : url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={url} alt={open?.caption ?? ""} className="max-h-[70vh] w-full rounded-md object-contain" />
-          ) : (
-            <PhotoThumb photo={open!} className="aspect-video" />
-          )}
+          ) : open ? (
+            // Durante la chiusura `open` è già null: niente anteprima (prima andava in errore la pagina).
+            <PhotoThumb photo={open} className="aspect-video" />
+          ) : null}
           {open && (
             <p className="text-xs text-muted-foreground">
               {formatDateTime(open.takenAt)} · {open.fileName}
