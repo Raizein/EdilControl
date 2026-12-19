@@ -46,7 +46,7 @@ export function PageHeader({
         {meta && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">{meta}</div>}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2 max-sm:[&>*:not([data-more-actions])]:flex-1 md:shrink-0 md:justify-end">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2 max-sm:[&>*:not([data-more-actions])]:flex-1 md:max-w-[70%] md:shrink-0 md:justify-end">{actions}</div>
       )}
     </div>
   );
