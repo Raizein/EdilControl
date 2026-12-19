@@ -14,7 +14,7 @@ errore; console e richieste di rete; permessi (anche da URL diretto); testi; acc
 
 ## Riepilogo
 
-Righe totali: **1808** — ok: **709** · da fare: **1051** · corretto: **48**
+Righe totali: **1814** — ok: **1025** · da fare: **732** · corretto: **56** · da decidere: **1**
 
 ## Controlli automatici su tutte le pagine
 
@@ -37,8 +37,14 @@ scheda furgone, link del percorso verso pagine inesistenti, fuoco perso alla chi
 plurali («1 sacchi», «1 articoli contati»), etichette e nomi accessibili. Restano solo due segnalazioni axe che
 sono falsi positivi (logo e campanella: axe conta anche il testo nascosto ai lettori di schermo).
 
-**Fase C — capocantiere, Fase D — operaio:** in corso (axe già pulito per entrambi; ciclo lavoro
-operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — ripasso:** da fare.
+**Fase C — capocantiere (chiusa).** Esplorazione automatica di ogni comando, perimetro da URL diretto su tutte le
+106 schede dei dati demo, axe a 1280 e 768 px, doppio clic su ogni invio, ciclo completo del lavoro dell'operaio
+(invio → richiesta di correzione → correzione → conferma → rapportino). Trovati e corretti: le ore di un'attività
+sommate due volte con il doppio clic, il furgone di un suo cantiere che in demo risultava vuoto (senza Consumo e
+Rientro), il titolo «non disponibile per questo ruolo» sulle schede fuori dai suoi cantieri.
+
+**Fase D — operaio:** in versione rapida su richiesta, da ricontrollare. **Fase E — tablet e grafica, Fase F —
+ripasso:** da fare.
 
 ## Inventario
 
@@ -47,50 +53,50 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Link «Vai al contenuto» | T | ok | titolare: provato a 375 e 1280 px |
-| Link «Vai al contenuto» | C | da fare |  |
+| Link «Vai al contenuto» | C | ok | capocantiere: provato a 768 e 1280 px |
 | Link «Vai al contenuto» | O | da fare |  |
 | Logo → Home | T | corretto | 7a567e3: nome accessibile con il testo visibile |
-| Logo → Home | C | da fare |  |
+| Logo → Home | C | ok | capocantiere: provato a 768 e 1280 px |
 | Logo → Home | O | da fare |  |
 | Menu laterale: gruppi e voci per ruolo | T | ok | titolare: provato a 375 e 1280 px |
-| Menu laterale: gruppi e voci per ruolo | C | da fare |  |
+| Menu laterale: gruppi e voci per ruolo | C | ok | capocantiere: provato a 768 e 1280 px |
 | Menu laterale: gruppi e voci per ruolo | O | da fare |  |
 | Menu laterale: voce attiva evidenziata | T | ok | titolare: provato a 375 e 1280 px |
-| Menu laterale: voce attiva evidenziata | C | da fare |  |
+| Menu laterale: voce attiva evidenziata | C | ok | capocantiere: provato a 768 e 1280 px |
 | Menu laterale: voce attiva evidenziata | O | da fare |  |
 | Contatori nel menu (lavori, notifiche) | T | ok | titolare: provato a 375 e 1280 px |
-| Contatori nel menu (lavori, notifiche) | C | da fare |  |
+| Contatori nel menu (lavori, notifiche) | C | ok | capocantiere: provato a 768 e 1280 px |
 | Contatori nel menu (lavori, notifiche) | O | da fare |  |
 | Bottone «Registra lavoro» nel menu | O | da fare |  |
 | Barra in basso su telefono (5 voci) e «Altro» | T | ok | titolare: provato a 375 e 1280 px |
-| Barra in basso su telefono (5 voci) e «Altro» | C | da fare |  |
+| Barra in basso su telefono (5 voci) e «Altro» | C | ok | capocantiere: provato a 768 e 1280 px |
 | Barra in basso su telefono (5 voci) e «Altro» | O | da fare |  |
 | Menu a scomparsa su telefono (apri, chiudi, Esc) | T | corretto | d2afbd2: il fuoco torna a «Apri menu» |
-| Menu a scomparsa su telefono (apri, chiudi, Esc) | C | da fare |  |
+| Menu a scomparsa su telefono (apri, chiudi, Esc) | C | ok | capocantiere: provato a 768 e 1280 px |
 | Menu a scomparsa su telefono (apri, chiudi, Esc) | O | da fare |  |
 | Breadcrumb | T | corretto | b8deed2: niente link a pagine inesistenti o negate; etichette leggibili |
-| Breadcrumb | C | da fare |  |
+| Breadcrumb | C | ok | capocantiere: provato a 768 e 1280 px |
 | Breadcrumb | O | da fare |  |
 | Cerca… (Ctrl K / ⌘K) | T | corretto | 10b6b7f: il fuoco torna dove era alla chiusura |
-| Cerca… (Ctrl K / ⌘K) | C | da fare |  |
+| Cerca… (Ctrl K / ⌘K) | C | ok | capocantiere: provato a 768 e 1280 px |
 | Cerca… (Ctrl K / ⌘K) | O | da fare |  |
 | Campanella notifiche | T | corretto | 7a567e3: nome accessibile con il testo visibile |
-| Campanella notifiche | C | da fare |  |
+| Campanella notifiche | C | ok | capocantiere: provato a 768 e 1280 px |
 | Campanella notifiche | O | da fare |  |
 | Selettore ruolo simulato | T | corretto | 7a567e3: nome accessibile con il testo visibile |
-| Selettore ruolo simulato | C | da fare |  |
+| Selettore ruolo simulato | C | ok | capocantiere: provato a 768 e 1280 px |
 | Selettore ruolo simulato | O | da fare |  |
 | Banner demo e «Percorso demo» | T | ok | titolare: provato a 375 e 1280 px |
-| Banner demo e «Percorso demo» | C | da fare |  |
+| Banner demo e «Percorso demo» | C | ok | capocantiere: provato a 768 e 1280 px |
 | Banner demo e «Percorso demo» | O | da fare |  |
 | Indicatore invii in attesa | T | ok | titolare: provato a 375 e 1280 px |
-| Indicatore invii in attesa | C | da fare |  |
+| Indicatore invii in attesa | C | ok | capocantiere: provato a 768 e 1280 px |
 | Indicatore invii in attesa | O | da fare |  |
 | Pagina non trovata (404) | T | ok | titolare: provato a 375 e 1280 px |
-| Pagina non trovata (404) | C | da fare |  |
+| Pagina non trovata (404) | C | ok | capocantiere: provato a 768 e 1280 px |
 | Pagina non trovata (404) | O | da fare |  |
 | Errore di pagina (error.tsx) | T | ok | titolare: provato a 375 e 1280 px |
-| Errore di pagina (error.tsx) | C | da fare |  |
+| Errore di pagina (error.tsx) | C | ok | capocantiere: provato a 768 e 1280 px |
 | Errore di pagina (error.tsx) | O | da fare |  |
 | Login / password dimenticata / aggiorna password (solo modalità reale) | — | da fare |  |
 | API /api/v1/* e /api/assistant (solo modalità reale) | — | da fare |  |
@@ -100,13 +106,13 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Assistente digitale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Assistente digitale | C | da fare |  |
+| link · Assistente digitale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Nuovo cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · apri dettaglio (righe elenco) | O | da fare |  |
 | link · Cantieri , elenco completo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Attività , elenco completo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -122,24 +128,24 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | link · Rifacimento impianto idraulico bagni Scadenza a rischio · #% | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Tinteggiatura vano scala Inizio · Condominio Via Roma | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Scadenze documenti → | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ristrutturazione Villa Rossi | C | da fare |  |
-| bottone · Capannone Industriale | C | da fare |  |
-| bottone · Appartamento Bianchi | C | da fare |  |
-| link · Compila rapportino | C | da fare |  |
-| link · Verifica lavori Nessuno da verificare | C | da fare |  |
-| link · Richiedi materiali Al titolare, con la data in cui servono | C | da fare |  |
-| bottone · Registra consumo Materiale preso dal magazzino | C | da fare |  |
-| bottone · Segnala un problema Blocchi, danni, sicurezza | C | da fare |  |
-| link · Segnalazioni , elenco completo | C | da fare |  |
-| link · Coordinamento subappalto impianto elettrico Scadenza #/#/# · | C | da fare |  |
-| link · Infiltrazione dal solaio bagno piano primo Aperta # giorni f | C | da fare |  |
-| link · Attività , elenco completo del cantiere | C | da fare |  |
-| link · Muratura nuove partizioni interne Doveva finire il #/#/# · # | C | da fare |  |
-| bottone · Aggiorna avanzamento: Muratura nuove partizioni interne | C | da fare |  |
-| link · Rifacimento impianto idraulico bagni Scadenza #/#/# · #% · D | C | da fare |  |
-| bottone · Aggiorna avanzamento: Rifacimento impianto idraulico bagni | C | da fare |  |
-| link · Intonaci interni piano primo Inizio previsto #/#/# · Giusepp | C | da fare |  |
-| link · Richieste , elenco completo del cantiere | C | da fare |  |
+| bottone · Ristrutturazione Villa Rossi | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Capannone Industriale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Appartamento Bianchi | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Compila rapportino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Verifica lavori Nessuno da verificare | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Richiedi materiali Al titolare, con la data in cui servono | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Registra consumo Materiale preso dal magazzino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Segnala un problema Blocchi, danni, sicurezza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Segnalazioni , elenco completo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Coordinamento subappalto impianto elettrico Scadenza #/#/# · | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Infiltrazione dal solaio bagno piano primo Aperta # giorni f | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Attività , elenco completo del cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Muratura nuove partizioni interne Doveva finire il #/#/# · # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Aggiorna avanzamento: Muratura nuove partizioni interne | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Rifacimento impianto idraulico bagni Scadenza #/#/# · #% · D | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Aggiorna avanzamento: Rifacimento impianto idraulico bagni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Intonaci interni piano primo Inizio previsto #/#/# · Giusepp | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Richieste , elenco completo del cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Registra lavoro Su: Muratura nuove partizioni interne | O | da fare |  |
 | bottone · Aggiungi foto | O | da fare |  |
 | bottone · Segnala un problema | O | da fare |  |
@@ -151,38 +157,38 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Nuovo cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca per nome, codice, cliente, indirizzo… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca per nome, codice, cliente, indirizzo… | C | da fare |  |
+| campo · Cerca per nome, codice, cliente, indirizzo… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca per nome, codice, cliente, indirizzo… | O | da fare |  |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | O | da fare |  |
 | campo · Capocantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Città | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Città | C | da fare |  |
+| campo · Città | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Cantiere | C | da fare |  |
+| bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | O | da fare |  |
 | bottone · Città | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Città | C | da fare |  |
+| bottone · Città | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Città | O | da fare |  |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Stato | C | da fare |  |
+| bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Stato | O | da fare |  |
 | bottone · Avanzamento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Avanzamento | C | da fare |  |
+| bottone · Avanzamento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Avanzamento | O | da fare |  |
 | bottone · Capocantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Capocantiere | C | da fare |  |
+| bottone · Capocantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Capocantiere | O | da fare |  |
 | bottone · Inizio | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Inizio | C | da fare |  |
+| bottone · Inizio | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Inizio | O | da fare |  |
 | bottone · Fine prevista | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Fine prevista | C | da fare |  |
+| bottone · Fine prevista | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Fine prevista | O | da fare |  |
 | bottone · Budget | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Correzione: Barre di avanzamento/budget senza nome accessibile (a0b4d77) | T | corretto | verificato nel browser dopo la correzione |
@@ -192,7 +198,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Cantieri | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Nome cantiere * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -218,83 +224,84 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Cantieri | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Cantieri | C | da fare |  |
+| link · Cantieri | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Cantieri | O | da fare |  |
 | link · Nuovo rapportino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Nuovo rapportino | C | da fare |  |
+| link · Nuovo rapportino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Altre azioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Altre azioni | C | da fare |  |
+| bottone · Altre azioni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Altre azioni | O | da fare |  |
 | scheda · Panoramica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Panoramica | C | da fare |  |
+| scheda · Panoramica | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Panoramica | O | da fare |  |
 | scheda · Attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Attività | C | da fare |  |
+| scheda · Attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Attività | O | da fare |  |
 | scheda · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Rapportini | C | da fare |  |
+| scheda · Rapportini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Materiali | C | da fare |  |
+| scheda · Materiali | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Materiali | O | da fare |  |
 | scheda · Personale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Personale | C | da fare |  |
+| scheda · Personale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Fotografie | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Fotografie | C | da fare |  |
+| scheda · Fotografie | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Fotografie | O | da fare |  |
 | scheda · Documenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Documenti | C | da fare |  |
+| scheda · Documenti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Costi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Tutte (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Tutte (#) | C | da fare |  |
+| link · Tutte (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Tutte (#) | O | da fare |  |
 | bottone · Tutti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Tutti | C | da fare |  |
+| bottone · Tutti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Tutti | O | da fare |  |
 | bottone · Documenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Documenti | C | da fare |  |
+| bottone · Documenti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Documenti | O | da fare |  |
 | bottone · Richieste | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Richieste | C | da fare |  |
+| bottone · Richieste | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Richieste | O | da fare |  |
 | bottone · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Rapportini | C | da fare |  |
+| bottone · Rapportini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Rapportini | O | da fare |  |
 | bottone · Materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Materiali | O | da fare |  |
 | bottone · Segnalazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segnalazioni | C | da fare |  |
+| bottone · Segnalazioni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Segnalazioni | O | da fare |  |
 | bottone · Attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Attività | C | da fare |  |
+| bottone · Attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Attività | O | da fare |  |
 | bottone · Spese | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Cantiere | C | da fare |  |
+| bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | O | da fare |  |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · apri dettaglio (righe elenco) | O | da fare |  |
 | bottone · Mostra altri (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Mostra altri (#) | C | da fare |  |
+| bottone · Mostra altri (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Mostra altri (#) | O | da fare |  |
 | link · Dettaglio costi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Segnala | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segnala | C | da fare |  |
+| bottone · Segnala | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Segnala | O | da fare |  |
 | bottone · Segna come risolta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segna come risolta | C | da fare |  |
+| bottone · Segna come risolta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Correzione: Chiudere l'anteprima di una foto mandava la pagina in errore (9b39747) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: «Registra consumo»: avviso NaN all'apertura (c00be98) | T | corretto | verificato nel browser dopo la correzione |
+| Correzione: scheda fuori dal perimetro con titolo «Fuori dai tuoi cantieri» (cea12f2) | C | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /cantieri/:site/modifica
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Nome cantiere * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -319,184 +326,184 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Nuova attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova attività | C | da fare |  |
+| bottone · Nuova attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca attività… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca attività… | C | da fare |  |
+| campo · Cerca attività… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca attività… | O | da fare |  |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cantiere | C | da fare |  |
+| campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | O | da fare |  |
 | campo · Responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Responsabile | C | da fare |  |
+| campo · Responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Responsabile | O | da fare |  |
 | campo · Priorità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Priorità | C | da fare |  |
+| campo · Priorità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Priorità | O | da fare |  |
 | bottone · Solo in ritardo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Solo in ritardo | C | da fare |  |
+| bottone · Solo in ritardo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Solo in ritardo | O | da fare |  |
 | bottone · Elenco | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Elenco | C | da fare |  |
+| bottone · Elenco | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Elenco | O | da fare |  |
 | bottone · Colonne | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Colonne | C | da fare |  |
+| bottone · Colonne | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Colonne | O | da fare |  |
 | bottone · Attività | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Attività | C | da fare |  |
+| bottone · Attività | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Attività | O | da fare |  |
 | bottone · Responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Responsabile | C | da fare |  |
+| bottone · Responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Responsabile | O | da fare |  |
 | bottone · Priorità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Priorità | C | da fare |  |
+| bottone · Priorità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Priorità | O | da fare |  |
 | bottone · Scadenza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Scadenza | C | da fare |  |
+| bottone · Scadenza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Scadenza | O | da fare |  |
 | bottone · Ore lavorate / previste | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ore lavorate / previste | C | da fare |  |
+| bottone · Ore lavorate / previste | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Ore lavorate / previste | O | da fare |  |
 | bottone · Avanzamento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Avanzamento | C | da fare |  |
+| bottone · Avanzamento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Avanzamento | O | da fare |  |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · apri dettaglio (righe elenco) | O | da fare |  |
 | bottone · Aggiorna avanzamento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Aggiorna avanzamento | C | da fare |  |
+| bottone · Aggiorna avanzamento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Aggiorna avanzamento | O | da fare |  |
 | bottone · Modifica Demolizione tramezzi piano terra | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Demolizione tramezzi piano terra | C | da fare |  |
+| bottone · Modifica Demolizione tramezzi piano terra | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Scavi di fondazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Scavi di fondazione | C | da fare |  |
+| bottone · Modifica Scavi di fondazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Rifacimento copertura | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica Getto platea di fondazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Getto platea di fondazione | C | da fare |  |
+| bottone · Modifica Getto platea di fondazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Posa pavimenti in gres | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Posa pavimenti in gres | C | da fare |  |
+| bottone · Modifica Posa pavimenti in gres | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Tinteggiatura finale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Tinteggiatura finale | C | da fare |  |
+| bottone · Modifica Tinteggiatura finale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Isolamento a cappotto facciata nord | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica Muratura nuove partizioni interne | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Muratura nuove partizioni interne | C | da fare |  |
+| bottone · Modifica Muratura nuove partizioni interne | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Rifacimento impianto idraulico bagni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Rifacimento impianto idraulico bagni | C | da fare |  |
+| bottone · Modifica Rifacimento impianto idraulico bagni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Coordinamento subappalto impianto elettrico | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Coordinamento subappalto impianto elettrico | C | da fare |  |
+| bottone · Modifica Coordinamento subappalto impianto elettrico | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica Ripristino frontalini balconi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica Predisposizione impianto elettrico area uffici | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Predisposizione impianto elettrico area uffici | C | da fare |  |
+| bottone · Modifica Predisposizione impianto elettrico area uffici | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Pagina precedente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Pagina successiva | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Modifica Intonaci interni piano primo | C | da fare |  |
-| bottone · Modifica Montaggio strutture prefabbricate | C | da fare |  |
+| bottone · Modifica Intonaci interni piano primo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Modifica Montaggio strutture prefabbricate | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /rapportini
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Nuovo rapportino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Nuovo rapportino | C | da fare |  |
+| link · Nuovo rapportino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Da valutare # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Le mie bozze # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Le mie bozze # | C | da fare |  |
+| bottone · Le mie bozze # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Respinti # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Respinti # | C | da fare |  |
+| bottone · Respinti # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca numero, cantiere o lavorazione… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca numero, cantiere o lavorazione… | C | da fare |  |
+| campo · Cerca numero, cantiere o lavorazione… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cantiere | C | da fare |  |
+| campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Autore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Periodo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Periodo | C | da fare |  |
+| campo · Periodo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Cantiere | C | da fare |  |
+| bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Data | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Data | C | da fare |  |
+| bottone · Data | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Autore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Autore | C | da fare |  |
+| bottone · Autore | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Persone | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Persone | C | da fare |  |
+| bottone · Persone | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Ore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ore | C | da fare |  |
+| bottone · Ore | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Materiali | C | da fare |  |
+| bottone · Materiali | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Foto | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Foto | C | da fare |  |
+| bottone · Foto | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Stato | C | da fare |  |
+| bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /rapportini/nuovo
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Rapportini | C | da fare |  |
+| link · Rapportini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · CNT-# · Ristrutturazione Villa Rossi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · CNT-# · Ristrutturazione Villa Rossi | C | da fare |  |
+| campo · CNT-# · Ristrutturazione Villa Rossi | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Data * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Data * | C | da fare |  |
+| campo · Data * | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Temperatura (°C) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Temperatura (°C) | C | da fare |  |
+| campo · Temperatura (°C) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Sereno | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Sereno | C | da fare |  |
+| bottone · Sereno | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuvoloso | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuvoloso | C | da fare |  |
+| bottone · Nuvoloso | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Pioggia | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Pioggia | C | da fare |  |
+| bottone · Pioggia | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Neve | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Neve | C | da fare |  |
+| bottone · Neve | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Vento forte | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Vento forte | C | da fare |  |
+| bottone · Vento forte | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nebbia | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nebbia | C | da fare |  |
+| bottone · Nebbia | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Aggiungi persona | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Aggiungi persona | C | da fare |  |
+| bottone · Aggiungi persona | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Aggiungi squadra del cantiere (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Aggiungi squadra del cantiere (#) | C | da fare |  |
+| bottone · Aggiungi squadra del cantiere (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Descrizione lavorazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Descrizione lavorazione | C | da fare |  |
+| campo · Descrizione lavorazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Rimuovi lavorazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Rimuovi lavorazione | C | da fare |  |
+| bottone · Rimuovi lavorazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Attività collegata | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Attività collegata | C | da fare |  |
+| campo · Attività collegata | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Quantità eseguita | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Quantità eseguita | C | da fare |  |
+| campo · Quantità eseguita | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Unità di misura | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Unità di misura | C | da fare |  |
+| campo · Unità di misura | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Aggiungi lavorazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Aggiungi lavorazione | C | da fare |  |
+| bottone · Aggiungi lavorazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Aggiungi materiale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Aggiungi materiale | C | da fare |  |
+| bottone · Aggiungi materiale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Problemi riscontrati | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Problemi riscontrati | C | da fare |  |
+| campo · Problemi riscontrati | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Ritardi e cause | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Ritardi e cause | C | da fare |  |
+| campo · Ritardi e cause | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Scatta foto | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Scatta foto | C | da fare |  |
+| bottone · Scatta foto | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Dalla galleria | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Dalla galleria | C | da fare |  |
+| bottone · Dalla galleria | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Note | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Note | C | da fare |  |
+| campo · Note | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Annulla | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Annulla | C | da fare |  |
+| bottone · Annulla | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Salva bozza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Salva bozza | C | da fare |  |
+| bottone · Salva bozza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Invia rapportino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Invia rapportino | C | da fare |  |
+| bottone · Invia rapportino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Correzione: Doppio clic su «Salva bozza»/«Invia» creava due rapportini (b27c966) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: «1 persone», «1 ore» nel personale presente (8fdef37) | T | corretto | verificato nel browser dopo la correzione |
 
@@ -505,18 +512,19 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Rapportini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | Correzione: Chiudere l'anteprima di una foto mandava la pagina in errore (9b39747) | T | corretto | verificato nel browser dopo la correzione |
+| Correzione: scheda fuori dal perimetro con titolo «Fuori dai tuoi cantieri» (cea12f2) | C | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /rapportini/:report/modifica
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → bloccata (messaggio di blocco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | Correzione: Rapportino inviato mostrato come «sezione non disponibile» (c7bee5c) | T | corretto | verificato nel browser dopo la correzione |
 
@@ -525,20 +533,20 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cantiere | C | da fare |  |
+| campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Operaio | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Operaio | C | da fare |  |
+| campo · Operaio | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Data del lavoro | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Data del lavoro | C | da fare |  |
+| campo · Data del lavoro | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Da verificare # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Da verificare # | C | da fare |  |
+| scheda · Da verificare # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Confermati # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Confermati # | C | da fare |  |
+| scheda · Confermati # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Da correggere # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Da correggere # | C | da fare |  |
+| scheda · Da correggere # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Registra lavoro | O | da fare |  |
 
 ### Pagina /lavoro
@@ -546,13 +554,13 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Torna alla home | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Coordinamento subappalto impianto elettrico Bloccata #% · en | C | da fare |  |
-| bottone · Esci | C | da fare |  |
+| bottone · Coordinamento subappalto impianto elettrico Bloccata #% · en | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Esci | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Esci | O | da fare |  |
-| bottone · Avanti | C | da fare |  |
+| bottone · Avanti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Avanti | O | da fare |  |
 | bottone · Muratura nuove partizioni interne In corso #% · entro il #/# | O | da fare |  |
 | bottone · Intonaci interni piano primo Da iniziare #% · entro il #/#/# | O | da fare |  |
@@ -562,92 +570,92 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Segnala un problema | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segnala un problema | C | da fare |  |
+| bottone · Segnala un problema | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Segnala un problema | O | da fare |  |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | O | da fare |  |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cantiere | C | da fare |  |
+| campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Autore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Autore | C | da fare |  |
+| campo · Autore | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Autore | O | da fare |  |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · apri dettaglio (righe elenco) | O | da fare |  |
 | bottone · Segna come risolta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segna come risolta | C | da fare |  |
+| bottone · Segna come risolta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /richieste
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Nuova richiesta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Nuova richiesta | C | da fare |  |
+| link · Nuova richiesta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · In attesa di approvazione # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · In attesa di approvazione # | C | da fare |  |
+| bottone · In attesa di approvazione # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Da consegnare # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Da consegnare # | C | da fare |  |
+| bottone · Da consegnare # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca numero, cantiere o prodotto… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca numero, cantiere o prodotto… | C | da fare |  |
+| campo · Cerca numero, cantiere o prodotto… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cantiere | C | da fare |  |
+| campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Priorità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Priorità | C | da fare |  |
+| campo · Priorità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Cantiere | C | da fare |  |
+| bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Data | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Data | C | da fare |  |
+| bottone · Data | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Richiedente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Richiedente | C | da fare |  |
+| bottone · Richiedente | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Serve entro | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Serve entro | C | da fare |  |
+| bottone · Serve entro | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Priorità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Priorità | C | da fare |  |
+| bottone · Priorità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Consegnato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Consegnato | C | da fare |  |
+| bottone · Consegnato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Stato | C | da fare |  |
+| bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /richieste/nuova
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Richieste materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Richieste materiali | C | da fare |  |
+| link · Richieste materiali | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · CNT-# · Ristrutturazione Villa Rossi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · CNT-# · Ristrutturazione Villa Rossi | C | da fare |  |
+| campo · CNT-# · Ristrutturazione Villa Rossi | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Serve entro il * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Serve entro il * | C | da fare |  |
+| campo · Serve entro il * | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Media | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Media | C | da fare |  |
+| campo · Media | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca prodotto… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca prodotto… | C | da fare |  |
+| campo · Cerca prodotto… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Rimuovi prodotto | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Rimuovi prodotto | C | da fare |  |
+| bottone · Rimuovi prodotto | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Quantità | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Quantità | C | da fare |  |
+| campo · Quantità | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Nota | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Nota | C | da fare |  |
+| campo · Nota | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Aggiungi prodotto | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Aggiungi prodotto | C | da fare |  |
+| bottone · Aggiungi prodotto | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Note | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Note | C | da fare |  |
+| campo · Note | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Annulla | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Annulla | C | da fare |  |
+| bottone · Annulla | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Invia richiesta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Invia richiesta | C | da fare |  |
+| bottone · Invia richiesta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Correzione: Doppio clic su invio creava due richieste (3aa4ac7) | T | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /richieste/:request
@@ -655,17 +663,18 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Richieste materiali | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
+| Correzione: scheda fuori dal perimetro con titolo «Fuori dai tuoi cantieri» (cea12f2) | C | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /richieste/:request/modifica
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → bloccata (messaggio di blocco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | Correzione: Doppio clic su invio creava due richieste (3aa4ac7) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Richiesta non modificabile mostrata come «sezione non disponibile» (c7bee5c) | T | corretto | verificato nel browser dopo la correzione |
@@ -675,44 +684,44 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Registra operazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Furgoni e squadre | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Furgoni e squadre | C | da fare |  |
+| link · Furgoni e squadre | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Altre azioni di magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | scheda · Panoramica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Panoramica | C | da fare |  |
+| scheda · Panoramica | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Giacenze | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Giacenze | C | da fare |  |
+| scheda · Giacenze | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | scheda · Movimenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| scheda · Movimenti | C | da fare |  |
+| scheda · Movimenti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Nome o codice, es. cemento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Nome o codice, es. cemento | C | da fare |  |
+| campo · Nome o codice, es. cemento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Articoli attivi # In # magazzini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Articoli attivi # In # magazzini | C | da fare |  |
+| link · Articoli attivi # In # magazzini | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Sotto scorta Attenzione: # Da riordinare | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Da consegnare # Richieste approvate, materiale ancora in mag | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Movimenti (# giorni) # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Movimenti (# giorni) # | C | da fare |  |
+| link · Movimenti (# giorni) # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Tutti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Prepara ordine: Calce idraulica naturale NHL #,# – sacco # k | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Prepara ordine: Guanti antitaglio (paio) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Prepara ordine: Idropittura traspirante bianca | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Prepara ordine: Rete elettrosaldata Ø# #×# – pannello #×# m | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Tutti i movimenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Tutti i movimenti | C | da fare |  |
+| link · Tutti i movimenti | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Magazzino Centrale(principale) # articoli presenti · ultimo  | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Deposito Bergamo # articoli presenti · ultimo movimento #/#/ | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Furgone FUR-# # articoli presenti | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Tutte | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Tutte | C | da fare |  |
-| bottone · Registra consumo | C | da fare |  |
-| bottone · Operazione | C | da fare |  |
-| link · Richiedi materiale | C | da fare |  |
-| link · Da consegnare # Richiesta approvata, materiale ancora in mag | C | da fare |  |
+| link · Tutte | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Registra consumo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Operazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Richiedi materiale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Da consegnare # Richiesta approvata, materiale ancora in mag | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Correzione: Riga indicatori con <dl> non valido (2935661) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Pulsante «Altro»: nome accessibile senza il testo visibile (7a567e3) | T | corretto | verificato nel browser dopo la correzione |
 
@@ -721,36 +730,36 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Magazzino | C | da fare |  |
+| link · Magazzino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Registra operazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Altre azioni sull'articolo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Esporta CSV | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Esporta CSV | C | da fare |  |
+| bottone · Esporta CSV | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Data | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Registra consumo | C | da fare |  |
-| link · Richiedi materiale | C | da fare |  |
+| bottone · Registra consumo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| link · Richiedi materiale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /magazzino/furgoni
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Magazzino | C | da fare |  |
+| link · Magazzino | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Affida e consuma | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuovo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca | C | da fare |  |
+| campo · Cerca | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca | O | da fare |  |
 | campo · Filtra per responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Filtra per responsabile | C | da fare |  |
+| campo · Filtra per responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Filtra per responsabile | O | da fare |  |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | O | da fare |  |
@@ -761,18 +770,20 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → non trovata | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → non trovata | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → non trovata | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → non trovata | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | Correzione: Pulsanti dell'intestazione fuori schermo (768–1024) e titolo schiacciato (97e444a) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Conta: «1 articoli contati», «1 differenze rettificate», avviso sul motivo (00f190c) | T | corretto | verificato nel browser dopo la correzione |
 | Correzione: Titolo «magazzino non trovato» in minuscolo (3acb579) | T | corretto | verificato nel browser dopo la correzione |
+| Correzione: furgone del suo cantiere vuoto in demo, senza Consumo e Rientro (e65169b) | C | corretto | verificato nel browser dopo la correzione |
+| Storico senza l'affidamento dal centrale | C | da decidere | D7 |
 
 ### Pagina /magazzino/inventario-iniziale
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Magazzino Centrale (MC) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -790,7 +801,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Nuovo ordine | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Impegni aperti #,# € Merce ancora da ricevere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -814,7 +825,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Acquisti e ordini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Seleziona il fornitore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -836,7 +847,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Acquisti e ordini | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -848,7 +859,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → bloccata (messaggio di blocco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | Correzione: Ordine non modificabile mostrato come «sezione non disponibile» (c7bee5c) | T | corretto | verificato nel browser dopo la correzione |
 
@@ -857,7 +868,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Nuovo fornitore | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca ragione sociale, referente, città… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -877,7 +888,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Fornitori | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -898,7 +909,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Nuovo DDT | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -916,7 +927,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · DDT | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Ragione sociale * | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -951,94 +962,95 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Nuovo dipendente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca nome, mansione, competenza… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca nome, mansione, competenza… | C | da fare |  |
+| campo · Cerca nome, mansione, competenza… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Mansione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Mansione | C | da fare |  |
+| campo · Mansione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cantiere | C | da fare |  |
+| campo · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Dipendente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Dipendente | C | da fare |  |
+| bottone · Dipendente | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere attuale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Cantiere attuale | C | da fare |  |
+| bottone · Cantiere attuale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Ore ultimi # giorni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ore ultimi # giorni | C | da fare |  |
+| bottone · Ore ultimi # giorni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Costo orario (stima) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Stato | C | da fare |  |
+| bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /personale/:employee
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Personale | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Personale | C | da fare |  |
+| link · Personale | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Assegna / trasferisci | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · +# # # # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · +# # # # | C | da fare |  |
+| link · +# # # # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · l.moretti@demo.edilcontrol.example | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · l.moretti@demo.edilcontrol.example | C | da fare |  |
+| link · l.moretti@demo.edilcontrol.example | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| Correzione: scheda fuori dal perimetro con titolo «Fuori dai tuoi cantieri» (cea12f2) | C | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /attrezzature
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Registro assegnazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Registro assegnazioni | C | da fare |  |
+| link · Registro assegnazioni | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuovo mezzo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Manutenzioni scadute # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Manutenzioni scadute # | C | da fare |  |
+| bottone · Manutenzioni scadute # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · In scadenza entro # giorni # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · In scadenza entro # giorni # | C | da fare |  |
+| bottone · In scadenza entro # giorni # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Cerca codice o nome… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca codice o nome… | C | da fare |  |
+| campo · Cerca codice o nome… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Categoria | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Categoria | C | da fare |  |
+| campo · Categoria | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Ubicazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Ubicazione | C | da fare |  |
+| campo · Ubicazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Mostra | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Mostra | C | da fare |  |
+| campo · Mostra | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Mezzo / attrezzatura | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Mezzo / attrezzatura | C | da fare |  |
+| bottone · Mezzo / attrezzatura | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Stato | C | da fare |  |
+| bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Ubicazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ubicazione | C | da fare |  |
+| bottone · Ubicazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Responsabile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Responsabile | C | da fare |  |
+| bottone · Responsabile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Prossima manutenzione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Prossima manutenzione | C | da fare |  |
+| bottone · Prossima manutenzione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Costo giornaliero (stima) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuova assegnazione di Betoniera # l | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Betoniera # l | C | da fare |  |
+| bottone · Nuova assegnazione di Betoniera # l | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuova assegnazione di Compressore #.# l/min | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Compressore #.# l/min | C | da fare |  |
+| bottone · Nuova assegnazione di Compressore #.# l/min | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuova assegnazione di Furgone cassonato # q | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Furgone cassonato # q | C | da fare |  |
+| bottone · Nuova assegnazione di Furgone cassonato # q | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuova assegnazione di Gru a torre automontante | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Gru a torre automontante | C | da fare |  |
+| bottone · Nuova assegnazione di Gru a torre automontante | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuova assegnazione di Martello demolitore # kg | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Martello demolitore # kg | C | da fare |  |
+| bottone · Nuova assegnazione di Martello demolitore # kg | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuova assegnazione di Miniescavatore #,# t | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Miniescavatore #,# t | C | da fare |  |
+| bottone · Nuova assegnazione di Miniescavatore #,# t | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Nuova assegnazione di Ponteggio a telaio (circa # m²) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione di Ponteggio a telaio (circa # m²) | C | da fare |  |
+| bottone · Nuova assegnazione di Ponteggio a telaio (circa # m²) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Correzione: Pulsante «Assegna»: nome accessibile senza il testo visibile (7a567e3) | T | corretto | verificato nel browser dopo la correzione |
 
 ### Pagina /attrezzature/:equipment
@@ -1046,44 +1058,44 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Mezzi e attrezzature | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Mezzi e attrezzature | C | da fare |  |
+| link · Mezzi e attrezzature | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuova assegnazione | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Nuova assegnazione | C | da fare |  |
+| bottone · Nuova assegnazione | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Altre azioni sul mezzo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Registro | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Registro | C | da fare |  |
+| link · Registro | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /attrezzature/assegnazioni
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Mezzi e attrezzature | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Mezzi e attrezzature | C | da fare |  |
+| link · Mezzi e attrezzature | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Mezzo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Mezzo | C | da fare |  |
+| campo · Mezzo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Mezzo | O | da fare |  |
 | campo · Attrezzatura | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Attrezzatura | C | da fare |  |
+| campo · Attrezzatura | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Attrezzatura | O | da fare |  |
 | campo · Dipendente | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Dipendente | C | da fare |  |
+| campo · Dipendente | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Commessa | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Commessa | C | da fare |  |
+| campo · Commessa | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Commessa | O | da fare |  |
 | campo · Dal giorno | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Dal giorno | C | da fare |  |
+| campo · Dal giorno | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Dal giorno | O | da fare |  |
 | campo · Al giorno | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Al giorno | C | da fare |  |
+| campo · Al giorno | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Al giorno | O | da fare |  |
 
 ### Pagina /documenti
@@ -1091,40 +1103,40 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Carica documento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Documenti scaduti # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Documenti scaduti # | C | da fare |  |
+| bottone · Documenti scaduti # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · In scadenza entro # giorni # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · In scadenza entro # giorni # | C | da fare |  |
+| bottone · In scadenza entro # giorni # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Tutti i documenti # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Tutti i documenti # | C | da fare |  |
+| bottone · Tutti i documenti # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Documenti aziendali # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Ristrutturazione Villa Rossi # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ristrutturazione Villa Rossi # | C | da fare |  |
+| bottone · Ristrutturazione Villa Rossi # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Condominio Via Roma # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Capannone Industriale # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Capannone Industriale # | C | da fare |  |
+| bottone · Capannone Industriale # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Appartamento Bianchi # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Appartamento Bianchi # | C | da fare |  |
+| bottone · Appartamento Bianchi # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Palazzina Via Verdi # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cerca nome o file… | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Cerca nome o file… | C | da fare |  |
+| campo · Cerca nome o file… | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Categoria | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Categoria | C | da fare |  |
+| campo · Categoria | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Stato | C | da fare |  |
+| campo · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Scadenza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Scadenza | C | da fare |  |
+| campo · Scadenza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Documento | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Documento | C | da fare |  |
+| bottone · Documento | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Cantiere | C | da fare |  |
+| bottone · Cantiere | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Scadenza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Scadenza | C | da fare |  |
+| bottone · Scadenza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Stato | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Stato | C | da fare |  |
+| bottone · Stato | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · menu azioni di riga | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 
 ### Pagina /scadenze
@@ -1132,36 +1144,36 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | campo · Tipo di scadenza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Tipo di scadenza | C | da fare |  |
+| campo · Tipo di scadenza | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Periodo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Periodo | C | da fare |  |
+| campo · Periodo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Isolamento a cappotto facciata nord Attività · Avanzamento # | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Muratura nuove partizioni interne Attività · Avanzamento #%  | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Muratura nuove partizioni interne Attività · Avanzamento #%  | C | da fare |  |
+| link · Muratura nuove partizioni interne Attività · Avanzamento #%  | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Rifacimento impianto idraulico bagni Attività · Avanzamento  | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Rifacimento impianto idraulico bagni Attività · Avanzamento  | C | da fare |  |
+| link · Rifacimento impianto idraulico bagni Attività · Avanzamento  | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Coordinamento subappalto impianto elettrico Attività · Avanz | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Coordinamento subappalto impianto elettrico Attività · Avanz | C | da fare |  |
+| link · Coordinamento subappalto impianto elettrico Attività · Avanz | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Ripristino frontalini balconi Attività · Avanzamento #% · Co | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Predisposizione impianto elettrico area uffici Attività · Av | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Predisposizione impianto elettrico area uffici Attività · Av | C | da fare |  |
+| link · Predisposizione impianto elettrico area uffici Attività · Av | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Tinteggiatura vano scala Attività · Avanzamento #% · Condomi | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Intonaci interni piano primo Attività · Avanzamento #% · Ris | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Intonaci interni piano primo Attività · Avanzamento #% · Ris | C | da fare |  |
+| link · Intonaci interni piano primo Attività · Avanzamento #% · Ris | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Montaggio strutture prefabbricate Attività · Avanzamento #%  | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Montaggio strutture prefabbricate Attività · Avanzamento #%  | C | da fare |  |
+| link · Montaggio strutture prefabbricate Attività · Avanzamento #%  | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 
 ### Pagina /report
 
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | campo · Periodo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | campo · Cantiere | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1172,7 +1184,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Esporta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuova spesa | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1204,32 +1216,32 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Cosa devo gestire oggi? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Quali attività sono in ritardo? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quali attività sono in ritardo? | C | da fare |  |
+| bottone · Quali attività sono in ritardo? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali sono le prossime scadenze? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quali sono le prossime scadenze? | C | da fare |  |
+| bottone · Quali sono le prossime scadenze? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali cantieri richiedono attenzione? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quali cantieri richiedono attenzione? | C | da fare |  |
+| bottone · Quali cantieri richiedono attenzione? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quanti cantieri sono attivi? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quanti cantieri sono attivi? | C | da fare |  |
+| bottone · Quanti cantieri sono attivi? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali richieste di materiale sono in attesa? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quali richieste di materiale sono in attesa? | C | da fare |  |
+| bottone · Quali richieste di materiale sono in attesa? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali prodotti sono sotto la scorta minima? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Qual è la situazione del magazzino? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Qual è la situazione del magazzino? | C | da fare |  |
+| bottone · Qual è la situazione del magazzino? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali rapportini devono essere verificati? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quali rapportini devono essere verificati? | C | da fare |  |
+| bottone · Quali rapportini devono essere verificati? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali lavori degli operai sono ancora da verificare? | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Quali lavori degli operai sono ancora da verificare? | C | da fare |  |
+| bottone · Quali lavori degli operai sono ancora da verificare? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · La tua domanda | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · La tua domanda | C | da fare |  |
+| campo · La tua domanda | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · La tua domanda | O | da fare |  |
 | bottone · Invia la domanda | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Invia la domanda | C | da fare |  |
-| bottone · Quali attività devo svolgere oggi? | C | da fare |  |
+| bottone · Invia la domanda | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
+| bottone · Quali attività devo svolgere oggi? | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Quali attività devo svolgere oggi? | O | da fare |  |
 | bottone · Quali mie attività sono in ritardo? | O | da fare |  |
 | bottone · Come sono i miei lavori registrati? | O | da fare |  |
@@ -1241,23 +1253,23 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Segna tutte come lette | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segna tutte come lette | C | da fare |  |
+| bottone · Segna tutte come lette | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Segna tutte come lette | O | da fare |  |
 | bottone · Tutte | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Tutte | C | da fare |  |
+| bottone · Tutte | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Tutte | O | da fare |  |
 | bottone · Da leggere (#) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Da leggere (#) | C | da fare |  |
+| bottone · Da leggere (#) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Tipo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| campo · Tipo | C | da fare |  |
+| campo · Tipo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | campo · Tipo | O | da fare |  |
 | bottone · Segna come letta | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Segna come letta | C | da fare |  |
+| bottone · Segna come letta | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Apri | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Apri | C | da fare |  |
+| bottone · Apri | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Da leggere | O | da fare |  |
 
 ### Pagina /profilo
@@ -1265,14 +1277,14 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Impostazioni e cambio profilo demo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| link · Impostazioni e cambio profilo demo | C | da fare |  |
+| link · Impostazioni e cambio profilo demo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · Impostazioni e cambio profilo demo | O | da fare |  |
-| link · +# # # # | C | da fare |  |
+| link · +# # # # | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · +# # # # | O | da fare |  |
-| link · apri dettaglio (righe elenco) | C | da fare |  |
+| link · apri dettaglio (righe elenco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | link · apri dettaglio (righe elenco) | O | da fare |  |
 
 ### Pagina /impostazioni
@@ -1280,22 +1292,22 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · In uso | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · In uso | C | da fare |  |
+| bottone · In uso | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · In uso | O | da fare |  |
 | bottone · Usa questo profilo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Usa questo profilo | C | da fare |  |
+| bottone · Usa questo profilo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Usa questo profilo | O | da fare |  |
 | link · Apri le impostazioni del magazzino | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · Apri l'integrazione ERP | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Modifica | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Scarica copia di backup (JSON) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Scarica copia di backup (JSON) | C | da fare |  |
+| bottone · Scarica copia di backup (JSON) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Scarica copia di backup (JSON) | O | da fare |  |
 | bottone · Ripristina dati demo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| bottone · Ripristina dati demo | C | da fare |  |
+| bottone · Ripristina dati demo | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | bottone · Ripristina dati demo | O | da fare |  |
 | bottone · Scarica esportazione di sicurezza | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 
@@ -1304,7 +1316,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | bottone · Collega account | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | link · apri dettaglio (righe elenco) | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1315,7 +1327,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Impostazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 | bottone · Nuovo | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
@@ -1343,7 +1355,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → bloccata (messaggio di blocco) | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → bloccata (messaggio di blocco) | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 | link · Impostazioni | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
 
@@ -1352,7 +1364,7 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Accesso da URL diretto → visibile | T | ok | titolare: ogni comando premuto (esplorazione automatica, anche sulle schede con dati e su ogni scheda del cantiere): nessun errore, Esc chiude, il fuoco torna |
-| Accesso da URL diretto → visibile | C | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
+| Accesso da URL diretto → visibile | C | ok | capocantiere: esplorazione automatica di ogni comando (41 pagine, schede del cantiere, dettagli con dati), perimetro da URL diretto su 106 schede, axe 1280 e 768 pulito |
 | Accesso da URL diretto → visibile | O | ok | giro automatico 53 rotte × 3 ruoli × 4 larghezze: blocco/visibilità coerenti con i permessi |
 
 ### Dialog e finestre di conferma
@@ -1364,27 +1376,27 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Registra consegna al cantiere | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Ordine al fornitore da richiesta | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Annullare la richiesta? | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Annullare la richiesta? | C | da fare |  |
+| Annullare la richiesta? | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Ricevimento merce (DDT fornitore, quantità, allegato) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Annullare l'ordine? / Conferma del fornitore / Segna come inviato | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Nuova / modifica attività | T | corretto | 268d45a doppio clic; d286516/118ee61 avvisi |
-| Nuova / modifica attività | C | da fare |  |
+| Nuova / modifica attività | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Eliminare l'attività? | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Eliminare l'attività? | C | da fare |  |
-| Aggiorna attività (avanzamento, ore) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Aggiorna attività (avanzamento, ore) | C | da fare |  |
-| Aggiorna attività (avanzamento, ore) | O | da fare |  |
+| Eliminare l'attività? | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
+| Aggiorna attività (avanzamento, ore) | T | corretto | c5f9b13: il doppio clic sommava due volte le ore |
+| Aggiorna attività (avanzamento, ore) | C | corretto | c5f9b13: il doppio clic sommava due volte le ore |
+| Aggiorna attività (avanzamento, ore) | O | corretto | c5f9b13: il doppio clic sommava due volte le ore |
 | Nuovo mezzo / modifica mezzo | T | corretto | f597309 doppio clic; 118ee61 avviso NaN |
 | Nuova assegnazione mezzo | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Nuova assegnazione mezzo | C | da fare |  |
+| Nuova assegnazione mezzo | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Annulla assegnazione | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Annulla assegnazione | C | da fare |  |
+| Annulla assegnazione | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Azione rapida mezzo (rientro / consegna) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Azione rapida mezzo (rientro / consegna) | C | da fare |  |
+| Azione rapida mezzo (rientro / consegna) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Segna segnalazione come risolta | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Segna segnalazione come risolta | C | da fare |  |
+| Segna segnalazione come risolta | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Aggiorna stato cantiere | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Aggiorna stato cantiere | C | da fare |  |
+| Aggiorna stato cantiere | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Nuova spesa | T | corretto | 9f23128 doppio clic; 118ee61 avviso NaN |
 | Allega DDT del fornitore | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | DDT: dati di consegna / emissione / annullamento | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
@@ -1405,54 +1417,54 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Nome (rinomina) generico | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Ripristinare i dati dimostrativi? | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Eliminare i dati senza scaricarli? (dati remoti) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Eliminare i dati senza scaricarli? (dati remoti) | C | da fare |  |
+| Eliminare i dati senza scaricarli? (dati remoti) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Eliminare i dati senza scaricarli? (dati remoti) | O | da fare |  |
 | Ci sono operazioni non ancora inviate (uscita) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Ci sono operazioni non ancora inviate (uscita) | C | da fare |  |
+| Ci sono operazioni non ancora inviate (uscita) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Ci sono operazioni non ancora inviate (uscita) | O | da fare |  |
 | Richiedi una correzione (lavoro operaio) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Richiedi una correzione (lavoro operaio) | C | da fare |  |
+| Richiedi una correzione (lavoro operaio) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Respingi rapportino | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Regolarizza reso (rapportino) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Inviare il rapportino? | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Inviare il rapportino? | C | da fare |  |
+| Inviare il rapportino? | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Eliminare la bozza? | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Eliminare la bozza? | C | da fare |  |
+| Eliminare la bozza? | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Registra operazione di magazzino (controlla, conferma, DDT) | T | corretto | 8695d21 Select; doppio clic ok |
-| Registra operazione di magazzino (controlla, conferma, DDT) | C | da fare |  |
+| Registra operazione di magazzino (controlla, conferma, DDT) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Movimento manuale (avvisi ordine/richiesta aperti) | T | corretto | 8695d21 Select; 118ee61 NaN |
 | Nuovo / modifica prodotto (categorie, ubicazioni) | T | corretto | 118ee61 avviso NaN |
 | Affida e consuma | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Affida e consuma | C | da fare |  |
+| Affida e consuma | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Conta furgone/squadra | T | corretto | 00f190c plurali e motivo; doppio clic ok (una sola conta) |
-| Conta furgone/squadra | C | da fare |  |
+| Conta furgone/squadra | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Cambia responsabile / chiudi magazzino temporaneo | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Nuovo magazzino temporaneo | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Rabbocca furgone/squadra | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Rabbocca furgone/squadra | C | da fare |  |
+| Rabbocca furgone/squadra | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Annullare questa operazione? (invii in attesa) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Annullare questa operazione? (invii in attesa) | C | da fare |  |
+| Annullare questa operazione? (invii in attesa) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Annullare questa operazione? (invii in attesa) | O | da fare |  |
 | Registra consumo di materiale | T | corretto | c00be98 avviso NaN; 8695d21 Select |
-| Registra consumo di materiale | C | da fare |  |
+| Registra consumo di materiale | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Segnala un problema (con foto) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Segnala un problema (con foto) | C | da fare |  |
+| Segnala un problema (con foto) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Segnala un problema (con foto) | O | da fare |  |
 | Aggiungi fotografie al cantiere | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Aggiungi fotografie al cantiere | C | da fare |  |
+| Aggiungi fotografie al cantiere | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Aggiungi fotografie al cantiere | O | da fare |  |
 | Chiudi residuo (richiesta/ordine) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
 | Visualizzatore foto (galleria) | T | corretto | 9b39747: chiudere l'anteprima mandava la pagina in errore; 720cac7 fuoco |
-| Visualizzatore foto (galleria) | C | da fare |  |
+| Visualizzatore foto (galleria) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Visualizzatore foto (galleria) | O | da fare |  |
 | Filtri su telefono (pannello) | T | corretto | 720cac7: il fuoco torna al pulsante Filtri |
-| Filtri su telefono (pannello) | C | da fare |  |
+| Filtri su telefono (pannello) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Filtri su telefono (pannello) | O | da fare |  |
 | Percorso demo (7 passi) | T | ok | titolare: aperto, Esc, Invio, doppio clic, errori di validazione in italiano |
-| Percorso demo (7 passi) | C | da fare |  |
+| Percorso demo (7 passi) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Percorso demo (7 passi) | O | da fare |  |
 | Ricerca globale (Ctrl K) | T | corretto | 10b6b7f fuoco alla chiusura |
-| Ricerca globale (Ctrl K) | C | da fare |  |
+| Ricerca globale (Ctrl K) | C | ok | capocantiere: aperto, Esc, doppio clic (attività, segnalazione, rapportino, richiesta, risolta, consumo, rientro) |
 | Ricerca globale (Ctrl K) | O | da fare |  |
 
 ### Pagine senza dati nel seed (stampe, lavori degli operai)
@@ -1460,16 +1472,16 @@ operaio → capocantiere provato). **Fase E — tablet e grafica, Fase F — rip
 | Elemento | Ruolo | Stato | Note |
 |---|---|---|---|
 | Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | T | corretto | b8deed2 percorso con link inesistenti; 3acb579 titolo «non trovato» |
-| Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | C | da fare |  |
+| Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | C | ok | provato creando i dati |
 | Stampa foglio di assegnazione (/attrezzature/assegnazioni/:id/stampa) | O | da fare |  |
 | Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | T | corretto | b8deed2 percorso con link inesistenti; 3acb579 titolo «non trovato» |
-| Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | C | da fare |  |
+| Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | C | ok | provato creando i dati |
 | Stampa foglio di affidamento (/magazzino/operazioni/:id/stampa) | O | da fare |  |
 | Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | T | corretto | 9b39747 anteprima foto in errore; 720cac7 fuoco |
-| Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | C | da fare |  |
+| Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | C | ok | provato creando i dati |
 | Scheda lavoro dell'operaio (/lavori-operai/:id): conferma, correzione, foto | O | da fare |  |
 | Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | T | ok | provato a 375 px nello stesso browser cambiando ruolo; doppio clic su ogni invio: un solo evento |
-| Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | C | ok | provato a 375 px nello stesso browser cambiando ruolo; doppio clic su ogni invio: un solo evento |
+| Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | C | ok | provato creando i dati |
 | Ciclo completo: operaio invia → capocantiere chiede correzione → operaio corregge → conferma → rapportino | O | ok | provato a 375 px nello stesso browser cambiando ruolo; doppio clic su ogni invio: un solo evento |
 
 ### Larghezza 375 px
@@ -2136,28 +2148,37 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | 3 | dati | Personale → Nuovo dipendente | Doppio clic su «Crea dipendente»: due dipendenti uguali | corretto | ada9030 |
 | 4 | dati | Costi → Nuova spesa | Doppio clic su «Registra spesa»: due spese uguali (costi raddoppiati) | corretto | 9f23128 |
 | 5 | dati | Attività → Nuova attività | Doppio clic su «Crea attività»: due attività uguali | corretto | 268d45a |
-| 6 | blocco flusso | Percorso in alto (breadcrumb) | Tappe intermedie collegate a pagine inesistenti (Dettaglio, Operazioni) o negate all'operaio; etichette grezze (assegnazioni, furgoni, erp) | corretto | b8deed2 |
-| 7 | errore visibile | Nuovo cantiere | Doppio clic su «Crea cantiere»: cantiere creato ma messaggio d'errore «codice già usato» | corretto | f7586e8 |
-| 8 | errore visibile | Nuovo rapportino | Doppio clic su «Invia rapportino»: inviato ma messaggio d'errore «già inviato» | corretto | b27c966 |
-| 9 | errore visibile | Fornitori → Nuovo fornitore | Doppio clic: fornitore creato ma messaggio «esiste già» | corretto | 9b49eda |
-| 10 | errore visibile | Mezzi → Nuovo mezzo | Doppio clic: mezzo creato ma messaggio «codice già utilizzato» | corretto | f597309 |
-| 11 | errore visibile | Modifica ordine / rapportino / richiesta | Documento non più modificabile mostrato come «Sezione non disponibile per questo ruolo», anche al titolare | corretto | c7bee5c |
-| 12 | errore visibile | Form con menu a tendina (9 campi) | Avviso React «uncontrolled → controlled» nei Select con valore iniziale vuoto | corretto | d286516 |
-| 13 | errore visibile | Dialog con importi/ore/costi (8 campi) | Avviso React per NaN come valore iniziale dei campi numerici | corretto | 118ee61 |
-| 14 | errore visibile | Accessibilità: 22 menu a tendina | Etichetta del campo non collegata al menu (lettori di schermo, clic sull'etichetta) | corretto | cf6cb13 |
-| 15 | errore visibile | Accessibilità: campi di ricerca articolo (Combobox) | Campo senza nome accessibile | corretto | 6ee24ca |
-| 16 | errore visibile | Accessibilità: Cantieri, Costi | Barre di avanzamento/budget senza nome accessibile | corretto | a0b4d77 |
-| 17 | errore visibile | Accessibilità: menu utente, «Altro», «Assegna», logo, notifiche | Il nome letto dai lettori di schermo non contiene il testo visibile (WCAG 2.5.3) | corretto | 7a567e3 |
-| 18 | errore visibile | Accessibilità: riga indicatori (Magazzino, Acquisti, …) | <dl> non valido: link che contiene <dt>/<dd> | corretto | 2935661 |
-| 19 | errore visibile | DDT › da completare | Link all'ordine riconoscibile solo dal colore | corretto | 6be9ab8 |
-| 20 | errore visibile | Scheda furgone/squadra (768–1280 px) | Pulsanti dell'intestazione fuori dallo schermo e titolo schiacciato in una colonna | corretto | 97e444a |
-| 21 | errore visibile | Quantità in sacchi (tutta l'app) | «1 sacchi» invece di «1 sacco» | corretto | da3321d |
-| 22 | errore visibile | Conta di fine giornata | «1 articoli contati», «1 differenze rettificate»; avviso React sul motivo | corretto | 00f190c |
-| 23 | errore visibile | Magazzino, operazioni, consumi, rapportino (7 Select) | Avviso React «uncontrolled → controlled» | corretto | 8695d21 |
-| 24 | errore visibile | Coda invii (Supabase): conta | Riepilogo «1 articoli» | corretto | 088c6c0 |
-| 25 | errore visibile | Rapportino, inventario iniziale | «1 persone», «1 ore», «1 articoli nuovi», «1 righe caricate» | corretto | 8fdef37 |
-| 26 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
-| 27 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
+| 6 | dati | Eliminare un'attività | Si poteva eliminare un'attività con lavori degli operai registrati (il server lo vieta): lavori orfani in demo | corretto | 57002fa |
+| 7 | dati | Aggiorna attività | Doppio clic su «Salva aggiornamento» sommava due volte le ore lavorate | corretto | c5f9b13 |
+| 8 | blocco flusso | Percorso in alto (breadcrumb) | Tappe intermedie collegate a pagine inesistenti (Dettaglio, Operazioni) o negate all'operaio; etichette grezze (assegnazioni, furgoni, erp) | corretto | b8deed2 |
+| 9 | blocco flusso | Anteprima foto (rapportino, cantiere, lavori) | Chiudere l'anteprima mandava la pagina nella schermata di errore | corretto | 9b39747 |
+| 10 | blocco flusso | Furgone di un cantiere del capocantiere (demo) | Risultava vuoto dopo un affidamento dal centrale: mancavano Consumo e Rientro | corretto | e65169b |
+| 11 | errore visibile | Nuovo cantiere | Doppio clic su «Crea cantiere»: cantiere creato ma messaggio d'errore «codice già usato» | corretto | f7586e8 |
+| 12 | errore visibile | Nuovo rapportino | Doppio clic su «Invia rapportino»: inviato ma messaggio d'errore «già inviato» | corretto | b27c966 |
+| 13 | errore visibile | Fornitori → Nuovo fornitore | Doppio clic: fornitore creato ma messaggio «esiste già» | corretto | 9b49eda |
+| 14 | errore visibile | Mezzi → Nuovo mezzo | Doppio clic: mezzo creato ma messaggio «codice già utilizzato» | corretto | f597309 |
+| 15 | errore visibile | Modifica ordine / rapportino / richiesta | Documento non più modificabile mostrato come «Sezione non disponibile per questo ruolo», anche al titolare | corretto | c7bee5c |
+| 16 | errore visibile | Form con menu a tendina (9 campi) | Avviso React «uncontrolled → controlled» nei Select con valore iniziale vuoto | corretto | d286516 |
+| 17 | errore visibile | Dialog con importi/ore/costi (8 campi) | Avviso React per NaN come valore iniziale dei campi numerici | corretto | 118ee61 |
+| 18 | errore visibile | Accessibilità: 22 menu a tendina | Etichetta del campo non collegata al menu (lettori di schermo, clic sull'etichetta) | corretto | cf6cb13 |
+| 19 | errore visibile | Accessibilità: campi di ricerca articolo (Combobox) | Campo senza nome accessibile | corretto | 6ee24ca |
+| 20 | errore visibile | Accessibilità: Cantieri, Costi | Barre di avanzamento/budget senza nome accessibile | corretto | a0b4d77 |
+| 21 | errore visibile | Accessibilità: menu utente, «Altro», «Assegna», logo, notifiche | Il nome letto dai lettori di schermo non contiene il testo visibile (WCAG 2.5.3) | corretto | 7a567e3 |
+| 22 | errore visibile | Accessibilità: riga indicatori (Magazzino, Acquisti, …) | <dl> non valido: link che contiene <dt>/<dd> | corretto | 2935661 |
+| 23 | errore visibile | DDT › da completare | Link all'ordine riconoscibile solo dal colore | corretto | 6be9ab8 |
+| 24 | errore visibile | Scheda furgone/squadra (768–1280 px) | Pulsanti dell'intestazione fuori dallo schermo e titolo schiacciato in una colonna | corretto | 97e444a |
+| 25 | errore visibile | Quantità in sacchi (tutta l'app) | «1 sacchi» invece di «1 sacco» | corretto | da3321d |
+| 26 | errore visibile | Conta di fine giornata | «1 articoli contati», «1 differenze rettificate»; avviso React sul motivo | corretto | 00f190c |
+| 27 | errore visibile | Magazzino, operazioni, consumi, rapportino (7 Select) | Avviso React «uncontrolled → controlled» | corretto | 8695d21 |
+| 28 | errore visibile | Coda invii (Supabase): conta | Riepilogo «1 articoli» | corretto | 088c6c0 |
+| 29 | errore visibile | Rapportino, inventario iniziale | «1 persone», «1 ore», «1 articoli nuovi», «1 righe caricate» | corretto | 8fdef37 |
+| 30 | errore visibile | Ricerca globale (Ctrl K) | Alla chiusura il fuoco finiva in cima alla pagina | corretto | 10b6b7f |
+| 31 | errore visibile | Menu su telefono | Alla chiusura il fuoco non tornava a «Apri menu» | corretto | d2afbd2 |
+| 32 | errore visibile | Filtri su telefono e galleria foto | Il fuoco non tornava al pulsante dopo la chiusura | corretto | 720cac7 |
+| 33 | errore visibile | Registra consumo | Avviso NaN in console all'apertura | corretto | c00be98 |
+| 34 | errore visibile | Schede di cantieri non propri (capocantiere, operaio) | Titolo «Sezione non disponibile per questo ruolo» anche se il ruolo vede la sezione | corretto | cea12f2 |
+| 35 | estetica | Dettaglio ordine › consegne | Link agli articoli ricevuti alti 16 px, area di tocco sotto 24 px | corretto | 375f890 |
+| 36 | estetica | Pagine «non trovato» (magazzino, operazione, assegnazione) | Titolo con l'iniziale minuscola («magazzino non trovato») | corretto | 3acb579 |
 
 ## Da decidere
 
@@ -2169,6 +2190,8 @@ Ordinati per gravità (perdita o corruzione di dati → sicurezza → flusso blo
 | D4 | «DDT» nel percorso vs «Documenti di trasporto» nel menu | Due nomi per la stessa sezione. | Scelta di glossario. | Uniformare (il glossario usa entrambi). |
 | D5 | Plurali nei messaggi del server | «ha 1 ordini aperti», «ci sono 1 articoli collegati», registro «1 articoli contati, 1 differenze», «1 articoli, 0 nuovi in anagrafica», «con 1 sotto-ubicazioni». | Gli stessi testi sono nelle funzioni SQL (migrazioni 0015, 0016, 0023, 0024, 0033) e nella demo per parità: correggerli richiede una migrazione che riscrive le funzioni intere. | Migrazione 0034 solo testi (non scritta: il rischio di riscrivere funzioni grandi supera il beneficio). Se approvata, la preparo con rollback e controprova. |
 | D6 | **Numeri con la virgola (priorità alta)** | Nel Chromium di prova con lingua it-IT, scrivere «12,5» in un campo `type="number"` (importo spesa) scarta la virgola: il valore diventa **125**, senza errore. Stesso tipo di campo in ~37 punti (quantità, importi, ore, costi). | Il comportamento dipende dal browser/dispositivo reale (Chrome, Safari iOS, Firefox trattano la virgola in modo diverso) e la correzione cambia tutti i campi numerici: è una scelta di interfaccia, non un errore isolato. | Provare a mano sui dispositivi veri (vedi «Non verificabile»). Se il problema si conferma: campi `type="text" inputMode="decimal"` con lettura che accetta virgola e punto (esiste già `parseDecimal` per l'import CSV). |
+| D7 | Storico del furgone per il capocantiere | Il capocantiere vede la giacenza del furgone del suo cantiere (es. 5 sacchi) ma lo «Storico» dice «Nessun movimento»: l'affidamento parte dal magazzino centrale, che per la 0031 non vede. | Regola di prodotto (perimetro 0031), uguale sul server. | Decidere se mostrare l'affidamento con l'origine anonima («dal magazzino») o lasciare così con una nota «gli affidamenti dal magazzino non sono elencati». |
+| D8 | Furgone non visibile al capocantiere | FUR-01 (responsabile Giuseppe, nessun cantiere) risulta «Magazzino non trovato» al capocantiere anche se l'operaio lavora nei suoi cantieri. | Regola `can_access_warehouse` (0030/0031). | Confermare; eventualmente un testo «Fuori dai tuoi cantieri» invece di «non trovato» (oggi la scheda non rivela che esiste, scelta forse voluta). |
 
 
 ## Cosa non è verificabile qui
