@@ -307,14 +307,14 @@ export function OrderDetail({ id }: { id: string }) {
                       <span className="tabular">{formatDateTime(d.date)}</span> · registrato da {userName(db, d.userId)}
                       {d.note ? ` · ${d.note}` : ""}
                     </p>
-                    <ul className="mt-2 space-y-1">
+                    <ul className="mt-1">
                       {d.lines.map((l) => {
                         const it = order.items.find((x) => x.id === l.itemId);
                         const p = db.products.find((x) => x.id === it?.productId);
                         return (
-                          <li key={l.itemId} className="flex justify-between gap-3 text-xs">
+                          <li key={l.itemId} className="flex items-center justify-between gap-3 text-xs">
                             {p ? (
-                              <Link href={`/magazzino/${p.id}`} className="min-w-0 truncate text-foreground underline-offset-2 hover:underline">
+                              <Link href={`/magazzino/${p.id}`} className="min-w-0 truncate py-1 text-foreground underline-offset-2 hover:underline">
                                 {p.name}
                               </Link>
                             ) : (
