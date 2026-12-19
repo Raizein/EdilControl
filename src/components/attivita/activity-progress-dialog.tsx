@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/shared/form-field";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { ACTIVITY_STATUS } from "@/config/labels";
 import { updateActivityProgress } from "@/features/activities/service";
 import { useActions } from "@/store/hooks";
@@ -17,6 +18,8 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
   const [status, setStatus] = useState<ActivityStatus>(activity.status);
   const [progress, setProgress] = useState(activity.progress);
   const [hours, setHours] = useState("");
+  // Doppio clic su «Salva aggiornamento»: il secondo invio è ignorato (altrimenti le ore si sommano due volte).
+  const guard = useSubmitGuard();
 
   const reset = () => {
     setStatus(activity.status);
@@ -24,14 +27,17 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
     setHours("");
   };
 
-  const save = () => {
+  const save = guard.wrap(() => {
     const addHours = hours.trim() ? Number(hours.replace(",", ".")) : 0;
     const res = run(updateActivityProgress, { id: activity.id, status, progress, addHours }, { success: "Attività aggiornata" });
-    if (res.ok) setOpen(false);
-  };
+    if (res.ok) {
+      guard.done();
+      setOpen(false);
+    }
+  });
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (o) reset(); setOpen(o); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (o) { guard.reset(); reset(); } setOpen(o); }}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
