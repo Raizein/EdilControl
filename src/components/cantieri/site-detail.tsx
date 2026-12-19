@@ -31,7 +31,7 @@ export function SiteDetail({ id }: { id: string }) {
 
   const site = db.sites.find((s) => s.id === id && !s.deletedAt);
   if (!site) return <NotFoundState what="Cantiere" backHref="/cantieri" backLabel="Torna ai cantieri" />;
-  if (!canAccessSite(db, user, site.id)) return <AccessDenied message="Questo cantiere non è tra quelli assegnati al tuo profilo." />;
+  if (!canAccessSite(db, user, site.id)) return <AccessDenied title="Fuori dai tuoi cantieri" message="Questo cantiere non è tra quelli assegnati al tuo profilo." />;
 
   const tabs = [
     { key: "panoramica", label: "Panoramica", show: true },

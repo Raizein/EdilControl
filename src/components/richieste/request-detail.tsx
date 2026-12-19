@@ -52,7 +52,8 @@ export function RequestDetail({ id }: { id: string }) {
 
   const request = db.materialRequests.find((r) => r.id === id);
   if (!request) return <NotFoundState what="Richiesta" backHref="/richieste" backLabel="Torna alle richieste" />;
-  if (!can("requests.view") || !canAccessSite(db, user, request.siteId)) return <AccessDenied message="Non hai accesso a questa richiesta." />;
+  if (!can("requests.view")) return <AccessDenied message="Non hai accesso a questa richiesta." />;
+  if (!canAccessSite(db, user, request.siteId)) return <AccessDenied title="Fuori dai tuoi cantieri" message="La richiesta è di un cantiere che non segui." />;
 
   const site = db.sites.find((s) => s.id === request.siteId);
   const order = request.purchaseOrderId ? db.purchaseOrders.find((o) => o.id === request.purchaseOrderId) : null;

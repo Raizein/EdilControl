@@ -151,9 +151,8 @@ export function ReportDetail({ id }: { id: string }) {
 
   const report = db.dailyReports.find((r) => r.id === id);
   if (!report) return <NotFoundState what="Rapportino" backHref="/rapportini" backLabel="Torna ai rapportini" />;
-  if (!(can("reports.create") || can("reports.review")) || !canAccessSite(db, user, report.siteId)) {
-    return <AccessDenied message="Non hai accesso a questo rapportino." />;
-  }
+  if (!(can("reports.create") || can("reports.review"))) return <AccessDenied message="Non hai accesso a questo rapportino." />;
+  if (!canAccessSite(db, user, report.siteId)) return <AccessDenied title="Fuori dai tuoi cantieri" message="Il rapportino è di un cantiere che non segui." />;
 
   const site = db.sites.find((s) => s.id === report.siteId);
   const editable = (report.status === "bozza" || report.status === "respinto") && (user.role === "admin" || report.authorId === user.id) && can("reports.create");

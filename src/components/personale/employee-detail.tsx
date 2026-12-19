@@ -55,7 +55,8 @@ export function EmployeeDetail({ id }: { id: string }) {
   }, [db.dailyReports, id]);
 
   if (!employee) return <NotFoundState what="Dipendente" backHref="/personale" backLabel="Torna al personale" />;
-  if (!can("employees.view") || !inScope(employee)) return <AccessDenied message="Questo dipendente non fa parte del personale dei tuoi cantieri." />;
+  if (!can("employees.view")) return <AccessDenied />;
+  if (!inScope(employee)) return <AccessDenied title="Fuori dai tuoi cantieri" message="Questo dipendente non fa parte del personale dei tuoi cantieri." />;
 
   const site = employee.siteId ? db.sites.find((s) => s.id === employee.siteId) : null;
   const linkedUser = db.users.find((u) => u.employeeId === employee.id);
