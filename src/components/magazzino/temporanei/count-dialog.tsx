@@ -95,7 +95,7 @@ export function CountDialog({ warehouse, index }: { warehouse: Warehouse; index:
         values: { warehouseId: warehouse.id, lines: rows.map((r) => ({ productId: r.productId, expected: r.expected, counted: r.counted ?? 0, reason: r.reason })) },
         countKey,
       },
-      { success: (r) => `Conta ${r.number} registrata: ${r.differences === 0 ? "nessuna differenza" : `${r.differences} differenze rettificate`}` },
+      { success: (r) => `Conta ${r.number} registrata: ${r.differences === 0 ? "nessuna differenza" : `${r.differences} ${r.differences === 1 ? "differenza rettificata" : "differenze rettificate"}`}` },
     );
     if (res.ok && res.queued) {
       setOpen(false);
@@ -137,7 +137,7 @@ export function CountDialog({ warehouse, index }: { warehouse: Warehouse; index:
         ) : step === "review" ? (
           <div className="min-w-0 space-y-4">
             <p className="text-sm">Responsabile: <strong>{employeeName(db, warehouse.responsibleEmployeeId)}</strong></p>
-            <p className="text-sm">{rows.length} articoli contati, {diffs.length === 0 ? "nessuna differenza." : `${diffs.length} con differenze:`}</p>
+            <p className="text-sm">{rows.length} {rows.length === 1 ? "articolo contato" : "articoli contati"}, {diffs.length === 0 ? "nessuna differenza." : `${diffs.length} con differenze:`}</p>
             {diffs.length > 0 && (
               <ul className="divide-y rounded-md border text-sm">
                 {diffs.map((r) => {
@@ -213,7 +213,7 @@ export function CountDialog({ warehouse, index }: { warehouse: Warehouse; index:
                     {dir && (
                       <div className="flex flex-wrap items-center gap-2">
                         <label htmlFor={rid} className="text-sm">Motivo</label>
-                        <Select value={r.reason ?? undefined} onValueChange={(v) => update(r.productId, { reason: v as AdjustmentReason })}>
+                        <Select value={r.reason ?? ""} onValueChange={(v) => update(r.productId, { reason: v as AdjustmentReason })}>
                           <SelectTrigger id={rid} className="w-44" aria-invalid={Boolean(err) || undefined}><SelectValue placeholder="Scegli il motivo" /></SelectTrigger>
                           <SelectContent>
                             {reasonsFor(dir).map((k) => <SelectItem key={k} value={k}>{ADJUSTMENT_REASON[k].label}</SelectItem>)}
