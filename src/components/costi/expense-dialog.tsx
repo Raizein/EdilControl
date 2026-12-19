@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
+import { useSubmitGuard } from "@/hooks/use-submit-guard";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -42,17 +43,25 @@ export function ExpenseDialog({ defaultSiteId, trigger }: { defaultSiteId?: stri
   const { register, control, handleSubmit, formState, reset } = form;
   const e = formState.errors;
   const nature = useWatch({ control, name: "nature" });
+  // Doppio clic su «Registra spesa»: il secondo invio è ignorato (altrimenti due spese uguali).
+  const guard = useSubmitGuard();
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = guard.wrap(handleSubmit((values) => {
     const res = run(createExpense, values, { success: values.nature === "stimato" ? "Spesa stimata registrata" : "Spesa registrata" });
-    if (res.ok) setOpen(false);
-  });
+    if (res.ok) {
+      guard.done();
+      setOpen(false);
+    }
+  }));
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (o) reset(emptyValues(defaultSiteId));
+        if (o) {
+          guard.reset();
+          reset(emptyValues(defaultSiteId));
+        }
         setOpen(o);
       }}
     >
