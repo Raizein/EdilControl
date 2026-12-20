@@ -20,7 +20,7 @@ import { UNIT } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import type { PurchaseOrder } from "@/types/domain";
-import { parseDecimal } from "@/lib/utils/decimal";
+import { formatDecimalInput, parseDecimal } from "@/lib/utils/decimal";
 
 /**
  * Ricevimento merce (anche parziale): per ogni riga con quantità > 0 viene creato
@@ -54,7 +54,7 @@ export function ReceiveOrderDialog({ order }: { order: PurchaseOrder }) {
     return p ? quantityError(q, p.unit, { allowZero: true, what: "La quantità ricevuta" }) : null;
   };
   const initialQty = () =>
-    Object.fromEntries(order.items.map((it) => [it.id, productOf(it.productId)?.active === false ? "0" : String(residualOf(it.id))]));
+    Object.fromEntries(order.items.map((it) => [it.id, productOf(it.productId)?.active === false ? "0" : formatDecimalInput(residualOf(it.id))]));
   const [qty, setQty] = useState<Record<string, string>>(initialQty);
 
   const lines = order.items.map((it) => ({ itemId: it.id, quantity: parseDecimal(qty[it.id] ?? "0") || 0 }));

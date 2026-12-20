@@ -23,11 +23,11 @@ import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
 import { uuid } from "@/lib/utils/id";
 import type { DdtDocument, DdtDraftLine } from "@/types/domain";
-import { parseDecimal } from "@/lib/utils/decimal";
+import { formatDecimalInput, parseDecimal } from "@/lib/utils/decimal";
 
 type LineDraft = { key: string; productId: string | null; code: string; description: string; quantity: string; unit: string };
 
-const toLineDraft = (l: DdtDraftLine): LineDraft => ({ key: uuid(), productId: l.productId, code: l.code, description: l.description, quantity: String(l.quantity), unit: l.unit });
+const toLineDraft = (l: DdtDraftLine): LineDraft => ({ key: uuid(), productId: l.productId, code: l.code, description: l.description, quantity: formatDecimalInput(l.quantity), unit: l.unit });
 const blankLine = (): LineDraft => ({ key: uuid(), productId: null, code: "", description: "", quantity: "", unit: "" });
 
 /** Modulo del DDT in uscita generico: bozza modificabile, poi emissione. Non modifica il magazzino. */

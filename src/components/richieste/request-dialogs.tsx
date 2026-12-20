@@ -22,14 +22,14 @@ import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import type { MaterialRequest } from "@/types/domain";
-import { parseDecimal } from "@/lib/utils/decimal";
+import { formatDecimalInput, parseDecimal } from "@/lib/utils/decimal";
 
 /** Approvazione con quantità per riga. NON genera movimenti di magazzino. */
 export function ApproveRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
   const db = useDb();
   const { run } = useActions();
   const [open, setOpen] = useState(false);
-  const initial = () => Object.fromEntries(request.items.map((it) => [it.id, String(it.quantityRequested)]));
+  const initial = () => Object.fromEntries(request.items.map((it) => [it.id, formatDecimalInput(it.quantityRequested)]));
   const [qty, setQty] = useState<Record<string, string>>(initial);
 
   const parse = (v: string | undefined) => (v === undefined || v.trim() === "" ? Number.NaN : parseDecimal(v));
@@ -156,7 +156,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
       request.items.map((it) => {
         const residual = residualOf(it.id);
         const available = stockFromIndex(index, it.productId, wh);
-        return [it.id, residual > 0 ? String(Math.max(0, Math.min(residual, available))) : "0"];
+        return [it.id, residual > 0 ? formatDecimalInput(Math.max(0, Math.min(residual, available))) : "0"];
       }),
     );
   const [qty, setQty] = useState<Record<string, string>>(() => initialQty(mainWh));

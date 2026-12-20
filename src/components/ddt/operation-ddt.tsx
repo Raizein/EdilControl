@@ -42,7 +42,7 @@ import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
 import { uuid } from "@/lib/utils/id";
 import type { DdtDocument, DemoDatabase, ID, StockOperation } from "@/types/domain";
-import { parseDecimal } from "@/lib/utils/decimal";
+import { formatDecimalInput, parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__nessuno__";
 
@@ -71,7 +71,7 @@ export function initialOpDdtState(info: OperationDdtInfo, draft?: DdtDocument): 
           notes: "", siteId: info.siteId, jobRef: info.jobRef,
         },
     include: Object.fromEntries(info.lines.map((l) => [l.productId, fromDraft ? fromDraft.has(l.productId) : true])),
-    qty: Object.fromEntries(info.lines.map((l) => [l.productId, String(fromDraft?.get(l.productId) ?? l.quantity)])),
+    qty: Object.fromEntries(info.lines.map((l) => [l.productId, formatDecimalInput(fromDraft?.get(l.productId) ?? l.quantity)])),
     issueNow: false,
     confirmLate: false,
     client: { number: "", date: "", file: null },
@@ -472,7 +472,7 @@ export function NewOperationDdtSection({
                 setDraft({
                   ...base,
                   include: Object.fromEntries(info.lines.map((l) => [l.productId, base.include[l.productId] ?? true])),
-                  qty: Object.fromEntries(info.lines.map((l) => [l.productId, value?.qty[l.productId] ?? String(l.quantity)])),
+                  qty: Object.fromEntries(info.lines.map((l) => [l.productId, value?.qty[l.productId] ?? formatDecimalInput(l.quantity)])),
                 });
                 setErrors({});
               }

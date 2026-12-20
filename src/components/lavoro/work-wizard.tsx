@@ -26,7 +26,7 @@ import { ACTIVITY_STATUS, UNIT } from "@/config/labels";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
-import { parseDecimal } from "@/lib/utils/decimal";
+import { formatDecimalInput, parseDecimal } from "@/lib/utils/decimal";
 
 const STEPS = [
   { key: "attivita", title: "Su quale attività hai lavorato?" },
@@ -99,9 +99,9 @@ export function WorkWizard() {
   const [description, setDescription] = useState(editing?.description ?? "");
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [progress, setProgress] = useState<number>(editing?.progressAfter ?? preset?.progress ?? 0);
-  const [hours, setHours] = useState(editing ? String(editing.hours) : "");
+  const [hours, setHours] = useState(editing ? formatDecimalInput(editing.hours) : "");
   const [usedMaterials, setUsedMaterials] = useState<boolean | null>(editing ? editing.materials.length > 0 : null);
-  const [lines, setLines] = useState<MaterialLine[]>(() => (editing?.materials ?? []).map((m) => ({ key: uuid(), productId: m.productId, warehouseId: editing?.warehouseId ?? "", quantity: String(m.quantity) })));
+  const [lines, setLines] = useState<MaterialLine[]>(() => (editing?.materials ?? []).map((m) => ({ key: uuid(), productId: m.productId, warehouseId: editing?.warehouseId ?? "", quantity: formatDecimalInput(m.quantity) })));
   // 0018/0022: solo il materiale con giacenza > 0 nei magazzini ammessi nel contesto «lavoro» (furgone/squadra
   // di cui fai parte, magazzino del cantiere). Demo: calcolato qui; Supabase: `report_material_sources`.
   const activitySiteId = db.activities.find((a) => a.id === activityId)?.siteId ?? null;
@@ -480,7 +480,7 @@ export function WorkWizard() {
                 Ore lavorate oggi su questa attività
               </label>
               <div className="mt-2 flex items-center gap-2">
-                <Button type="button" variant="outline" size="icon" className="size-12" aria-label="Meno mezz'ora" onClick={() => setHours(String(Math.max(0, (Number.isFinite(h) ? h : 0) - 0.5)))}>
+                <Button type="button" variant="outline" size="icon" className="size-12" aria-label="Meno mezz'ora" onClick={() => setHours(formatDecimalInput(Math.max(0, (Number.isFinite(h) ? h : 0) - 0.5)))}>
                   <Minus />
                 </Button>
                 <Input
@@ -496,7 +496,7 @@ export function WorkWizard() {
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? "errore-passo" : undefined}
                 />
-                <Button type="button" variant="outline" size="icon" className="size-12" aria-label="Più mezz'ora" onClick={() => setHours(String(Math.min(16, (Number.isFinite(h) && hours !== "" ? h : 0) + 0.5)))}>
+                <Button type="button" variant="outline" size="icon" className="size-12" aria-label="Più mezz'ora" onClick={() => setHours(formatDecimalInput(Math.min(16, (Number.isFinite(h) && hours !== "" ? h : 0) + 0.5)))}>
                   <Plus />
                 </Button>
               </div>

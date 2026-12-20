@@ -13,7 +13,7 @@ import { siteProducts } from "@/features/ddt/operations";
 import { unitLabel } from "@/features/ddt/format";
 import { useDb } from "@/store/hooks";
 import type { DdtDraftLine, ID } from "@/types/domain";
-import { parseDecimal } from "@/lib/utils/decimal";
+import { formatDecimalInput, parseDecimal } from "@/lib/utils/decimal";
 
 const fmt = (n: number) => String(n).replace(".", ",");
 
@@ -63,7 +63,7 @@ export function SiteProductsDialog({ siteId, onAdd }: { siteId: ID; onAdd: (line
                     onCheckedChange={(v) =>
                       setPicked((p) => {
                         const next = { ...p };
-                        if (v === true) next[r.productId] = String(r.delivered || r.requested || "");
+                        if (v === true) next[r.productId] = formatDecimalInput(r.delivered || r.requested || null);
                         else delete next[r.productId];
                         return next;
                       })
