@@ -413,7 +413,7 @@ export type ExpenseInput = z.infer<typeof expenseSchema>;
 
 export const issueSchema = z.object({
   siteId: req("Cantiere"),
-  title: req("Titolo").max(140, tooLong("Titolo", 140)),
+  title: req("Che problema c'è?").max(140, tooLong("Che problema c'è?", 140)),
   description: text("Descrizione", 2000),
   severity: z.enum(["bassa", "media", "alta"]),
   photoIds: z.array(z.string()).max(6, "Puoi allegare al massimo 6 foto per segnalazione"),
