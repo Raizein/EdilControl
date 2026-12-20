@@ -18,6 +18,7 @@ import { useActions, useDb, useVisibleSiteIds } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import type { Activity, ActivityStatus, Priority } from "@/types/domain";
 import { assigneeOptions } from "@/lib/domain/people";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -216,10 +217,10 @@ export function ActivityFormDialog({
               <Input id="act-progress" type="number" min={0} max={100} {...register("progress", { valueAsNumber: true })} aria-invalid={Boolean(e.progress)} />
             </Field>
             <Field label="Ore previste" required error={e.plannedHours?.message} htmlFor="act-ph">
-              <Input id="act-ph" type="number" min={0} step="0.5" inputMode="decimal" {...register("plannedHours", { valueAsNumber: true })} aria-invalid={Boolean(e.plannedHours)} />
+              <Input id="act-ph" type="text" min={0} step="0.5" inputMode="decimal" {...register("plannedHours", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.plannedHours)} />
             </Field>
             <Field label="Ore lavorate" error={e.actualHours?.message} htmlFor="act-ah">
-              <Input id="act-ah" type="number" min={0} step="0.5" inputMode="decimal" {...register("actualHours", { valueAsNumber: true })} aria-invalid={Boolean(e.actualHours)} />
+              <Input id="act-ah" type="text" min={0} step="0.5" inputMode="decimal" {...register("actualHours", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.actualHours)} />
             </Field>
           </FieldGroup>
           <FieldGroup title="Dettagli">

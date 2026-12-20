@@ -22,6 +22,7 @@ import { InlineNote } from "@/components/shared/inline-note";
 import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
 import type { Employee, EmployeeStatus } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -164,7 +165,7 @@ export function EmployeeFormDialog({ employee, trigger }: { employee?: Employee;
             <Input id="emp-hire" type="date" {...register("hireDate")} aria-invalid={Boolean(e.hireDate)} />
           </Field>
           <Field label="Costo orario indicativo (€)" required error={e.hourlyCost?.message} htmlFor="emp-cost" hint="Stima interna usata solo per stimare la manodopera di cantiere.">
-            <Input id="emp-cost" type="number" inputMode="decimal" min={0} step="0.5" {...register("hourlyCost", { valueAsNumber: true })} aria-invalid={Boolean(e.hourlyCost)} />
+            <Input id="emp-cost" type="text" inputMode="decimal" min={0} step="0.5" {...register("hourlyCost", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.hourlyCost)} />
           </Field>
           {!employee && (
             <Field label="Cantiere iniziale" htmlFor="emp-site" className="sm:col-span-2" hint="Facoltativo. In seguito usa «Assegna / trasferisci» per tenere lo storico.">

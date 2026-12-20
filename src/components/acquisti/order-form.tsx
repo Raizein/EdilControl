@@ -24,6 +24,7 @@ import { UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatCurrency } from "@/lib/utils/format";
 import type { PurchaseOrder } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -187,14 +188,14 @@ function OrderForm({ order, prefill }: { order?: PurchaseOrder; prefill?: OrderP
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8rem_9rem_1fr]">
                   <div>
                     <div className="relative">
-                      <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantity)} />
+                      <Input type="text" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantity`, { setValueAs: parseDecimal })} aria-invalid={Boolean(e.items?.[i]?.quantity)} />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
                     {e.items?.[i]?.quantity && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantity?.message}</p>}
                   </div>
                   <div>
                     <div className="relative">
-                      <Input type="number" inputMode="decimal" min={0} step="0.01" aria-label="Prezzo unitario" className="pr-8" {...register(`items.${i}.unitPrice`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.unitPrice)} />
+                      <Input type="text" inputMode="decimal" min={0} step="0.01" aria-label="Prezzo unitario" className="pr-8" {...register(`items.${i}.unitPrice`, { setValueAs: parseDecimal })} aria-invalid={Boolean(e.items?.[i]?.unitPrice)} />
                       <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">€</span>
                     </div>
                     {e.items?.[i]?.unitPrice && <p className="mt-1 text-xs text-danger">{e.items[i]?.unitPrice?.message}</p>}

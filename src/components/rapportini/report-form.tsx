@@ -46,6 +46,7 @@ import { KEY_CONFLICT_TITLE, isKeyConflict } from "@/lib/domain/key-conflict";
 import { toast } from "sonner";
 import type { DailyReport, Weather, WorkEntry } from "@/types/domain";
 import { availabilityOf, reportWorkerOptions } from "@/lib/domain/people";
+import { parseDecimal, parseDecimalOrNull } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -483,7 +484,7 @@ export function ReportForm({
               type="number"
               inputMode="numeric"
               step="1"
-              {...register("temperature", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
+              {...register("temperature", { setValueAs: parseDecimalOrNull })}
             />
           </Field>
         </div>
@@ -541,7 +542,7 @@ export function ReportForm({
                 {rowError(`workers.${i}.employeeId`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.employeeId`)}</p>}
                 </div>
                 <div>
-                  <Input type="number" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`workers.${i}.hours`))} />
+                  <Input type="text" inputMode="decimal" step="0.5" min={0.5} max={16} aria-label="Ore lavorate" {...register(`workers.${i}.hours`, { setValueAs: parseDecimal })} aria-invalid={Boolean(rowError(`workers.${i}.hours`))} />
                   {rowError(`workers.${i}.hours`) && <p className="mt-1 text-xs text-danger">{rowError(`workers.${i}.hours`)}</p>}
                 </div>
                 <Button type="button" variant="ghost" size="icon" onClick={() => workers.remove(i)} aria-label="Rimuovi persona"><Trash2 className="text-muted-foreground" /></Button>
@@ -580,7 +581,7 @@ export function ReportForm({
                     </Select>
                   )}
                 />
-                <Input type="number" inputMode="decimal" step="any" min={0} placeholder="Quantità" aria-label="Quantità eseguita" {...register(`works.${i}.quantity`, { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })} />
+                <Input type="text" inputMode="decimal" step="any" min={0} placeholder="Quantità" aria-label="Quantità eseguita" {...register(`works.${i}.quantity`, { setValueAs: parseDecimalOrNull })} />
                 <Input placeholder="Unità (m², m…)" aria-label="Unità di misura" maxLength={20} {...register(`works.${i}.unit`)} />
               </div>
             </li>
@@ -660,7 +661,7 @@ export function ReportForm({
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_1fr_1fr]">
                   <div>
                     <div className="relative">
-                      <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { valueAsNumber: true })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
+                      <Input type="text" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" {...register(`materials.${i}.quantity`, { setValueAs: parseDecimal })} aria-invalid={Boolean(rowError(`materials.${i}.quantity`)) || over} className="pr-12" />
                       {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                     </div>
                     {rowError(`materials.${i}.quantity`) && <p className="mt-1 text-xs text-danger">{rowError(`materials.${i}.quantity`)}</p>}

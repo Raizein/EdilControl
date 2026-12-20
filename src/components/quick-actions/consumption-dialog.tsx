@@ -24,6 +24,7 @@ import { formatDate, formatQty } from "@/lib/utils/format";
 import { toISODate } from "@/lib/utils/dates";
 import { cn } from "@/lib/utils";
 import { UNIT } from "@/config/labels";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 /**
  * Registrazione rapida del materiale preso dal magazzino e usato in cantiere (pensata per smartphone).
@@ -285,10 +286,10 @@ export function ConsumptionDialog({
                   <Field label={`Quantità${unit ? ` (${unit.short})` : ""}`} required error={e.quantity?.message} htmlFor="cs-qty" hint={product ? precisionHint(product.unit) : undefined}>
                     <Input
                       id="cs-qty"
-                      type="number"
+                      type="text"
                       {...quantityInputProps(product?.unit)}
                       min={0}
-                      {...register("quantity", { valueAsNumber: true })}
+                      {...register("quantity", { setValueAs: parseDecimal })}
                       aria-invalid={Boolean(e.quantity) || Boolean(preview?.insufficient)}
                       aria-describedby="cs-preview"
                     />

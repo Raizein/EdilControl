@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { PackagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Field } from "@/components/shared/form-field";
 import { Combobox } from "@/components/shared/combobox";
@@ -20,6 +19,7 @@ import type { ID, Warehouse } from "@/types/domain";
 import { cn } from "@/lib/utils";
 import { OperationDialog } from "../operation-dialog";
 import { operationPreset } from "./presets";
+import { DecimalInput } from "@/components/ui/decimal-input";
 
 /**
  * Rabbocco «porta a»: per ogni articolo il residuo attuale e quanti il magazzino deve averne; la differenza diventa
@@ -114,13 +114,12 @@ export function TopUpDialog({ warehouse, index }: { warehouse: Warehouse; index:
                     </div>
                     <div className="flex items-center gap-2">
                       <label htmlFor={tid} className="text-xs text-muted-foreground">Deve avere</label>
-                      <Input
+                      <DecimalInput
                         id={tid}
-                        type="number"
                         min={0}
                         {...quantityInputProps(p.unit)}
-                        value={Number.isFinite(targets[id]) ? targets[id] : ""}
-                        onChange={(e) => setTargets((t) => ({ ...t, [id]: e.target.value === "" ? Number.NaN : Number(e.target.value) }))}
+                        value={targets[id]}
+                        onValueChange={(v) => setTargets((t) => ({ ...t, [id]: v ?? Number.NaN }))}
                         className="w-24"
                       />
                       <span className="text-xs text-muted-foreground">{UNIT[p.unit].short}</span>

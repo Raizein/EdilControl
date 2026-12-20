@@ -26,6 +26,7 @@ import { ACTIVITY_STATUS, UNIT } from "@/config/labels";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const STEPS = [
   { key: "attivita", title: "Su quale attività hai lavorato?" },
@@ -46,7 +47,7 @@ interface MaterialLine {
   quantity: string;
 }
 
-const toNumber = (v: string) => Number(v.replace(",", "."));
+const toNumber = (v: string) => parseDecimal(v);
 
 const NO_SOURCES = "Nessun materiale affidato su questo cantiere. Chiedi al capocantiere di affidartelo.";
 
@@ -484,7 +485,7 @@ export function WorkWizard() {
                 </Button>
                 <Input
                   id="ore"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
                   step="0.5"
                   min={0}
@@ -579,7 +580,7 @@ export function WorkWizard() {
                       />
                       <div className="mt-2 flex items-center gap-2">
                         <Input
-                          type="number"
+                          type="text"
                           {...quantityInputProps(p?.unit)}
                           min={0}
                           max={opt?.available}

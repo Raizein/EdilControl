@@ -10,6 +10,7 @@ import { ACTIVITY_STATUS } from "@/config/labels";
 import { updateActivityProgress } from "@/features/activities/service";
 import { useActions } from "@/store/hooks";
 import type { Activity, ActivityStatus } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 /** Aggiornamento rapido di stato, percentuale e ore lavorate di un'attività. */
 export function ActivityProgressDialog({ activity, trigger }: { activity: Activity; trigger: React.ReactNode }) {
@@ -28,7 +29,7 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
   };
 
   const save = guard.wrap(() => {
-    const addHours = hours.trim() ? Number(hours.replace(",", ".")) : 0;
+    const addHours = hours.trim() ? parseDecimal(hours) : 0;
     const res = run(updateActivityProgress, { id: activity.id, status, progress, addHours }, { success: "Attività aggiornata" });
     if (res.ok) {
       guard.done();
@@ -85,7 +86,7 @@ export function ActivityProgressDialog({ activity, trigger }: { activity: Activi
             />
           </Field>
           <Field label="Ore lavorate da aggiungere" hint={`Ore lavorate finora: ${activity.actualHours} su ${activity.plannedHours} previste`}>
-            <Input type="number" inputMode="decimal" step="0.5" min={0} max={24} value={hours} onChange={(e) => setHours(e.target.value)} placeholder="0" />
+            <Input type="text" inputMode="decimal" step="0.5" min={0} max={24} value={hours} onChange={(e) => setHours(e.target.value)} placeholder="0" />
           </Field>
         </div>
         <DialogFooter>

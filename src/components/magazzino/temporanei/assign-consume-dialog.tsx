@@ -14,6 +14,7 @@ import { isPermanentWarehouse, isTemporaryWarehouse } from "@/lib/domain/invento
 import { availabilityOf } from "@/lib/domain/people";
 import { useActions, useCurrentUser, useDb } from "@/store/hooks";
 import { useOperationKey } from "@/hooks/use-operation-key";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const SITE_WH = "__cantiere__";
 
@@ -40,7 +41,7 @@ export function AssignConsumeDialog() {
   const [rows, setRows] = useState<{ key: number; productId: string; quantity: string }[]>([{ key: 0, productId: "", quantity: "" }]);
   const [nextKey, setNextKey] = useState(1);
   const setRow = (key: number, patch: Partial<{ productId: string; quantity: string }>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const rowsValid = rows.length > 0 && rows.every((r) => r.productId && Number(r.quantity) > 0);
+  const rowsValid = rows.length > 0 && rows.every((r) => r.productId && parseDecimal(r.quantity) > 0);
   const [reason, setReason] = useState("");
   if (me.role !== "admin") return null;
   const productOptions = db.products.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name, description: p.sku, keywords: [p.sku] }));
@@ -49,7 +50,7 @@ export function AssignConsumeDialog() {
     const res = await runAsync(
       assignAndConsume,
       {
-        values: { fromWarehouseId: from, toWarehouseId: to === SITE_WH ? null : to, siteId, employeeId, reason, note: "", documentRef: "", lines: rows.map((r) => ({ productId: r.productId, quantity: Number(r.quantity) })) },
+        values: { fromWarehouseId: from, toWarehouseId: to === SITE_WH ? null : to, siteId, employeeId, reason, note: "", documentRef: "", lines: rows.map((r) => ({ productId: r.productId, quantity: parseDecimal(r.quantity) })) },
         operationKey: opKey,
       },
       { success: (v) => `Registrato: ${v.affidamento.number} e ${v.consumo.number}` },
@@ -112,7 +113,7 @@ export function AssignConsumeDialog() {
                   options={productOptions.filter((o) => o.value === r.productId || !rows.some((x) => x.productId === o.value))}
                   placeholder="Cerca prodotto…"
                 />
-                <Input type="number" inputMode="decimal" min={0} aria-label={`Quantità riga ${i + 1}`} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
+                <Input type="text" inputMode="decimal" min={0} aria-label={`Quantità riga ${i + 1}`} value={r.quantity} onChange={(e) => setRow(r.key, { quantity: e.target.value })} />
                 <Button type="button" variant="ghost" size="icon" aria-label={`Togli riga ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
                   <Trash2 />
                 </Button>

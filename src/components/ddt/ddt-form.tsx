@@ -23,6 +23,7 @@ import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
 import { uuid } from "@/lib/utils/id";
 import type { DdtDocument, DdtDraftLine } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 type LineDraft = { key: string; productId: string | null; code: string; description: string; quantity: string; unit: string };
 
@@ -64,7 +65,7 @@ export function DdtForm({ draft }: { draft?: DdtDocument }) {
   const parsedLines = () =>
     lines
       .filter((l) => l.description.trim() || l.code.trim() || l.quantity.trim())
-      .map((l) => ({ productId: l.productId, code: l.code, description: l.description, quantity: Number(l.quantity.replace(",", ".")), unit: l.unit }));
+      .map((l) => ({ productId: l.productId, code: l.code, description: l.description, quantity: parseDecimal(l.quantity), unit: l.unit }));
 
   const save = async (): Promise<boolean> => {
     const res = await runAsync(saveDdtDraft, { id, ...form, lines: parsedLines(), operationKey: saveKey }, { success: "Bozza salvata", duplicate: "Bozza già salvata" });
@@ -138,7 +139,7 @@ export function DdtForm({ draft }: { draft?: DdtDocument }) {
                     <Input id={`ln-desc-${l.key}`} value={l.description} maxLength={300} onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, description: e.target.value } : x)))} />
                   </Field>
                   <Field label="Quantità" required htmlFor={`ln-qty-${l.key}`}>
-                    <Input id={`ln-qty-${l.key}`} type="number" inputMode="decimal" min={0} step="0.001" value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, quantity: e.target.value } : x)))} />
+                    <Input id={`ln-qty-${l.key}`} type="text" inputMode="decimal" min={0} step="0.001" value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, quantity: e.target.value } : x)))} />
                   </Field>
                   <Field label="U.M." htmlFor={`ln-unit-${l.key}`}>
                     <Input id={`ln-unit-${l.key}`} value={l.unit} maxLength={20} onChange={(e) => setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, unit: e.target.value } : x)))} />

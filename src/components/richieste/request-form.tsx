@@ -25,6 +25,7 @@ import { PRIORITY, UNIT } from "@/config/labels";
 import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatQty } from "@/lib/utils/format";
 import type { Priority } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 /**
  * Nuova richiesta materiali (capocantiere / titolare), oppure modifica di una richiesta
@@ -165,7 +166,7 @@ export function NewRequestView({ requestId }: { requestId?: string } = {}) {
                   <div className="grid grid-cols-[8rem_1fr] gap-2">
                     <div>
                       <div className="relative">
-                        <Input type="number" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { valueAsNumber: true })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
+                        <Input type="text" {...quantityInputProps(product?.unit)} min={0} aria-label="Quantità" className="pr-12" {...register(`items.${i}.quantityRequested`, { setValueAs: parseDecimal })} aria-invalid={Boolean(e.items?.[i]?.quantityRequested)} />
                         {product && <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted-foreground">{UNIT[product.unit].short}</span>}
                       </div>
                       {e.items?.[i]?.quantityRequested && <p className="mt-1 text-xs text-danger">{e.items[i]?.quantityRequested?.message}</p>}

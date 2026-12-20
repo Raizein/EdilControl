@@ -1,5 +1,6 @@
 "use client";
 
+import { DecimalInput } from "@/components/ui/decimal-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -102,7 +103,6 @@ function FreeText({ field, id, label, value, onChange, max }: { field: DdtTextFi
   );
 }
 
-const intOrNull = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
 
 /** Causale, trasporto, colli, peso, inizio trasporto, note e rif. commessa. */
 export function TransportFields({
@@ -133,25 +133,23 @@ export function TransportFields({
           )}
           <FreeText field="goodsAppearance" id={`${idPrefix}-goods`} label="Aspetto esteriore dei beni" value={value.goodsAppearance} onChange={(goodsAppearance) => onChange({ goodsAppearance })} max={100} />
           <Field label="Numero totale colli" htmlFor={`${idPrefix}-packages`}>
-            <Input
+            <DecimalInput
               id={`${idPrefix}-packages`}
-              type="number"
               inputMode="numeric"
               min={0}
               step={1}
-              value={value.packages ?? ""}
-              onChange={(e) => onChange({ packages: intOrNull(e.target.value) })}
+              value={value.packages}
+              onValueChange={(packages) => onChange({ packages })}
             />
           </Field>
           <Field label="Peso (kg)" htmlFor={`${idPrefix}-weight`} hint="Resta nei dati, non si stampa.">
-            <Input
+            <DecimalInput
               id={`${idPrefix}-weight`}
-              type="number"
               inputMode="decimal"
               min={0}
               step="0.001"
-              value={value.weightKg ?? ""}
-              onChange={(e) => onChange({ weightKg: intOrNull(e.target.value) })}
+              value={value.weightKg}
+              onValueChange={(weightKg) => onChange({ weightKg })}
             />
           </Field>
           <FreeText field="port" id={`${idPrefix}-port`} label="Porto" value={value.port} onChange={(port) => onChange({ port })} max={60} />

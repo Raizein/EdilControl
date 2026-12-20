@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, ClipboardCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Combobox } from "@/components/shared/combobox";
 import { InlineNote } from "@/components/shared/inline-note";
@@ -18,6 +17,7 @@ import { ADJUSTMENT_REASON, UNIT } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
 import type { AdjustmentReason, ID, Warehouse } from "@/types/domain";
 import { cn } from "@/lib/utils";
+import { DecimalInput } from "@/components/ui/decimal-input";
 
 interface Row {
   productId: ID;
@@ -192,13 +192,12 @@ export function CountDialog({ warehouse, index }: { warehouse: Warehouse; index:
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <label htmlFor={qid} className="text-sm">Contati</label>
-                      <Input
+                      <DecimalInput
                         id={qid}
-                        type="number"
                         min={0}
                         {...quantityInputProps(p.unit)}
-                        value={r.counted ?? ""}
-                        onChange={(e) => update(r.productId, { counted: e.target.value === "" ? null : Number(e.target.value) })}
+                        value={r.counted}
+                        onValueChange={(v) => update(r.productId, { counted: v })}
                         aria-invalid={Boolean(err) || undefined}
                         className="w-24"
                       />

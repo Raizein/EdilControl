@@ -16,6 +16,7 @@ import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
 import { cn } from "@/lib/utils";
 import type { DdtDocument, DdtReturnReason, DemoDatabase } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 /** Destinatario proposto: il fornitore dell'ordine (anagrafica), altrimenti il mittente del DDT di arrivo. */
 function supplierParty(db: DemoDatabase, original: DdtDocument) {
@@ -43,7 +44,7 @@ export function ReturnDialog({ original, trigger }: { original: DdtDocument; tri
   const [errors, setErrors] = useState<{ reason?: string; parties?: string; lines?: string }>({});
   const blockedOffline = mode === "supabase" && !online;
 
-  const lines = original.lines.map((l) => ({ line: l, max: returnableOf(db, original, l), q: Number((qty[l.id] ?? "").replace(",", ".")) || 0 }));
+  const lines = original.lines.map((l) => ({ line: l, max: returnableOf(db, original, l), q: parseDecimal(qty[l.id] ?? "") || 0 }));
   const anyReturnable = lines.some((l) => l.max > 0 && l.line.productId);
   const picked = lines.filter((l) => l.q > 0);
   const over = lines.some((l) => l.q > l.max || l.q < 0);
@@ -121,7 +122,7 @@ export function ReturnDialog({ original, trigger }: { original: DdtDocument; tri
                     </p>
                   </div>
                   <Input
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     min={0}
                     max={max}

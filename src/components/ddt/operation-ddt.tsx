@@ -42,6 +42,7 @@ import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
 import { uuid } from "@/lib/utils/id";
 import type { DdtDocument, DemoDatabase, ID, StockOperation } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__nessuno__";
 
@@ -81,7 +82,7 @@ export function initialOpDdtState(info: OperationDdtInfo, draft?: DdtDocument): 
 export function opDdtLines(info: OperationDdtInfo, s: OpDdtState): OperationDdtLineInput[] {
   return info.lines
     .filter((l) => s.include[l.productId])
-    .map((l) => ({ productId: l.productId, quantity: Number((s.qty[l.productId] ?? "").replace(",", ".")) }));
+    .map((l) => ({ productId: l.productId, quantity: parseDecimal(s.qty[l.productId] ?? "") }));
 }
 
 type Errors = { sender?: string; recipient?: string; causale?: string; lines?: string; number?: string; date?: string; late?: string };
@@ -204,7 +205,7 @@ export function OpDdtFields({
               </Label>
               <Input
                 className="col-start-2 sm:col-start-3"
-                type="number"
+                type="text"
                 inputMode="decimal"
                 min={0}
                 max={l.quantity}

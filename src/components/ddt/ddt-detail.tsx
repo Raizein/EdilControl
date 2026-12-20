@@ -27,6 +27,7 @@ import { useOperationKey } from "@/hooks/use-operation-key";
 import { useOnline } from "@/hooks/use-online";
 import { formatCurrency, formatDateTime } from "@/lib/utils/format";
 import type { DdtDocument } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 export function DdtDetail({ id }: { id: string }) {
   const db = useDb();
@@ -265,7 +266,7 @@ function CreditNoteDialog({ d }: { d: DdtDocument }) {
   const submit = async (status: "ricevuta" | "non_dovuta") => {
     const res = await runAsync(
       setDdtCreditNote,
-      { ddtId: d.id, status, number, date, amount: amount.trim() ? Number(amount.replace(",", ".")) : null, note, operationKey: opKey },
+      { ddtId: d.id, status, number, date, amount: amount.trim() ? parseDecimal(amount) : null, note, operationKey: opKey },
       { success: status === "ricevuta" ? "Nota di credito registrata" : "Nota di credito segnata come non dovuta" },
     );
     if (res.ok) {
@@ -286,7 +287,7 @@ function CreditNoteDialog({ d }: { d: DdtDocument }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Numero" htmlFor="cn-number"><Input id="cn-number" value={number} maxLength={40} onChange={(e) => setNumber(e.target.value)} /></Field>
           <Field label="Data" htmlFor="cn-date"><Input id="cn-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="Importo (€)" htmlFor="cn-amount"><Input id="cn-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Importo (€)" htmlFor="cn-amount"><Input id="cn-amount" type="text" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Note" htmlFor="cn-note" className="sm:col-span-2"><Textarea id="cn-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </div>
         <DialogFooter>

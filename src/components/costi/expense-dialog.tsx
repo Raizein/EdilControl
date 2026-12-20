@@ -15,6 +15,7 @@ import { createExpense } from "@/features/misc/service";
 import { useActions, useDb } from "@/store/hooks";
 import { todayISO } from "@/lib/utils/dates";
 import type { ExpenseCategory, ExpenseNature } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -127,7 +128,7 @@ export function ExpenseDialog({ defaultSiteId, trigger }: { defaultSiteId?: stri
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Importo (€)" required error={e.amount?.message} htmlFor="exp-amount">
-              <Input id="exp-amount" type="number" inputMode="decimal" step="0.01" min={0} {...register("amount", { valueAsNumber: true })} aria-invalid={Boolean(e.amount)} />
+              <Input id="exp-amount" type="text" inputMode="decimal" step="0.01" min={0} {...register("amount", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.amount)} />
             </Field>
             <Field label="Riferimento documento" error={e.documentRef?.message} htmlFor="exp-doc" hint={nature === "registrato" ? "Es. numero fattura" : "Facoltativo"}>
               <Input id="exp-doc" {...register("documentRef")} maxLength={60} />

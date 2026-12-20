@@ -24,6 +24,7 @@ import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
 import type { Site, SiteStatus } from "@/types/domain";
 import { availabilityOf } from "@/lib/domain/people";
+import { parseDecimal, parseDecimalOrNull } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -152,16 +153,16 @@ export function SiteForm({ site }: { site?: Site }) {
             <Input id="expectedEndDate" type="date" {...register("expectedEndDate")} aria-invalid={Boolean(e.expectedEndDate)} />
           </Field>
           <Field label="Budget preventivato (€)" required error={e.budget?.message} htmlFor="budget">
-            <Input id="budget" type="number" inputMode="decimal" min={0} step="100" {...register("budget", { valueAsNumber: true })} aria-invalid={Boolean(e.budget)} />
+            <Input id="budget" type="text" inputMode="decimal" min={0} step="100" {...register("budget", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.budget)} />
           </Field>
           <Field label="Importo contrattuale (€)" error={e.contractValue?.message} htmlFor="contractValue" hint="Facoltativo">
             <Input
               id="contractValue"
-              type="number"
+              type="text"
               inputMode="decimal"
               min={0}
               step="100"
-              {...register("contractValue", { setValueAs: (v) => (v === "" || v === null || v === undefined ? null : Number(v)) })}
+              {...register("contractValue", { setValueAs: parseDecimalOrNull })}
               aria-invalid={Boolean(e.contractValue)}
             />
           </Field>

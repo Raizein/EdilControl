@@ -23,6 +23,7 @@ import { precisionHint, quantityInputProps } from "@/lib/domain/quantity";
 import { createProduct, updateProduct } from "@/features/inventory/service";
 import { useActions, useDb, usePermission } from "@/store/hooks";
 import type { DemoDatabase, ID, Product, Unit } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -235,10 +236,10 @@ export function ProductDialog({ product, trigger, redirectOnCreate = true }: { p
             />
           </Field>
           <Field label="Scorta minima" required error={e.minStock?.message} htmlFor="p-min" hint={`Sotto questa soglia (giacenza nei magazzini fissi) scatta l'avviso. ${unit ? `${precisionHint(unit)}.` : ""}`.trim()}>
-            <Input id="p-min" type="number" {...quantityInputProps(unit)} min={0} {...register("minStock", { valueAsNumber: true })} aria-invalid={Boolean(e.minStock)} />
+            <Input id="p-min" type="text" {...quantityInputProps(unit)} min={0} {...register("minStock", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.minStock)} />
           </Field>
           <Field label="Costo unitario (€)" required error={e.unitCost?.message} htmlFor="p-cost" hint="Usato per valorizzare giacenze e consumi.">
-            <Input id="p-cost" type="number" inputMode="decimal" min={0} step="0.01" {...register("unitCost", { valueAsNumber: true })} aria-invalid={Boolean(e.unitCost)} />
+            <Input id="p-cost" type="text" inputMode="decimal" min={0} step="0.01" {...register("unitCost", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.unitCost)} />
           </Field>
           {product?.location ? (
             <Field label={PRODUCT_LEGACY_LOCATION_LABEL} htmlFor="p-loc" hint="Testo libero storico: usa «Dove si trova» qui sotto">

@@ -40,6 +40,7 @@ import type { ID, StockOperationKind } from "@/types/domain";
 import { formatQty } from "@/lib/utils/format";
 import { uuid } from "@/lib/utils/id";
 import { cn } from "@/lib/utils";
+import { DecimalInput } from "@/components/ui/decimal-input";
 
 type Step = "edit" | "review" | "done";
 type Adjustment = "aumento" | "diminuzione";
@@ -571,13 +572,12 @@ export function OperationDialog({
                         </div>
                         <div className="col-start-1 row-start-2 flex items-center gap-2 sm:col-start-2 sm:row-start-1">
                           <label htmlFor={qid} className="sr-only">Quantità riga {i + 1}</label>
-                          <Input
+                          <DecimalInput
                             id={qid}
-                            type="number"
                             min={0}
                             {...quantityInputProps(p?.unit)}
-                            value={Number.isFinite(l.quantity) ? l.quantity : ""}
-                            onChange={(e) => setLines(setLineQuantity(lines, l.key, e.target.value === "" ? Number.NaN : Number(e.target.value)))}
+                            value={l.quantity}
+                            onValueChange={(v) => setLines(setLineQuantity(lines, l.key, v ?? Number.NaN))}
                             aria-invalid={a?.short || undefined}
                             className="w-28"
                           />

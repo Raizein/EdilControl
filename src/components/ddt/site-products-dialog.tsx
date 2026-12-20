@@ -13,6 +13,7 @@ import { siteProducts } from "@/features/ddt/operations";
 import { unitLabel } from "@/features/ddt/format";
 import { useDb } from "@/store/hooks";
 import type { DdtDraftLine, ID } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const fmt = (n: number) => String(n).replace(".", ",");
 
@@ -30,7 +31,7 @@ export function SiteProductsDialog({ siteId, onAdd }: { siteId: ID; onAdd: (line
   const add = () => {
     const lines = rows
       .filter((r) => picked[r.productId] !== undefined)
-      .map((r) => ({ productId: r.productId, code: r.code, description: r.description, quantity: Number((picked[r.productId] ?? "").replace(",", ".")), unit: unitLabel(r.unit) }))
+      .map((r) => ({ productId: r.productId, code: r.code, description: r.description, quantity: parseDecimal(picked[r.productId] ?? ""), unit: unitLabel(r.unit) }))
       .filter((l) => l.quantity > 0);
     onAdd(lines);
     setOpen(false);
@@ -76,7 +77,7 @@ export function SiteProductsDialog({ siteId, onAdd }: { siteId: ID; onAdd: (line
                   </Label>
                   <Input
                     className="col-start-2 sm:col-start-3"
-                    type="number"
+                    type="text"
                     inputMode="decimal"
                     min={0}
                     step="0.001"

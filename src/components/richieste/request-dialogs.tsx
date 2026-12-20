@@ -22,6 +22,7 @@ import { toISODate, todayISO } from "@/lib/utils/dates";
 import { formatDate, formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import type { MaterialRequest } from "@/types/domain";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 /** Approvazione con quantità per riga. NON genera movimenti di magazzino. */
 export function ApproveRequestDialog({ request, trigger }: { request: MaterialRequest; trigger?: React.ReactNode }) {
@@ -31,7 +32,7 @@ export function ApproveRequestDialog({ request, trigger }: { request: MaterialRe
   const initial = () => Object.fromEntries(request.items.map((it) => [it.id, String(it.quantityRequested)]));
   const [qty, setQty] = useState<Record<string, string>>(initial);
 
-  const parse = (v: string | undefined) => (v === undefined || v.trim() === "" ? Number.NaN : Number(v.replace(",", ".")));
+  const parse = (v: string | undefined) => (v === undefined || v.trim() === "" ? Number.NaN : parseDecimal(v));
   // Stessa regola del servizio: zero ammesso (riga non approvata), mai oltre il richiesto, decimali secondo l'unità.
   const errorOf = (itemId: string): string | null => {
     const it = request.items.find((x) => x.id === itemId)!;
@@ -75,7 +76,7 @@ export function ApproveRequestDialog({ request, trigger }: { request: MaterialRe
                 </div>
                 <div className="relative">
                   <Input
-                    type="number"
+                    type="text"
                     {...quantityInputProps(p?.unit)}
                     min={0}
                     max={it.quantityRequested}
@@ -160,7 +161,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
     );
   const [qty, setQty] = useState<Record<string, string>>(() => initialQty(mainWh));
 
-  const lines = request.items.map((it) => ({ itemId: it.id, quantity: Number((qty[it.id] ?? "0").replace(",", ".")) || 0 }));
+  const lines = request.items.map((it) => ({ itemId: it.id, quantity: parseDecimal(qty[it.id] ?? "0") || 0 }));
   const precisionOf = (itemId: string, q: number) => {
     const p = db.products.find((x) => x.id === request.items.find((it) => it.id === itemId)?.productId);
     return p ? quantityError(q, p.unit, { allowZero: true, what: "La quantità consegnata" }) : null;
@@ -244,7 +245,7 @@ export function DeliverRequestDialog({ request, trigger }: { request: MaterialRe
                   </div>
                   <div className="relative">
                     <Input
-                      type="number"
+                      type="text"
                       {...quantityInputProps(p?.unit)}
                       min={0}
                       disabled={residual <= 0}

@@ -25,6 +25,7 @@ import { MOVEMENT_TYPE, UNIT } from "@/config/labels";
 import { formatQty } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { movementRoute } from "./movement-helpers";
+import { parseDecimal } from "@/lib/utils/decimal";
 
 const NONE = "__none__";
 
@@ -383,10 +384,10 @@ export function MovementDialog({
               <Field label={`Quantità${unit ? ` (${unit.short})` : ""}`} required error={e.quantity?.message} htmlFor="mv-qty" hint={product ? precisionHint(product.unit) : undefined}>
                 <Input
                   id="mv-qty"
-                  type="number"
+                  type="text"
                   {...quantityInputProps(product?.unit)}
                   min={0}
-                  {...register("quantity", { valueAsNumber: true })}
+                  {...register("quantity", { setValueAs: parseDecimal })}
                   aria-invalid={Boolean(e.quantity) || Boolean(preview?.insufficient)}
                   aria-describedby="mv-preview"
                 />

@@ -23,6 +23,7 @@ import { WifiOff } from "lucide-react";
 import { todayISO } from "@/lib/utils/dates";
 import type { Equipment, EquipmentCategory, EquipmentStatus } from "@/types/domain";
 
+import { parseDecimal } from "@/lib/utils/decimal";
 
 function suggestCode(codes: string[]): string {
   let max = 0;
@@ -170,7 +171,7 @@ export function EquipmentFormDialog({ equipment, trigger }: { equipment?: Equipm
             <Input id="eq-maint" type="date" {...register("nextMaintenance", { setValueAs: (v) => (v ? v : null) })} />
           </Field>
           <Field label="Costo giornaliero indicativo (€)" required error={e.dailyCost?.message} htmlFor="eq-cost" hint="Stima interna per il controllo costi.">
-            <Input id="eq-cost" type="number" inputMode="decimal" min={0} step="1" {...register("dailyCost", { valueAsNumber: true })} aria-invalid={Boolean(e.dailyCost)} />
+            <Input id="eq-cost" type="text" inputMode="decimal" min={0} step="1" {...register("dailyCost", { setValueAs: parseDecimal })} aria-invalid={Boolean(e.dailyCost)} />
           </Field>
           <Field label="Note" className="sm:col-span-2" htmlFor="eq-notes">
             <Textarea id="eq-notes" rows={2} {...register("notes")} />
